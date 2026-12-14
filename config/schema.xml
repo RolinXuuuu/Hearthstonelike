@@ -1,0 +1,19 @@
+<module name="">
+  <bean name="Card">
+    <var name="id" type="int"/>
+    <var name="name" type="string"/>
+    <var name="faction" type="int"/>
+    <var name="kind" type="string"/>
+    <var name="cost" type="int"/>
+    <var name="attack" type="int"/>
+    <var name="health" type="int"/>
+    <var name="text" type="string"/>
+    <var name="trigger" type="string"/>
+    <var name="script" type="string"/>
+    <var name="target" type="string"/>
+    <var name="value" type="int"/>
+    <var name="count" type="int"/>
+    <var name="art" type="string"/>
+  </bean>
+  <table name="Cards" value="Card" input="Cards.xlsx" index="id"/>
+</module>
