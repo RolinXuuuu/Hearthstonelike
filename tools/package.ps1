@@ -1,0 +1,46 @@
+param([switch]$SkipExport, [string]$Name='Emberfall-0.1.1-win-x64')
+$ErrorActionPreference='Stop'
+Set-Location (Split-Path $PSScriptRoot)
+. "$PSScriptRoot/env.ps1"
+if($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]+$') {throw 'Invalid release name'}
+$dest="$root/out/$Name"
+if((Test-Path $dest) -or (Test-Path "$dest.zip")) {throw 'Release already exists. Choose a new -Name.'}
+if(!$SkipExport) {
+    New-Item out/game -ItemType Directory -Force | Out-Null
+    $start=Get-Date
+    $editor=$godot.Replace('_console.exe','.exe')
+    $p=Start-Process $editor -WindowStyle Hidden -PassThru -ArgumentList '--headless --recovery-mode --path client --export-release "Windows Desktop" ../out/game/Emberfall.exe' -RedirectStandardOutput out/export.log -RedirectStandardError out/export.err
+    if(!$p.WaitForExit(240000)) {throw 'Godot export timed out. Check out/export.log and out/export.err.'}
+    if($p.ExitCode) {throw 'Godot export failed; see out/export.err'}
+    if((Get-Item out/game/Emberfall.pck).LastWriteTime -lt $start) {throw 'Stale game archive'}
+    if(!(Test-Path out/game/data_Emberfall_windows_x86_64/Emberfall.dll)) {throw 'Missing managed client'}
+}
+New-Item -Type Directory "$dest/config","$dest/licenses" | Out-Null
+Copy-Item out/game/* $dest -Recurse
+Copy-Item out/win/ember_server.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs/Play.md $dest
+Copy-Item config/*.json "$dest/config"
+Copy-Item scripts $dest -Recurse
+$vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -latest -property installationPath
+$crt=Get-Item "$vs/VC/Redist/MSVC/14.44*/x64/Microsoft.VC143.CRT" | Sort-Object FullName | Select-Object -Last 1
+if(!$crt) {throw 'VC143 redistributable not found'}
+foreach($dll in 'msvcp140','msvcp140_atomic_wait','vcruntime140','vcruntime140_1') {
+    Copy-Item "$($crt.FullName)/$dll.dll" $dest
+}
+Copy-Item .tools/godot-*.txt,.tools/dotnet/ThirdPartyNotices.txt "$dest/licenses"
+Copy-Item client/Media/Licenses/*.txt "$dest/licenses"
+Copy-Item .tools/dotnet/LICENSE.txt "$dest/licenses/dotnet.txt"
+foreach($dep in 'opt','cereal','search') {
+    $source=if(Test-Path ".tools/$dep/LICENSE"){".tools/$dep"}else{"out/win/_deps/${dep}_src-src"}
+    Copy-Item "$source/LICENSE" "$dest/licenses/$dep.txt"
+}
+Get-ChildItem out/deps/x64-ember/share -Filter copyright -File -Recurse | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination "$dest/licenses/$($_.Directory.Name).txt"
+}
+Push-Location $dest
+try {
+    & ./ember_sim.exe fuzz 100 2
+    if($LASTEXITCODE) {throw 'Runtime bundle test failed'}
+} finally {Pop-Location}
+tar.exe -acf "$dest.zip" -C out $Name
+if($LASTEXITCODE) {throw 'Packaging failed'}
+Get-FileHash "$dest.zip"
