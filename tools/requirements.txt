@@ -1,0 +1,2 @@
+websockets==15.0.1
+protobuf>=5.29.3,<8
