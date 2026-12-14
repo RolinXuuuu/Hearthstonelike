@@ -1,0 +1,265 @@
+#include "game.hpp"
+#include <algorithm>
+#include <utility>
+
+namespace ember {
+namespace {
+void shuffle(State& s, Deck& d) {
+    for (auto n=d.size();n>1;--n) std::swap(d[n-1],d[s.random(uint32_t(n))]);
+}
+void take(Player& p) {
+    if(p.hand.size()<handCap) p.hand.push_back(p.deck.back());
+    p.deck.pop_back();
+}
+Unit* unit(State& s, Id id) { return const_cast<Unit*>(s.find(id)); }
+void push(State& s,Action a) { s.queue.push_back({std::move(a),0}); }
+void finish(State& s,int winner) {
+    s.winner=winner;
+    s.phase=Phase::Finished;
+    s.pending={};
+    s.queue.clear();
+}
+void triggers(const State& s,const Bundle& b,int side,const std::string& type,std::vector<Action>& out) {
+    const auto& p=s.players[side];
+    for (auto& u:p.board) if (!(u.flags&Muted) && b.cards.at(u.card).trigger==type)
+        out.emplace_back(Skill{side,u.card,u.id});
+    if(p.relic && b.cards.at(p.relic).trigger==type) out.emplace_back(Skill{side,p.relic});
+}
+void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
+    // Remove the entire lethal cohort before any queued death skill reads the board.
+    for(int side:{s.active,1-s.active}) {
+        auto& board=s.players[side].board;
+        for(auto& u:board) if(u.hp<=0) {
+            events.push_back({"death",u.id,0,u.card});
+            if (!(u.flags&Muted) && b.cards.at(u.card).trigger=="death")
+                out.emplace_back(Skill{side,u.card,u.id});
+        }
+        std::erase_if(board,[](const Unit& u){return u.hp<=0;});
+    }
+    const bool a=s.players[0].hp<=0, z=s.players[1].hp<=0;
+    if (a||z) finish(s,a&&z?2:a?1:0);
+}
+void keep(State& s,int side,int mask) {
+    auto& p=s.players[side];
+    Deck returned;
+    for(int i=0;i<int(p.hand.size());++i) if(mask&(1<<i)) {
+        returned.push_back(p.hand[i]);
+        p.hand[i]=p.deck.back();
+        p.deck.pop_back();
+    }
+    p.deck.insert(p.deck.end(),returned.begin(),returned.end());
+    if (!returned.empty()) shuffle(s,p.deck);
+    p.kept=true;
+    if(s.players[0].kept && s.players[1].kept) {
+        s.pending={};
+        push(s,Advance{Phase::TurnStart});
+    }
+}
+void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
+    auto& p=s.players[side];
+    if(!s.prompt()) { s.steps=0; s.births=0; }
+    switch(c.kind) {
+    case Move::Keep: keep(s,side,c.source); break;
+    case Move::Concede: finish(s,1-side); break;
+    case Move::End: push(s,Advance{Phase::TurnEnd}); break;
+    case Move::Play: {
+        const Card& card=b.cards.at(p.hand.at(c.source));
+        p.hand.erase(p.hand.begin()+c.source);
+        p.mana-=card.cost;
+        if(card.kind=="secret") { p.secret=card.id; ev.push_back({"secret",leader(side)}); }
+        else {
+            ev.push_back({"play",leader(side),c.target,card.id});
+            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true});
+            else if(card.kind=="relic") p.relic=card.id;
+            else push(s,Skill{side,card.id,0,c.target});
+        }
+        break;
+    }
+    case Move::Attack: {
+        auto* attacker=unit(s,c.source);
+        attacker->ready=false;
+        attacker->flags &= ~Hidden;
+        ev.push_back({"attack",c.source,c.target});
+        Damage batch{{{c.target,s.power(c.source)}}};
+        if(c.target>2) batch.hits.emplace_back(c.source,s.power(c.target));
+        push(s,std::move(batch));
+        break;
+    }
+    case Move::Power:
+        p.mana-=2;
+        p.usedPower=true;
+        push(s,Skill{side,9100+p.faction,leader(side),c.target});
+        break;
+    case Move::Choose: {
+        auto resume=s.prompt()->resume;
+        resume.answer=c.target;
+        s.pending={};
+        push(s,resume);
+        break;
+    }
+    }
+    resolve(s,b,ev);
+    ++s.version;
+}
+}
+
+State create(const Bundle& b,uint64_t seed,const std::array<int,2>& factions,const std::array<Deck,2>& decks) {
+    State s;
+    s.content=b.hash;
+    s.seed=seed;
+    s.active=int(s.random(2));
+    for(int side:{0,1}) {
+        if(!b.valid(factions[side],decks[side])) throw std::invalid_argument("invalid deck");
+        auto& p=s.players[side];
+        p.faction=factions[side];
+        p.deck=decks[side];
+        shuffle(s,p.deck);
+        for(int i=0;i<4;++i) take(p);
+    }
+    s.phase=Phase::Mulligan;
+    s.pending=MulliganRequest{};
+    return s;
+}
+
+std::vector<Command> legal(const State& s,const Bundle& b,int side) {
+    std::vector<Command> out;
+    if(side<0 || side>1 || s.phase==Phase::Finished) return out;
+    const auto& p=s.players[side];
+    const auto& enemy=s.players[1-side];
+    if(s.phase==Phase::Mulligan) {
+        if(!p.kept) for (int mask=0;mask<(1<<p.hand.size());++mask) out.push_back({Move::Keep,mask});
+        return out;
+    }
+    if (s.actor()!=side) return out;
+    if(auto* q=s.prompt()) {
+        for(auto answer:q->options) out.push_back({Move::Choose,0,answer,q->id});
+        return out;
+    }
+    if(s.phase!=Phase::Main) return out;
+    auto targets=[&](Move m,int from,const std::string& rule) {
+        if(rule=="none" || (rule=="requiresAlly" && !p.board.empty())) out.push_back({m,from});
+        if(rule=="enemy") out.push_back({m,from,leader(1-side)});
+        if(rule=="unit" || rule=="ally") for(auto& u:p.board) out.push_back({m,from,u.id});
+        if(rule=="enemy" || rule=="unit" || rule=="foeUnit")
+            for(auto& u:enemy.board) if(!(u.flags&Hidden)) out.push_back({m,from,u.id});
+    };
+    for(int i=0;i<int(p.hand.size());++i) {
+        const auto& card=b.cards.at(p.hand[i]);
+        if(card.cost>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
+            (card.kind=="secret" && p.secret) || (card.script=="copy" && p.board.size()>=fieldCap)) continue;
+        targets(Move::Play,i,card.target);
+    }
+    if(!p.usedPower && p.mana>=2) targets(Move::Power,0,b.cards.at(9100+p.faction).target);
+    const bool blocked=std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&Hidden);});
+    for(auto& u:p.board) if(u.ready && !(u.flags&Frozen) && s.power(u.id)>0) {
+        if(!blocked) out.push_back({Move::Attack,u.id,leader(1-side)});
+        for(auto& v:enemy.board) if(!(v.flags&Hidden) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,u.id,v.id});
+    }
+    out.push_back({Move::End});
+    return out;
+}
+
+bool apply(State& s,const Bundle& b,int side,Command c,Events* events) {
+    if(side<0 || side>1 || s.content!=b.hash || s.phase==Phase::Finished) return false;
+    if(c.kind!=Move::Concede) {
+        auto options=legal(s,b,side);
+        if(std::ranges::find(options,c)==options.end()) return false;
+    }
+    State next=s;
+    Events output;
+    execute(next,b,side,c,output);
+    s=std::move(next);
+    if(events) *events=std::move(output);
+    return true;
+}
+
+void resolve(State& s,const Bundle& b,Events& ev) {
+    while(!s.queue.empty() && !s.prompt() && s.phase!=Phase::Finished) {
+        auto [a,depth]=std::move(s.queue.back());
+        s.queue.pop_back();
+        if(++s.steps>512 || depth>64) throw std::runtime_error("resolution budget exceeded");
+        std::vector<Action> children;
+        std::visit([&]<class T>(const T& op) {
+            if constexpr(std::is_same_v<T,Damage>) {
+                for(auto [id,n]:op.hits) {
+                    if(n<=0) continue;
+                    if(id==1 || id==2) s.players[id-1].hp-=n;
+                    else if(auto u=unit(s,id)) {
+                        if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
+                        u->hp-=n;
+                    } else continue;
+                    ev.push_back({"damage",0,id,n});
+                }
+                deaths(s,b,ev,children);
+            } else if constexpr(std::is_same_v<T,Heal>) {
+                auto& p=s.players.at(op.target-1);
+                int n=std::min(hpCap-p.hp,op.n);
+                p.hp+=n;
+                ev.push_back({"heal",0,op.target,n});
+            } else if constexpr(std::is_same_v<T,Draw>) {
+                auto& p=s.players.at(op.side);
+                if(p.deck.empty()) children.emplace_back(Damage{{{leader(op.side),++p.fatigue}}});
+                else { ev.push_back({p.hand.size()==handCap?"burn":"draw",leader(op.side)}); take(p); }
+            } else if constexpr(std::is_same_v<T,Summon>) {
+                auto& p=s.players.at(op.side);
+                if(p.board.size()>=fieldCap) return;
+                if(++s.births>64) throw std::runtime_error("summon budget exceeded");
+                auto& card=b.cards.at(op.card);
+                const Id id=s.nextId++;
+                p.board.push_back(Unit{id,op.card,card.attack,card.health,card.health});
+                ev.push_back({"summon",leader(op.side),id,op.card});
+                if(card.trigger=="enter" && (op.enter || card.target=="none"))
+                    children.emplace_back(Skill{op.side,op.card,id,op.target});
+                auto& foe=s.players[1-op.side];
+                if(foe.secret) {
+                    const auto revealed=std::exchange(foe.secret,0);
+                    ev.push_back({"reveal",leader(1-op.side),id,revealed});
+                    children.emplace_back(Skill{1-op.side,revealed,0,id});
+                }
+            } else if constexpr(std::is_same_v<T,Modify>) {
+                if(auto u=unit(s,op.target)) { u->attack+=op.attack; u->hp+=op.life; u->maxHp+=op.life; }
+            } else if constexpr(std::is_same_v<T,Status>) {
+                if(auto u=unit(s,op.target)) {
+                    if(op.flag==Muted) {
+                        auto& c=b.cards.at(u->card);
+                        u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
+                    } else u->flags|=op.flag;
+                }
+            } else if constexpr(std::is_same_v<T,Aura>) {
+                if(auto u=unit(s,op.source)) u->aura=op.attack;
+            } else if constexpr(std::is_same_v<T,Transform>) {
+                if(auto u=unit(s,op.target)) {
+                    const auto& c=b.cards.at(op.card);
+                    *u=Unit{u->id,c.id,c.attack,c.health,c.health,0,0,u->ready};
+                    ev.push_back({"transform",0,u->id,c.id});
+                }
+            } else if constexpr(std::is_same_v<T,AddCard>) {
+                auto& p=s.players.at(op.side);
+                if(p.hand.size()<handCap) p.hand.push_back(op.card);
+            } else if constexpr(std::is_same_v<T,Ask>) s.pending=op.request;
+            else if constexpr(std::is_same_v<T,Skill>) cast(s,b,op,children);
+            else if constexpr(std::is_same_v<T,Advance>) {
+                s.phase=op.phase;
+                if(op.phase==Phase::TurnEnd) {
+                    triggers(s,b,s.active,"end",children);
+                    for(auto& u:s.players[s.active].board) u.flags&=~Frozen;
+                    children.emplace_back(Advance{Phase::TurnStart});
+                } else if(op.phase==Phase::TurnStart) {
+                    if(s.turn++) s.active=1-s.active;
+                    auto& p=s.players[s.active];
+                    p.mana=p.crystals=std::min(p.crystals+1,10);
+                    if(s.turn==2) ++p.mana;
+                    p.usedPower=false;
+                    for(auto& u:p.board) u.ready=true;
+                    ev.push_back({"turn",leader(s.active),0,s.turn});
+                    children.emplace_back(Draw{s.active});
+                    triggers(s,b,s.active,"start",children);
+                    children.emplace_back(Advance{Phase::Main});
+                }
+            }
+        },a);
+        if(s.phase!=Phase::Finished)
+            for(auto it=children.rbegin();it!=children.rend();++it) s.queue.push_back({std::move(*it),depth+1});
+    }
+}
+}

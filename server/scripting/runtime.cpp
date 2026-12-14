@@ -1,0 +1,183 @@
+#include "battle/game.hpp"
+#include <sol/sol.hpp>
+#include <algorithm>
+#include <cstdlib>
+#include <stdexcept>
+
+namespace ember {
+namespace {
+// One VM per worker. Compiled factories have an empty environment; skill locals
+// and the context are rebuilt per cast. No Lua references escape to State.
+struct Memory {
+    size_t live=0, limit=16<<20;
+    static void* alloc(void* ud,void* ptr,size_t old,size_t count) {
+        auto& m=*static_cast<Memory*>(ud);
+        if(!ptr) old=0;
+        if(!count) { std::free(ptr); m.live-=old; return nullptr; }
+        if(count>old && count-old>m.limit-std::min(m.live,m.limit)) return nullptr;
+        void* res=std::realloc(ptr,count);
+        if(res) m.live=m.live-old+count;
+        return res;
+    }
+};
+struct Invocation {
+    State& state;
+    const Bundle& b;
+    Skill skill;
+    std::vector<Action>& result;
+    std::vector<int> allies() const {
+        std::vector<int> ids;
+        for(auto& u:state.players[skill.side].board) ids.push_back(u.id);
+        return ids;
+    }
+    template<class T> void ask(int step,int carry,std::vector<int> options,std::vector<std::string> labels={}) {
+        if(options.empty() || step<=skill.step || step>12) throw std::runtime_error("invalid continuation");
+        Skill next=skill;
+        next.step=step; next.carry=carry; next.answer=0;
+        result.emplace_back(Ask{T{Prompt{state.nextRequest++,next,std::move(options),std::move(labels)}}});
+    }
+    void emit(const std::string& op,int id,int n) {
+        if(result.size()>=128 || n<0 || n>1000000 || id<0) throw std::runtime_error("invalid action");
+        int side=skill.side;
+        if(op=="damage") result.emplace_back(Damage{{{id,n}}});
+        else if(op=="heal") result.emplace_back(Heal{leader(side),n});
+        else if(op=="draw") {
+            if(n>32) throw std::runtime_error("draw budget");
+            for(int i=0;i<n;i++) result.emplace_back(Draw{side});
+        } else if(op=="wave") {
+            Damage batch;
+            for(auto& u:state.players[1-side].board) batch.hits.emplace_back(u.id,n);
+            result.emplace_back(std::move(batch));
+        } else if(op=="attack") result.emplace_back(Modify{id,n,0});
+        else if(op=="life") result.emplace_back(Modify{id,0,n});
+        else if(op=="aura") result.emplace_back(Aura{skill.source,n});
+        else if(op=="summon" || op=="transform") {
+            if(b.cards.at(n).kind!="unit") throw std::runtime_error("not a unit");
+            if(op=="summon") result.emplace_back(Summon{side,n,0,false});
+            else result.emplace_back(Transform{id,n});
+        } else if(op=="add") {
+            if(!b.cards.contains(n) || n<10001) throw std::runtime_error("invalid generated card");
+            result.emplace_back(AddCard{side,n});
+        } else if(op=="target") ask<ChooseTarget>(n,id,allies());
+        else if(op=="discover") {
+            Deck pool;
+            for(auto& [cid,c]:b.cards) if(cid>=10001 && (!c.faction || c.faction==state.players[side].faction)) pool.push_back(cid);
+            Deck options;
+            while(options.size()<3 && !pool.empty()) {
+                int k=state.random(uint32_t(pool.size()));
+                options.push_back(pool[k]); pool.erase(pool.begin()+k);
+            }
+            ask<ChooseCard>(n,0,std::move(options));
+        } else {
+            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted}};
+            result.emplace_back(Status{id,flags.at(op)});
+        }
+    }
+};
+
+// All capabilities cross this boundary as primitives. The script cannot access
+// libraries, global tables, the engine object or the RNG implementation.
+constexpr auto prelude=R"lua(
+return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose)
+    local _ENV <const> = nil
+    local ctx = {source=source,target=target,foe=foe,step=step,answer=answer,carry=carry}
+    function ctx:friendly_units() return allies() end
+    function ctx:prototype(id) return prototype(id) end
+    function ctx:sample(list, n)
+        local out = {}
+        for i=1,n do
+            if #list == 0 then break end
+            local k = random(#list) + 1
+            out[i] = list[k]
+            list[k] = list[#list]
+            list[#list] = nil
+        end
+        return out
+    end
+    function ctx:damage(id,n) emit('damage',id,n) end
+    function ctx:wave(n) emit('wave',0,n) end
+    function ctx:draw(n) emit('draw',0,n) end
+    function ctx:heal(n) emit('heal',0,n) end
+    function ctx:status(id,flag) emit(flag,id,0) end
+    function ctx:modify_attack(id,n) emit('attack',id,n) end
+    function ctx:modify_life(id,n) emit('life',id,n) end
+    function ctx:aura(n) emit('aura',0,n) end
+    function ctx:summon(card) emit('summon',0,card) end
+    function ctx:transform(id,card) emit('transform',id,card) end
+    function ctx:add_card(card) emit('add',0,card) end
+    function ctx:choose_card(next) emit('discover',0,next) end
+    function ctx:choose_target(next,arg) emit('target',arg,next) end
+    function ctx:choose_option(next,a,b) choose(next,a,b) end
+    local module = (function()
+)lua";
+
+struct VM {
+    Memory mem;
+    std::unique_ptr<lua_State,decltype(&lua_close)> raw{lua_newstate(Memory::alloc,&mem),lua_close};
+    sol::state_view lua{raw.get()};
+    std::map<std::string,sol::protected_function> cache;
+    std::string hash;
+    static void stop(lua_State* L,lua_Debug*) { luaL_error(L,"skill instruction limit"); }
+    explicit VM(const Bundle& b):hash(b.hash) {
+        lua.open_libraries(sol::lib::base);
+        for(auto& [name,src]:b.scripts) {
+            if(src.size()>32768) throw std::runtime_error("skill too large: "+name);
+            auto chunk=lua.load(std::string(prelude)+src+"\n end)()\n module.resolve(ctx,{value=value,count=count})\n end", "@"+name+".lua", sol::load_mode::text);
+            if(!chunk.valid()) throw chunk.get<sol::error>();
+            sol::protected_function make=chunk;
+            sol::environment empty(lua,sol::create);
+            sol::set_environment(empty,make);
+            lua_sethook(raw.get(),stop,LUA_MASKCOUNT,30000);
+            auto f=make();
+            lua_sethook(raw.get(),nullptr,0,0);
+            if(!f.valid() || f.get_type()!=sol::type::function) throw std::runtime_error("invalid skill: "+name);
+            cache.emplace(name,f.get<sol::protected_function>());
+        }
+    }
+    void run(Invocation& call) {
+        const auto sk=call.skill;
+        const auto& c=call.b.cards.at(sk.card);
+        if(mem.live>(8<<20)) lua.collect_garbage();
+        struct GuardScope {
+            VM& vm;
+            ~GuardScope() { lua_sethook(vm.raw.get(),nullptr,0,0); vm.mem.limit=16<<20; }
+        } guard{*this};
+        mem.limit=mem.live+(512<<10);
+        lua_sethook(raw.get(),stop,LUA_MASKCOUNT,30000);
+        auto res=cache.at(c.script)([&call](std::string op,int id,int n){call.emit(op,id,n);},
+            [&call](uint32_t n){return call.state.random(n);},
+            [&call](){return sol::as_table(call.allies());},
+            [&call](int id){auto u=call.state.find(id); return u?u->card:0;},
+            sk.source,sk.target,leader(1-sk.side),sk.step,sk.answer,sk.carry,c.value,c.count,lua["ipairs"],
+            [&call](int step,std::string a,std::string b){
+                if(a.size()>80 || b.size()>80 || call.result.size()>128) throw std::runtime_error("choice limit");
+                call.ask<ChooseOption>(step,0,{1,2},{std::move(a),std::move(b)});
+            });
+        if(!res.valid()) {
+            sol::error e=res;
+            throw std::runtime_error("card="+std::to_string(c.id)+" bundle="+hash+" "+e.what());
+        }
+    }
+};
+}
+void validate_scripts(const Bundle& b) {
+    VM vm(b);
+    for(const auto& [id,c]:b.cards) {
+        State s;
+        s.players[0].board.push_back({3,9001,1,1,1});
+        s.players[1].board.push_back({4,9001,1,1,1});
+        std::vector<Action> effects;
+        Invocation call{s,b,Skill{0,id,3,3},effects};
+        vm.run(call);
+    }
+}
+void cast(State& s,const Bundle& b,Skill skill,std::vector<Action>& out) {
+    thread_local std::array<std::unique_ptr<VM>,2> workers;
+    if(!workers[0] || workers[0]->hash!=b.hash) {
+        std::swap(workers[0],workers[1]);
+        if(!workers[0] || workers[0]->hash!=b.hash) workers[0]=std::make_unique<VM>(b);
+    }
+    Invocation call{s,b,skill,out};
+    workers[0]->run(call);
+}
+}

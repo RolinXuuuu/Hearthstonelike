@@ -1,0 +1,118 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+#include <pcg_random.hpp>
+
+namespace ember {
+using Id = int32_t;
+using Deck = std::vector<Id>;
+constexpr Id leader(int side) { return side + 1; }
+constexpr int hpCap = 28, fieldCap = 6, handCap = 9;
+enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
+enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede };
+enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16 };
+struct Command {
+    Move kind{};
+    Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
+    int request{};
+    bool operator==(const Command&) const = default;
+};
+struct Card {
+    Id id{};
+    std::string name, kind, text, trigger, script, target, art;
+    int faction{}, cost{}, attack{}, health{}, value{}, count{};
+};
+struct Bundle {
+    std::map<Id,Card> cards;
+    std::map<std::string,std::string> scripts;
+    std::string hash;
+    std::array<Deck,2> presets;
+    static std::shared_ptr<const Bundle> load(const std::filesystem::path& root);
+    bool valid(int faction, const Deck& deck) const;
+};
+// All persistent fields are archived in definition order, never by object layout.
+#define FIELDS(...) template<class Archive> void serialize(Archive& ar) { ar(__VA_ARGS__); }
+struct Unit {
+    Id id{}, card{};
+    int attack{}, hp{}, maxHp{}, flags{}, aura{};
+    bool ready{};
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready)
+};
+struct Player {
+    int faction{}, hp{hpCap}, mana{}, crystals{}, fatigue{};
+    bool kept{}, usedPower{};
+    Deck deck, hand;
+    std::vector<Unit> board;
+    Id relic{}, secret{};
+    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,board,relic,secret)
+};
+struct Skill {
+    int side{};
+    Id card{}, source{}, target{};
+    int step{}, answer{}, carry{};
+    FIELDS(side,card,source,target,step,answer,carry)
+};
+struct Prompt {
+    int id{};
+    Skill resume;
+    std::vector<int> options;
+    std::vector<std::string> labels;
+    FIELDS(id,resume,options,labels)
+};
+struct MulliganRequest { template<class A> void serialize(A&) {} };
+struct ChooseCard : Prompt {};
+struct ChooseTarget : Prompt {};
+struct ChooseOption : Prompt {};
+using Pending = std::variant<std::monostate,MulliganRequest,ChooseCard,ChooseTarget,ChooseOption>;
+struct Damage { std::vector<std::pair<Id,int>> hits; FIELDS(hits) };
+struct Heal { Id target; int n; FIELDS(target,n) };
+struct Draw { int side; FIELDS(side) };
+struct Summon { int side; Id card, target; bool enter; FIELDS(side,card,target,enter) };
+struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
+struct Status { Id target; int flag; FIELDS(target,flag) };
+struct Aura { Id source; int attack; FIELDS(source,attack) };
+struct Transform { Id target, card; FIELDS(target,card) };
+struct AddCard { int side; Id card; FIELDS(side,card) };
+struct Ask { Pending request; FIELDS(request) };
+struct Advance { Phase phase; FIELDS(phase) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance>;
+struct Frame { Action action; int depth; FIELDS(action,depth) };
+struct State {
+    std::string content;
+    Phase phase{Phase::Initializing};
+    int active{}, turn{}, version{}, winner{-1}; // -1 ongoing, 2 draw
+    std::array<Player,2> players;
+    std::vector<Frame> queue;
+    Pending pending;
+    uint64_t seed{}, cursor{};
+    int nextId{3}, nextRequest{1}, steps{}, births{};
+    FIELDS(content,phase,active,turn,version,winner,players,queue,pending,seed,cursor,nextId,nextRequest,steps,births)
+    uint32_t random(uint32_t bound);
+    const Prompt* prompt() const;
+    int actor() const;
+    const Unit* find(Id id) const;
+    int power(Id id) const;
+};
+#undef FIELDS
+struct Event { std::string type; Id source{}, target{}; int value{}; };
+using Events = std::vector<Event>;
+std::string snapshot(const State&);
+State restore(const std::string& bytes);
+std::string digest(const std::string& data);
+std::string hash(const State&);
+void check(const State&, const Bundle&);
+State create(const Bundle&, uint64_t seed, const std::array<int,2>& factions, const std::array<Deck,2>& decks);
+std::vector<Command> legal(const State&, const Bundle&, int side);
+// Invalid input has no effect. A script failure discards the working copy and throws.
+bool apply(State&, const Bundle&, int side, Command, Events* events = nullptr);
+void resolve(State&, const Bundle&, Events&);
+void cast(State&, const Bundle&, Skill, std::vector<Action>&);
+void validate_scripts(const Bundle&);
+}
