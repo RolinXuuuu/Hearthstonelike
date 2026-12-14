@@ -1,0 +1,31 @@
+# Local toolchains and build output
+/Godot_v*_mono_win64/
+/.tools/
+/out/
+/build/
+/vcpkg_installed/
+/CMakeUserPresets.json
+.godot/
+bin/
+obj/
+TestResults/
+.venv/
+__pycache__/
+
+# Local editor state
+.vs/
+.idea/
+*.user
+*.suo
+~$*.xlsx
+
+# Runtime data and credentials
+/replays/
+/logs/
+/content.current
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
