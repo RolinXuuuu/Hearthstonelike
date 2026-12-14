@@ -1,0 +1,44 @@
+syntax = "proto3";
+package ember.wire;
+option csharp_namespace = "Ember.Wire";
+
+enum Op { NONE=0; CREATE=1; JOIN=2; BOT=3; RESUME=4; ACT=5; }
+enum Kind { INVALID=0; KEEP=1; PLAY=2; ATTACK=3; POWER=4; END=5; CHOOSE=6; CONCEDE=7; }
+message Command { Kind kind=1; int32 source=2; int32 target=3; int32 request=4; }
+message Request {
+  uint32 protocol=1;
+  Op op=2;
+  string room=3;
+  string token=4;
+  int32 faction=5;
+  repeated int32 deck=6;
+  uint64 seq=7;
+  int32 version=8;
+  Command command=9;
+}
+message Unit {
+  int32 id=1; int32 card=2; int32 attack=3; int32 hp=4;
+  int32 flags=5; bool ready=6; int32 max_hp=7;
+}
+message Player {
+  int32 faction=1; int32 hp=2; int32 mana=3; int32 crystals=4;
+  int32 deck_size=5; int32 hand_count=6; repeated int32 hand=7;
+  repeated Unit board=8; int32 relic=9; bool concealed=10; int32 secret=11;
+  bool kept=12; bool connected=13; int32 fatigue=14;
+}
+message Event { string type=1; int32 source=2; int32 target=3; int32 value=4; }
+message View {
+  int32 version=1; int32 turn=2; int32 actor=3; int32 winner=4;
+  string phase=5; repeated Player players=6; repeated Command legal=7;
+  repeated Event events=8; int32 remaining_ms=9; int32 skill=10; int32 side=11;
+  repeated string option_labels=12;
+  int32 active=13;
+}
+message Face {
+  int32 id=1; string name=2; string kind=3; string text=4; int32 cost=5;
+  int32 attack=6; int32 health=7; int32 faction=8; string art=9;
+}
+message Reply {
+  string error=1; string room=2; string token=3; uint64 ack=4;
+  string content=5; View view=6; repeated Face faces=7; bool training=8;
+}
