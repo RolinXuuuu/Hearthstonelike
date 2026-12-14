@@ -1,0 +1,58 @@
+# 星潮纪 · Emberfall v0.1.1
+
+Windows 桌面卡牌游戏，独立服负责裁决。客户端使用 Godot 4.8 .NET / C# / .NET 10，服务端为 C++23，卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
+
+**试玩：** 解压 `out/Emberfall-0.1.1-win-x64.zip`，双击 `Play.cmd`，选择「挑战陪练」。第二次启动可以开另一个窗口，在「好友对战」测试六位码房间。[操作说明](docs/Play.md) · [规则和技术边界](docs/Architecture.md) · [验证记录](docs/Validation.md)
+
+## Windows 源码构建
+
+使用 Windows x64、PowerShell 7、VS 2022 C++ 桌面工具（v143 14.44、Windows SDK、CMake 和 Ninja）、CMake 3.25+、Git、Python 3.11+、系统 tar 和 curl。在仓库根目录运行：
+
+```powershell
+./tools/bootstrap.ps1
+. ./tools/env.ps1
+python tools/export.py
+./tools/build.ps1 -Jobs 4
+dotnet build client/Emberfall.csproj --no-restore
+dotnet test tests/client/ClientTests.csproj --no-restore
+./tools/package.ps1 -Name Emberfall-local
+```
+
+`bootstrap.ps1` 将 .NET SDK、Godot 编辑器、Windows 模板和 Luban 放在 `.tools/`。发布和编辑器依赖分别用 `packages.export.lock.json`、`packages.lock.json` 锁定。`build.ps1` 固定 vcpkg 基线和 MSVC 工具集，执行 CTest。首次准备依赖需要网络。重复打包使用不同 `-Name`，避免覆盖正在测试的版本。
+
+源码调试时先运行 `./out/win/ember_server.exe`，另开 PowerShell，执行 `. ./tools/env.ps1` 后运行 `& $godot --path client`。默认服务地址 `ws://127.0.0.1:9071`，指标端点 `http://127.0.0.1:9072/metrics`。加载卡表、脚本和 AI 权重以服务端工作目录为准。
+
+## Linux 服务
+
+```sh
+docker compose -f deploy/compose.yml up -d --build game
+docker compose -f deploy/compose.yml --profile monitor up -d
+docker compose -f deploy/compose.yml logs -f game
+docker compose -f deploy/compose.yml --profile monitor down
+```
+
+第一行即可启动独立服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`replays` 卷保存对局。可用 `docker cp emberfall-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行，编译器和测试工具保留在 Dockerfile 的 `build` 阶段。
+
+局域网部署仅对游戏端口配置受限的主机映射。公网使用 WSS，通过只读挂载提供 PEM 证书链和私钥，再给服务端同时传入 `--cert 路径 --key 路径`；客户端填写对应的 `wss://` 地址。指标端口仅保留在管理网络。`--threads 4 --ai 2 --turn 75 --grace 90` 控制 IO 线程数、AI 线程数、回合秒数和断线宽限期。
+
+## 内容生产
+
+1. 在 [Cards.xlsx](config/Cards.xlsx) 修改行，保持已发布 ID 稳定。机制相同的牌复用 `script`、`value`、`count`。两个领袖主动技能和生成物定义在 `config/rules.json`。工具链用到的 Luban schema 在 `config/schema.xml`。
+2. 运行 `python tools/export.py`。Luban 严格导出 `config/cards.json`；客户端只拿 `client/cards.json` 里的公开字段和预组。需要一起维护工作簿和两个生成物。
+3. 新机制参考 [两阶段技能](scripts/blessing.lua)。先运行规则、网络、双版本回放测试，再发布只读内容包。切换方式见 [架构说明](docs/Architecture.md)。
+4. 牌面和领袖肖像按 ID 匹配 `client/Media/Art/<id>.webp`，使用正方形构图，主体靠中上方。卡背、徽记在 `client/Media/UI/`，战场和立绘在 `client/Media/World/`。图像、音效来源见 [资源清单](client/Media/Licenses/ArtSources.txt)。
+
+## 验证入口
+
+```powershell
+python -m pip install -r tools/requirements.txt
+./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
+python tests/client/desktop.py $godot --screens
+python tools/network.py
+python tools/rollout.py
+./out/win/ember_sim.exe record out/demo.json 465
+./out/win/ember_sim.exe replay out/demo.json 12 out/step12.bin
+./out/win/ember_bench.exe --benchmark_out=out/bench.json --benchmark_out_format=json
+```
+
+`desktop.py` 需要已构建的 Godot 客户端、导入过的资源及 `tools/env.ps1` 提供的 `$godot`。测试启动临时 WebSocket 服务，用固定局面验证鼠标交互和协议命令。`--screens` 将换牌、满手牌、预览、瞄准及选牌截图输出到 `out/`。`network.py` 连接已启动的服务；`rollout.py` 自行创建隔离的临时服务，保留测试内容和战报。长测、AI 配对赛、容量指标口径见 [验证记录](docs/Validation.md)。
