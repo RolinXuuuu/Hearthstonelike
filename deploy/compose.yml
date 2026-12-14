@@ -1,0 +1,38 @@
+name: emberfall
+services:
+  game:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: emberfall:0.1
+    command: ["--versions", "/content/current"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9071:9071"
+      - "127.0.0.1:9072:9072"
+    volumes:
+      - replays:/game/replays
+      - ../out/content:/content:ro
+    cpus: 4
+    mem_limit: 8g
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitor]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - samples:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitor]
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./grafana:/etc/grafana/provisioning:ro
+      - ./boards:/var/lib/emberfall:ro
+      - grafana:/var/lib/grafana
+volumes:
+  replays:
+  samples:
+  grafana:

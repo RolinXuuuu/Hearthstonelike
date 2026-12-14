@@ -1,0 +1,17 @@
+{
+  "uid":"emberfall", "title":"星潮纪 · 独立服", "schemaVersion":40, "refresh":"5s",
+  "time":{"from":"now-30m","to":"now"},
+  "panels":[
+    {"id":1,"type":"timeseries","title":"活跃房间","gridPos":{"x":0,"y":0,"w":12,"h":8},"targets":[
+      {"refId":"A","expr":"ember_matches - ember_training","legendFormat":"双人"},
+      {"refId":"B","expr":"ember_training","legendFormat":"陪练"}]},
+    {"id":2,"type":"timeseries","title":"操作每秒","gridPos":{"x":12,"y":0,"w":12,"h":8},"targets":[
+      {"refId":"A","expr":"rate(ember_actions_total[1m])","legendFormat":"成功"},
+      {"refId":"B","expr":"rate(ember_rejected_total[1m])","legendFormat":"拒绝"}]},
+    {"id":3,"type":"timeseries","title":"房间结算 P99 · ms","gridPos":{"x":0,"y":8,"w":12,"h":8},"targets":[
+      {"refId":"A","expr":"histogram_quantile(0.99, sum by(le) (rate(ember_action_us_bucket[1m]))) / 1000","legendFormat":"P99"}]},
+    {"id":4,"type":"timeseries","title":"陪练任务和故障","gridPos":{"x":12,"y":8,"w":12,"h":8},"targets":[
+      {"refId":"A","expr":"ember_ai_pending","legendFormat":"未完成搜索"},
+      {"refId":"B","expr":"increase(ember_match_faults_total[5m])","legendFormat":"近五分钟故障"}]}
+  ]
+}

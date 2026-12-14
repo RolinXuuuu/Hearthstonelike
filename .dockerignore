@@ -1,0 +1,13 @@
+*
+!CMakeLists.txt
+!cmake/**
+!server/**
+!protocol/**
+!config/**
+!scripts/**
+!tests/**
+!benchmarks/**
+!tools/**
+**/bin/**
+**/obj/**
+**/__pycache__/**
