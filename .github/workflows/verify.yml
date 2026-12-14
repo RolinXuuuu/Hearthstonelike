@@ -1,0 +1,52 @@
+name: Emberfall verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target build -f deploy/Dockerfile -t ember-build .
+      - run: docker run --rm ember-build /build/ember_sim fuzz 10000 2
+      - run: docker run --rm -v "$PWD:/results" ember-build /build/ember_sim record /results/linux.json 465
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay
+          path: linux.json
+      - run: docker build -f deploy/Dockerfile -t emberfall:0.1 .
+      - run: docker compose -f deploy/compose.yml --profile monitor config --quiet
+      - run: docker run -d --name game -p 127.0.0.1:9071:9071 emberfall:0.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tools/requirements.txt
+      - run: mkdir -p out
+      - run: docker run --rm -v "$PWD/out:/out" ember-build protoc -Iprotocol --python_out=/out game.proto
+      - run: python tools/network.py
+  windows:
+    needs: linux
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: replay
+          path: out
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: ./tools/bootstrap.ps1
+      - run: |
+          . ./tools/env.ps1
+          python tools/export.py
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          git diff --exit-code -- config/cards.json client/cards.json
+      - run: ./tools/build.ps1 -Jobs 3
+      - run: ./out/win/ember_sim.exe replay out/linux.json
+      - run: ./.tools/dotnet/dotnet.exe test tests/client/ClientTests.csproj --no-restore
+      - run: ./.tools/dotnet/dotnet.exe build client/Emberfall.csproj --no-restore
+      - run: pip install -r tools/requirements.txt
+      - run: ./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
+      - run: python tools/rollout.py
+      - run: ./tools/package.ps1
