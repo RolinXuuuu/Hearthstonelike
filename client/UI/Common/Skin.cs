@@ -49,7 +49,8 @@ internal sealed partial class UiSkin
         if(Stage!=null){Stage.Visible=false;Stage.QueueFree();}
         Page=name;Note=null;preview=null;previewOwner=null;modal=null;Selecting=false;
         Stage=new Control{Size=new(1600,900)};root.AddChild(Stage);
-        bool hall=name is "home" or "waiting";
+        if(name=="home")return;
+        bool hall=name=="waiting";
         var bg=Art(hall||name=="board"?"World/coast":"World/ruins",0,0,1600,900);
         var material=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/shade.gdshader")};
         material.SetShaderParameter("hall",hall);bg.Material=material;

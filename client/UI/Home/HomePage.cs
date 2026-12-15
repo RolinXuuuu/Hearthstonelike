@@ -15,40 +15,60 @@ internal interface IPlayerMenu
 internal sealed class HomePage(UiSkin ui, DeckBook book, Action Edit, Action RoomOptions, Action Settings, Action startBot,IPlayerMenu player)
 {
     public void Show() {
-        ui.Screen("home");var deck=book.Current;bool sun=deck.Faction==1;
-        var hero=ui.Art(sun?"World/dawn":"World/tide",sun?-65:-109,sun?-115:-63,sun?1016:1046,sun?1278:1180);
-        hero.PivotOffset=new(hero.Size.X*.5f,hero.Size.Y*.5f);
-        var breathe=hero.CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-        breathe.TweenProperty(hero,"position:y",hero.Position.Y-10,3.6);breathe.TweenProperty(hero,"position:y",hero.Position.Y,3.6);
-        var title=ui.Text("星潮纪",807,74,694,176,125,Gold,face:ui.titleFont,outline:14);
-        title.AddThemeConstantOverride("shadow_offset_y",9);
-        ui.Text("EMBERFALL",904,232,500,52,30,Ivory,face:ui.digits,outline:6);
-        ui.Tool("settings","设置",1502,32,61,Settings);
+        ui.Screen("home");
+        var desk=new MechanicalDesk(ui);
+        var brand=ui.Text("HEARTHSTONELIKE",486,18,382,68,32,Gold,face:ui.digits,outline:5);
+        brand.AddThemeConstantOverride("shadow_offset_y",4);
         if(book.Account is {} p) {
-            var profile=ui.Hit(34,26,252,76,player.Menu);
-            profile.TooltipText="玩家档案";
-            ui.Plate(0,0,252,76,Ink,profile,15,4);
-            ui.Plate(9,6,64,64,Ink,profile,0,3,true,Gold,$"Art/{deck.Faction}");
-            ui.Text(p.Username,83,6,157,33,19,Ivory,profile,HorizontalAlignment.Left,ui.bold);
-            ui.Text($"{p.Gold} 金币",83,39,157,30,17,Gold,profile,HorizontalAlignment.Left);
-        } else ui.Btn("登录 / 注册",36,32,244,61,player.Menu,true,22,icon:"log-in");
-        ui.Btn("卡牌收藏",303,32,174,61,()=>player.Cards(false),false,20,icon:"layers");
-        ui.Btn("商城",491,32,134,61,()=>player.Cards(true),false,20,icon:"sparkles");
-        ui.Btn("对局记录",639,32,174,61,player.History,false,20,icon:"hourglass");
-        var picker=ui.Hit(948,343,415,116,Edit);picker.TooltipText="编辑套牌";
-        ui.Shadow(0,0,415,116,picker);ui.Plate(0,0,415,116,Ink,picker,24,6);
-        ui.Art(sun?"UI/sun":"UI/moon",8,5,106,106,picker);
-        ui.Text(deck.Name,122,14,265,44,Math.Min(26,246/Math.Max(1,deck.Name.Length)),Ivory,picker,HorizontalAlignment.Left,ui.bold);
-        ui.Text($"{Factions[deck.Faction]} · {deck.Cards.Count} / 30",122,60,216,37,19,Gold,picker,HorizontalAlignment.Left);
-        ui.Icon("pencil",354,63,22,picker,Dim);
-        ui.Tool("chevron-left","上一套",861,369,63,()=>Cycle(-1));ui.Tool("chevron-right","下一套",1387,369,63,()=>Cycle(1));
-        ui.Btn("挑战陪练",933,497,446,92,startBot,true,32,icon:"swords");
-        ui.Btn("好友对战",933,610,446,78,RoomOptions,false,27,icon:"users");
-        ui.Btn("套牌构筑",933,706,446,78,Edit,false,27,icon:"book-open");
-        ui.Note=ui.Text(deck.EntryIssue(book)??"",833,803,646,47,21,Coral,face:ui.bold,outline:4);
-        ui.Art(sun?"UI/solar":"UI/lunar",0,748,158,123);
-        ui.Text(Leaders[deck.Faction],176,745,235,83,52,Ivory,align:HorizontalAlignment.Left,face:ui.titleFont,outline:8);
-        ui.Text(Factions[deck.Faction],181,812,235,43,22,Gold,align:HorizontalAlignment.Left,face:ui.bold,outline:5);
+            var profile=desk.Key("Profile",157,56,243,64,player.Menu,tip:"玩家档案");
+            var face=profile.GetChild<Control>(0);
+            ui.Icon("users",22,18,28,face);
+            ui.Text(p.Username,56,4,167,31,17,Ivory,face,HorizontalAlignment.Left,ui.bold);
+            ui.Text($"{p.Gold} 金币",56,29,167,30,16,Gold,face,HorizontalAlignment.Left);
+        } else desk.Key("Profile",157,56,243,64,player.Menu,"登录 / 注册","log-in",21);
+        desk.Key("FolioKey",1144,55,123,59,()=>player.Cards(false),"收藏","layers",18,"卡牌收藏");
+        desk.Key("Shop",1284,55,123,59,()=>player.Cards(true),"商城","sparkles",18);
+        desk.Key("History",1424,55,123,59,player.History,"战绩","hourglass",18,"对局记录");
+        desk.Key("Settings",1542,55,64,64,Settings,icon:"settings",font:25,tip:"设置");
+        var bezel=ui.Hit(164,182,570,439);
+        var persona=desk.Key("Persona",449,677,382,91,Edit,tip:"职业技能");
+        var hero=ui.Text("",28,9,326,43,28,Ivory,persona.GetChild<Control>(0),face:ui.bold,outline:3);
+        var skill=ui.Text("",32,47,318,32,18,Gold,persona.GetChild<Control>(0),face:ui.bold,outline:2);
+        var picker=desk.Key("Deck",1148,468,430,88,Edit,tip:"编辑套牌");
+        var name=ui.Text("",44,8,342,42,27,Ivory,picker.GetChild<Control>(0),face:ui.bold,outline:3);
+        var count=ui.Text("",44,45,342,32,18,Gold,picker.GetChild<Control>(0),face:ui.bold,outline:2);
+        desk.Key("Practice",1148,600,423,96,startBot,"挑战陪练","swords",32);
+        desk.Key("Invite",1020,733,224,83,RoomOptions,"好友对战","users",23);
+        desk.Key("Edit",1276,733,224,83,Edit,"套牌构筑","book-open",23);
+        ui.Note=ui.Text("",814,810,668,51,21,Coral,face:ui.bold,outline:4);
+        void Cycle(int step) {
+            if(step!=0){book.Cycle(step);ui.Sound("nextpage");}
+            var deck=book.Current;var leader=book.Roster.Heroes[deck.Faction];
+            hero.Text=$"{leader.Hero}   ·   {leader.Name}";
+            skill.Text=$"{leader.Power.Name}    {leader.Power.Cost} 费";
+            persona.TooltipText=leader.Power.Text;
+            name.Text=deck.Name;
+            name.AddThemeFontSizeOverride("font_size",Math.Min(27,322/Math.Max(1,deck.Name.Length)));
+            count.Text=$"{leader.Name}    ·    {deck.Cards.Count} / 30";
+            ui.Notify(deck.EntryIssue(book)??"");
+            desk.SetDeck(book,step,Edit);
+        }
+        desk.Key("Previous",112,448,91,91,()=>Cycle(-1),icon:"chevron-left",font:39,tip:"上一套");
+        desk.Key("Next",786,448,91,91,()=>Cycle(1),icon:"chevron-right",font:39,tip:"下一套");
+        Vector2? grab=null;
+        bezel.GuiInput+=e=>{
+            if(e is not InputEventMouseButton b)return;
+            if(b.Pressed && b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+                Cycle(b.ButtonIndex==MouseButton.WheelUp?-1:1);
+            if(b.ButtonIndex!=MouseButton.Left)return;
+            if(b.Pressed)grab=b.Position;
+            else if(grab is {} start) {
+                grab=null;
+                var delta=b.Position-start;
+                if(delta.Length()<9)Cycle(1);
+                else if(Math.Abs(delta.X)>42)Cycle(delta.X<0?1:-1);
+            }
+        };
+        Cycle(0);
     }
-    void Cycle(int n){book.Cycle(n);ui.Sound("nextpage");Show();}
 }

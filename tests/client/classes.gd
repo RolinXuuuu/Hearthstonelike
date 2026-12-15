@@ -38,7 +38,7 @@ func run():
     var main = load("res://Main.tscn").instantiate()
     root.add_child(main)
     await create_timer(.65).timeout
-    await click(1150, 748)
+    await click(1276, 733)
     if not expect("保存套牌"): return
     for i in data.classes.size():
         var hero = data.classes[i]

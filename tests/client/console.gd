@@ -1,0 +1,115 @@
+extends SceneTree
+
+func _initialize():
+    run.call_deferred()
+
+func point(x, y):
+    return Vector2(x, y) * Vector2(root.size) / Vector2(1600, 900)
+
+func move(x, y):
+    var motion = InputEventMouseMotion.new()
+    motion.position = point(x, y)
+    motion.global_position = motion.position
+    root.push_input(motion)
+
+func mouse(x, y, down, key = MOUSE_BUTTON_LEFT):
+    var e = InputEventMouseButton.new()
+    e.position = point(x, y)
+    e.global_position = e.position
+    e.button_index = key
+    e.pressed = down
+    e.button_mask = MOUSE_BUTTON_MASK_LEFT if down and key == MOUSE_BUTTON_LEFT else 0
+    root.push_input(e)
+
+func click(x, y):
+    move(x, y)
+    print("Click ", x, ",", y, " ", root.gui_get_hovered_control())
+    mouse(x, y, true)
+    mouse(x, y, false)
+    await create_timer(.22).timeout
+
+func expect(text):
+    for label in root.find_children("*", "Label", true, false):
+        if label.is_visible_in_tree() and label.text == text: return true
+    push_error("Missing: " + text)
+    quit(1)
+    return false
+
+func shot(name):
+    var folder = OS.get_environment("CONSOLE_SHOTS")
+    if folder.is_empty(): return
+    await RenderingServer.frame_post_draw
+    if root.get_texture().get_image().save_png(folder.path_join(name + ".png")) != OK: quit(1)
+
+func esc():
+    for down in [true, false]:
+        var key = InputEventKey.new()
+        key.keycode = KEY_ESCAPE
+        key.pressed = down
+        root.push_input(key)
+    await create_timer(.27).timeout
+
+func run():
+    var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
+    root.add_child(load("res://Main.tscn").instantiate())
+    await create_timer(.86).timeout
+    await shot("home")
+    var view = root.find_child("ConsoleView", true, false)
+    var dial = view.find_child("Ratchet", true, false)
+    var first = dial.rotation.z
+    for i in data.classes.size():
+        var hero = data.classes[i]
+        if not expect(hero.hero + "   ·   " + hero.name) or not expect(hero.preset): return
+        if not expect(hero.power.name + "    %d 费" % hero.power.cost): return
+        if view.find_children("Mask", "MeshInstance3D", true, false).size() != 1 or view.find_children("Leaf*", "Node3D", true, false).size() != 3:
+            push_error("Stale or missing meshes for " + hero.name)
+            quit(1)
+            return
+        print("PASS ", hero.name, " ", hero.preset)
+        if i == 1 or i == 10:
+            await create_timer(.6).timeout
+            await shot("home-" + str(i+1))
+        await click(786,448)
+    if absf(dial.rotation.z - first) < .1:
+        push_error("Ratchet did not advance")
+        quit(1)
+        return
+    await click(112,448)
+    if not expect(data.classes.back().preset): return
+    move(522,410)
+    mouse(522,410,true)
+    move(306,417)
+    mouse(306,417,false)
+    await create_timer(.34).timeout
+    if not expect(data.classes.front().preset): return
+    mouse(450,430,true,MOUSE_BUTTON_WHEEL_DOWN)
+    mouse(450,430,false,MOUSE_BUTTON_WHEEL_DOWN)
+    await create_timer(.25).timeout
+    if not expect(data.classes[1].preset): return
+    mouse(450,430,true,MOUSE_BUTTON_WHEEL_UP)
+    mouse(450,430,false,MOUSE_BUTTON_WHEEL_UP)
+    await create_timer(.5).timeout
+    if not expect(data.classes.front().preset): return
+    var leaf = view.find_children("Leaf*", "Node3D", true, false).back()
+    var z = leaf.position.z
+    move(1148,285)
+    await create_timer(.3).timeout
+    if leaf.position.z <= z+.4:
+        push_error("Card did not lift")
+        quit(1)
+        return
+    await shot("lift")
+    for entry in [[1148,285,"保存套牌"],[1020,733,"创建房间"],[157,56,"账号登录"],[1144,55,"账号登录"],
+            [1284,55,"账号登录"],[1424,55,"账号登录"],[1542,55,"设置"],[1276,733,"保存套牌"]]:
+        await click(entry[0],entry[1])
+        if not expect(entry[2]): return
+        if entry[2] == "保存套牌" and not expect("战士   ·   铸锋"): return
+        await esc()
+        if not expect("挑战陪练"): return
+    if OS.has_environment("TEST_BATTLE"):
+        await click(1148,600)
+        await create_timer(1.5).timeout
+        if not expect("起手换牌"): return
+        await shot("mulligan")
+    print("PASS console")
+    quit(0)

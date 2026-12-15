@@ -7,7 +7,7 @@ namespace Ember.UI;
 internal sealed class AccountDialog(UiSkin ui)
 {
     public void SignIn(Action<string,string,bool,Label> submit,bool register=false,string name="") {
-        var frame=ui.Dialog(register?"创建账号":"登录星潮纪",604,register?535:452);
+        var frame=ui.Dialog(register?"创建账号":"账号登录",604,register?535:452);
         var user=ui.Field(name,"账号  ·  3 至 16 个字符",70,109,464,58,16,frame);
         var pass=ui.Field("","密码  ·  至少 8 个字符",70,185,464,58,128,frame);
         pass.Secret=true;
