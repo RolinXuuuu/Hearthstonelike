@@ -80,7 +80,7 @@ struct Listener : std::enable_shared_from_this<Listener> {
     std::shared_ptr<Service> service;
     std::optional<ssl::context> tls;
     bool stats;
-    Listener(net::io_context& io,std::shared_ptr<Service> svc,const Options& opt,bool stats):io(io),
+    Listener(net::io_context& io,std::shared_ptr<Service> svc,const ListenOptions& opt,bool stats):io(io),
         port(io,{net::ip::make_address(opt.bind),static_cast<unsigned short>(stats?opt.metrics:opt.port)}),service(svc),stats(stats) {
         if(!stats && !opt.cert.empty()) {
             tls.emplace(ssl::context::tls_server);
@@ -111,7 +111,7 @@ struct Listener : std::enable_shared_from_this<Listener> {
     }
 };
 }
-void serve(net::io_context& io,std::shared_ptr<Service> service,const Options& opt) {
+void serve(net::io_context& io,std::shared_ptr<Service> service,const ListenOptions& opt) {
     std::make_shared<Listener>(io,service,opt,false)->listen();
     if(opt.metrics) std::make_shared<Listener>(io,service,opt,true)->listen();
 }

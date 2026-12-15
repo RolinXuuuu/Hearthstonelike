@@ -9,11 +9,13 @@ namespace ember {
 namespace {
 class Lobby final:public Service {
     net::io_context& io;
-    Options opt;
+    const bool accountsOnly;
     Versions versions;
     Metrics stats;
     ai::Worker bots;
     Archive archive;
+    PlayerExchange exchange;
+    const RoomServices services;
     std::mutex gate;
     std::unordered_map<std::string,std::shared_ptr<Room>> table;
 
@@ -27,7 +29,7 @@ class Lobby final:public Service {
         if(table.size()>=10000) return nullptr;
         std::string code;
         do {code=std::to_string(100000+entropy()%900000);} while(table.contains(code));
-        auto room=std::make_shared<Room>(io,code,versions.snapshot(),opt,stats,bots,archive,[this,code] {
+        auto room=std::make_shared<Room>(io,code,versions.snapshot(),services,[this,code] {
             std::lock_guard guard(gate);
             table.erase(code);
         });
@@ -35,12 +37,15 @@ class Lobby final:public Service {
         return room;
     }
 public:
-    Lobby(net::io_context& ctx,const Options& options)
-        :io(ctx),opt(options),versions(io,opt.versions),bots(opt.ai,stats),archive(opt.replays) {}
-    void shutdown() override { bots.shutdown(); archive.shutdown(); }
+    Lobby(net::io_context& ctx,const LobbyOptions& opt)
+        :io(ctx),accountsOnly(opt.accountsOnly),versions(io,opt.versions),bots(opt.ai,stats),
+         archive(opt.replays),exchange(opt.exchange),
+         services{std::chrono::seconds(opt.turn),std::chrono::seconds(opt.grace),stats,bots,archive,exchange} {}
+    void shutdown() override { bots.shutdown(); exchange.shutdown(); archive.shutdown(); }
     std::string metrics() override { return stats.render(); }
     void receive(Link peer,wire::Request req) override {
-        if(req.protocol()!=1) return reject(peer,"PROTOCOL");
+        if(req.protocol()!=1 && req.protocol()!=2) return reject(peer,"PROTOCOL");
+        if(req.protocol()==1 && (accountsOnly || !req.ticket().empty())) return reject(peer,"ACCOUNT_REQUIRED");
         auto op=req.op();
         const bool fresh=op==wire::CREATE || op==wire::BOT;
         if((op==wire::ACT)!=!peer->room.empty()) return reject(peer,"SESSION");
@@ -55,7 +60,7 @@ public:
     }
 };
 }
-std::shared_ptr<Service> makeLobby(net::io_context& io,const Options& opt) {
+std::shared_ptr<Service> makeLobby(net::io_context& io,const LobbyOptions& opt) {
     return std::make_shared<Lobby>(io,opt);
 }
 }

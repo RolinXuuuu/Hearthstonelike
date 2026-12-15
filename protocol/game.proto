@@ -15,6 +15,7 @@ message Request {
   uint64 seq=7;
   int32 version=8;
   Command command=9;
+  string ticket=10; // One-use player service credential, only for V2 CREATE/JOIN/BOT.
 }
 message Unit {
   int32 id=1; int32 card=2; int32 attack=3; int32 hp=4;

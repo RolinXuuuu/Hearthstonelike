@@ -70,11 +70,14 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/game.pb.cc ${CMAKE_BINARY_DIR}/gam
 add_library(wire STATIC ${CMAKE_BINARY_DIR}/game.pb.cc game/projection/projection.cpp)
 target_include_directories(wire PUBLIC ${CMAKE_BINARY_DIR})
 target_link_libraries(wire PUBLIC protobuf::libprotobuf battle)
+add_library(player_exchange STATIC game/exchange/player_exchange.cpp)
+target_include_directories(player_exchange PUBLIC ${BOOST_INCLUDE})
+target_link_libraries(player_exchange PUBLIC battle PRIVATE Threads::Threads spdlog::spdlog nlohmann_json::nlohmann_json)
 add_executable(ember_server game/app/main.cpp game/network/socket.cpp
-  game/lobby/lobby.cpp game/room/room.cpp game/content/versions.cpp
+  game/lobby/lobby.cpp game/room/room.cpp game/room/account.cpp game/content/versions.cpp
   game/metrics/metrics.cpp game/ai/worker.cpp game/replay/archive.cpp)
 target_include_directories(ember_server PRIVATE ${BOOST_INCLUDE})
-target_link_libraries(ember_server PRIVATE wire planner replay OpenSSL::SSL Threads::Threads spdlog::spdlog)
+target_link_libraries(ember_server PRIVATE wire planner replay player_exchange OpenSSL::SSL Threads::Threads spdlog::spdlog)
 if(WIN32)
   target_link_libraries(ember_server PRIVATE ws2_32 crypt32)
 endif()

@@ -2,5 +2,10 @@
 #include "network/service.hpp"
 
 namespace ember {
-std::shared_ptr<Service> makeLobby(net::io_context&, const Options&);
+struct LobbyOptions {
+    std::string versions="content.current",replays="replays",exchange="player-exchange";
+    int ai=2,turn=75,grace=90;
+    bool accountsOnly=false;
+};
+std::shared_ptr<Service> makeLobby(net::io_context&, const LobbyOptions&);
 }

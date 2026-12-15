@@ -9,14 +9,16 @@ namespace {
 std::string token() { return digest(std::to_string(entropy())+":"+std::to_string(entropy())); }
 }
 
-Room::Room(net::io_context& io,std::string id,std::shared_ptr<const Bundle> data,const Options& opt,
-           Metrics& metrics,ai::Worker& worker,Archive& storage,std::function<void()> release)
+Room::Room(net::io_context& io,std::string id,std::shared_ptr<const Bundle> data,
+           RoomServices resources,std::function<void()> release)
     :code(std::move(id)),strand(net::make_strand(io)),timer(strand),bundle(std::move(data)),
-     turnTime(opt.turn),grace(opt.grace),stats(metrics),bots(worker),archive(storage),unregister(std::move(release)) {}
+     services(resources),unregister(std::move(release)) {}
 
 void Room::receive(Link peer,wire::Request req) {
     net::post(strand,[self=shared_from_this(),peer=std::move(peer),req=std::move(req)] {
-        if(self->closed) return reject(peer,"NO_ROOM");
+        if(self->closed || self->settling) return reject(peer,"NO_ROOM");
+        if(!self->seats[0].token.empty() && (req.protocol()==2)!=!self->seats[0].player.empty())
+            return reject(peer,"ROOM_MODE");
         switch(req.op()) {
         case wire::ACT: return self->submit(peer,req);
         case wire::RESUME: return self->resume(peer,req.token());
@@ -28,15 +30,27 @@ void Room::receive(Link peer,wire::Request req) {
 void Room::enter(const Link& peer,const wire::Request& req) {
     const bool fresh=req.op()==wire::CREATE || req.op()==wire::BOT;
     if(!fresh && (req.op()!=wire::JOIN || state || seats[0].token.empty())) return reject(peer,"ROOM_BUSY");
-    Deck deck(req.deck().begin(),req.deck().end());
-    if(!bundle->valid(req.faction(),deck)) {
-        reject(peer,"DECK");
-        if(fresh) close();
-        return;
-    }
     int side=fresh?0:1;
-    log.decks[side]=std::move(deck);
-    log.factions[side]=req.faction();
+    auto deny=[&](const char* reason) {
+        reject(peer,reason);
+        if(fresh) close();
+    };
+    EntryTicket entry;
+    if(req.protocol()==2) {
+        if(req.deck_size()!=0 || req.faction()!=0) return deny("TICKET");
+        auto ticket=services.exchange.redeem(req.ticket(),req.op(),req.room());
+        if(!ticket) return deny("TICKET");
+        if(side==1 && seats[0].player==ticket->player) return deny("SELF_JOIN");
+        entry=std::move(*ticket);
+    } else {
+        entry.faction=req.faction();
+        entry.cards.assign(req.deck().begin(),req.deck().end());
+    }
+    if(!bundle->valid(entry.faction,entry.cards)) return deny("DECK");
+    log.decks[side]=std::move(entry.cards);
+    log.factions[side]=entry.faction;
+    seats[side].player=std::move(entry.player);
+    seats[side].deckName=std::move(entry.deckName);
     seats[side].link=peer;
     seats[side].token=token();
     if(req.op()==wire::CREATE) {
@@ -45,17 +59,17 @@ void Room::enter(const Link& peer,const wire::Request& req) {
     }
     if(req.op()==wire::BOT) {
         bot=true;
-        log.factions[1]=3-req.faction();
+        log.factions[1]=3-entry.faction;
         log.decks[1]=bundle->presets[log.factions[1]-1];
     }
     log.seed=entropy();
     log.content=bundle->hash;
     try { state=create(*bundle,log.seed,log.factions,log.decks); }
     catch(const std::exception& e) {return fault(e.what());}
-    ++stats.active;
-    if(bot) ++stats.training;
+    ++services.stats.active;
+    if(bot) ++services.stats.training;
     log.first=state->active;
-    deadline=Clock::now()+turnTime;
+    deadline=Clock::now()+services.turnTime;
     send(0,{},fresh);
     send(1,{},true);
     schedule();
@@ -78,12 +92,12 @@ void Room::resume(const Link& peer,const std::string& credential) {
 
 void Room::lost(Link peer) {
     net::post(strand,[self=shared_from_this(),peer=std::move(peer)] {
-        if(self->closed) return;
+        if(self->closed || self->settling) return;
         for(int side:{0,1}) {
             auto& seat=self->seats[side];
             if(seat.link.lock()!=peer) continue;
             seat.link.reset();
-            seat.expires=Clock::now()+self->grace;
+            seat.expires=Clock::now()+self->services.grace;
             self->send(1-side);
             return self->schedule();
         }
@@ -96,7 +110,7 @@ void Room::submit(const Link& peer,const wire::Request& req) {
         if(seat.link.lock()!=peer || !state) continue;
         if(req.seq()<=seat.seq) return send(side);
         if(req.version()!=state->version || req.seq()!=seat.seq+1) {
-            ++stats.rejected;
+            ++services.stats.rejected;
             return send(side,{},false,"STALE");
         }
         const auto& c=req.command();
@@ -128,10 +142,10 @@ void Room::schedule() {
     });
     if(!bot || thinking || !state || state->actor()!=1) return;
     thinking=true;
-    bots.submit(ai::observe(*state,*bundle,1,entropy()),bundle,strand,
+    services.bots.submit(ai::observe(*state,*bundle,1,entropy()),bundle,strand,
         [self=shared_from_this()](int version,Command cmd,const std::string& error) {
             self->thinking=false;
-            if(self->closed) return;
+            if(self->closed || self->settling) return;
             if(version!=self->state->version) return self->schedule();
             if(!error.empty()) return self->fault(error);
             self->action(1,cmd,"beam");
@@ -156,21 +170,25 @@ void Room::action(int side,Command cmd,const std::string& origin,uint64_t seq) {
     const int turn=state->turn;
     try {
         if(!apply(*state,*bundle,side,cmd,&events)) {
-            ++stats.rejected;
+            ++services.stats.rejected;
             return send(side,{},false,"ILLEGAL");
         }
         log.append(*state,side,cmd,origin);
     } catch(const std::exception& e) {return fault(e.what());}
     if(seq) seats[side].seq=seq;
-    if(turn!=state->turn) deadline=Clock::now()+turnTime;
+    if(turn!=state->turn) deadline=Clock::now()+services.turnTime;
+    services.stats.recordAction(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
+    if(state->phase==Phase::Finished && !seats[0].player.empty()) {
+        const char* reason=origin=="disconnect"?"disconnect":cmd.kind==Move::Concede?"concede":"normal";
+        return settle(std::move(events),reason);
+    }
     for(int i:{0,1}) send(i,events);
-    stats.recordAction(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
     if(state->phase==Phase::Finished) close();
     else schedule();
 }
 
 void Room::fault(const std::string& what) {
-    ++stats.faults;
+    ++services.stats.faults;
     spdlog::error("room={} content={} failure={}",code,bundle->hash,what);
     for(auto& seat:seats) if(auto peer=seat.link.lock()) reject(peer,"MATCH_FAULT");
     close();
@@ -180,9 +198,9 @@ void Room::close() {
     closed=true;
     timer.cancel();
     if(state) {
-        archive.save(code,std::move(log));
-        --stats.active;
-        if(bot) --stats.training;
+        services.archive.save(code,std::move(log));
+        --services.stats.active;
+        if(bot) --services.stats.training;
     }
     unregister();
 }

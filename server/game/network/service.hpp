@@ -1,7 +1,6 @@
 #pragma once
 #include <utility>
 #include <boost/asio.hpp>
-#include <atomic>
 #include <memory>
 #include <string>
 #include "game.pb.h"
@@ -27,9 +26,9 @@ struct Service {
     virtual std::string metrics()=0;
     virtual void shutdown()=0;
 };
-struct Options {
-    std::string bind="127.0.0.1",cert,key,versions="content.current",replays="replays";
-    int port=9071,metrics=9072,threads=4,ai=2,turn=75,grace=90;
+struct ListenOptions {
+    std::string bind="127.0.0.1",cert,key;
+    int port=9071,metrics=9072;
 };
-void serve(net::io_context&,std::shared_ptr<Service>,const Options&);
+void serve(net::io_context&,std::shared_ptr<Service>,const ListenOptions&);
 }
