@@ -34,6 +34,15 @@ async def join(ws, op, faction=1, room=''):
     await send(ws, op=op, room=room, faction=faction, deck=PRESETS[faction-1]*2)
     return await read(ws)
 
+async def expect_denied(url, error, **request):
+    ws = await open_socket(url)
+    try:
+        await send(ws, **request)
+        reply = await read(ws, error)
+        assert not reply.token and not reply.HasField('view')
+    finally:
+        await ws.close()
+
 async def smoke(url):
     bad=await open_socket(url)
     await send(bad,op=p.CREATE,deck=[10001]*30,faction=1)
@@ -41,9 +50,12 @@ async def smoke(url):
     await bad.close()
     a,b=await open_socket(url),await open_socket(url)
     host=await join(a,p.CREATE)
+    assert len(host.room)==6 and host.room.isascii() and host.room.isdigit()
+    await expect_denied(url,'DECK',op=p.JOIN,room=host.room,faction=1,deck=[10001]*30)
     await join(b,p.JOIN,2,host.room)
     first=await read(a)
     assert first.view.version==0
+    await expect_denied(url,'ROOM_BUSY',op=p.JOIN,room=host.room,faction=1,deck=PRESETS[0]*2)
     await send(a,op=p.ACT,seq=1,command=p.Command(kind=p.PLAY))
     await read(a,'ILLEGAL')
     req=dict(op=p.ACT,seq=1,command=p.Command(kind=p.KEEP))
@@ -61,6 +73,7 @@ async def smoke(url):
     restored=await read(a)
     assert restored.view.version==1 and restored.ack==1 and restored.token!=host.token
     await read(b)
+    await expect_denied(url,'SESSION',op=p.RESUME,room=host.room,token=host.token)
     await send(b,version=1,**req)
     states=[await read(a),await read(b)]
     assert states[0].view.turn==1
@@ -76,6 +89,7 @@ async def smoke(url):
     print('pvp steps',states[0].view.version,'winner',states[0].view.winner)
     await a.close()
     await b.close()
+    await expect_denied(url,'NO_ROOM',op=p.RESUME,room=host.room,token=restored.token)
     a=await open_socket(url)
     r=await join(a,p.BOT)
     for _ in range(600):
