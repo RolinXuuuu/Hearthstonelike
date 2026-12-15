@@ -70,5 +70,6 @@
   "扭曲虚空": {"script":"zones","effect":"all"},
   "法术反制": {"trigger":"counter"},
   "寒冰护体": {"trigger":"defend","script":"hero_buff","effect":"armor","value":8},
-  "爆炸陷阱": {"trigger":"defend","script":"area","effect":"enemies","value":2}
+  "爆炸陷阱": {"trigger":"defend","script":"area","effect":"enemies","value":2},
+  "赤红深渊": {"script":"ravine","target":"unit","value":2}
 }

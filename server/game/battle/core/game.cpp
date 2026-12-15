@@ -32,6 +32,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
         int position=0;
         for(auto& u:board) {
             if(u.hp>0) { ++position; continue; }
+            if(u.location()) { events.push_back({"collapse",u.id,0,u.card}); continue; }
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
             const auto& trigger=b.cards.at(u.card).trigger;
@@ -93,7 +94,8 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         if(card.kind=="secret") { p.secrets.push_back(card.id); ev.push_back({"secret",leader(side)}); }
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
-            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health});
+            if(card.kind=="unit" || card.kind=="location")
+                push(s,Summon{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health});
             else if(card.kind=="weapon") push(s,Gain{side,Resource::Equip,card.id});
             else if(card.kind=="relic") p.relic=card.id;
             else push(s,Skill{side,card.id,0,c.target,0,0,0,edge});
@@ -128,6 +130,18 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             p.weapon=p.weaponAttack=0;
         }
         push(s,std::move(batch));
+        break;
+    }
+    case Move::Activate: {
+        auto* site=unit(s,c.source);
+        push(s,Skill{side,site->card,site->id,c.target});
+        site->cooldown=2;
+        site->ready=false;
+        ev.push_back({"activate",site->id,c.target,site->card});
+        if(--site->hp==0) {
+            ev.push_back({"collapse",site->id,0,site->card});
+            std::erase_if(p.board,[&](const Unit& u){return u.id==c.source;});
+        }
         break;
     }
     case Move::Power:
@@ -182,29 +196,31 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     }
     if(s.phase!=Phase::Main) return out;
     auto targets=[&](Move m,int from,const std::string& rule) {
-        if(rule=="none" || (rule=="requiresAlly" && !p.board.empty())) out.push_back({m,from});
+        if(rule=="none" || (rule=="requiresAlly" && std::ranges::any_of(p.board,[](const Unit& u){return !u.location();})))
+            out.push_back({m,from});
         if(rule=="enemy" || rule=="character") out.push_back({m,from,leader(1-side)});
         if(rule=="friendly" || rule=="character") out.push_back({m,from,leader(side)});
         if(rule=="unit" || rule=="ally" || rule=="friendly" || rule=="character" || rule=="unhurtUnit")
-            for(auto& u:p.board) if(rule!="unhurtUnit" || u.hp==u.maxHp) out.push_back({m,from,u.id});
+            for(auto& u:p.board) if(!u.location() && (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
         if(rule=="enemy" || rule=="unit" || rule=="foeUnit" || rule=="character" || rule=="woundedFoe" || rule=="unhurtUnit")
-            for(auto& u:enemy.board) if(!(u.flags&Hidden) && (rule!="woundedFoe" || u.hp<u.maxHp) &&
+            for(auto& u:enemy.board) if(!(u.flags&(Hidden|Location)) && (rule!="woundedFoe" || u.hp<u.maxHp) &&
                 (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
     };
     for(int i=0;i<int(p.hand.size());++i) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
-        if(card.script=="pending" || slot.cost(card)>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
+        const bool permanent=card.kind=="unit" || card.kind=="location";
+        if(card.script=="pending" || slot.cost(card)>p.mana || (permanent && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
-        targets(Move::Play,i,card.target);
+        targets(Move::Play,i,card.kind=="location"?"none":card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
             out.push_back({Move::Play,i});
         const auto stop=out.size();
         for(auto j=start;j<stop;++j) {
             out[j].instance=slot.instance;
-            if(card.kind!="unit") continue;
+            if(!permanent) continue;
             for(int pos=1;pos<=int(p.board.size());++pos) {
                 auto move=out[j]; move.position=pos;
                 out.push_back(move);
@@ -219,9 +235,12 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     auto attack=[&](Id id) {
         if(s.power(id)<=0) return;
         if(!blocked) out.push_back({Move::Attack,id,leader(1-side)});
-        for(auto& v:enemy.board) if(!(v.flags&Hidden) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
+        for(auto& v:enemy.board) if(!(v.flags&(Hidden|Location)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
     };
-    for(auto& u:p.board) if(u.ready && !(u.flags&Frozen)) attack(u.id);
+    for(auto& u:p.board) if(u.ready && !(u.flags&Frozen)) {
+        if(u.location()) targets(Move::Activate,u.id,b.cards.at(u.card).target);
+        else attack(u.id);
+    }
     if(!p.attacked && !p.frozen) attack(leader(side));
     out.push_back({Move::End});
     return out;
@@ -327,6 +346,11 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 const int health=card.health+op.health;
                 p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack+op.attack,op.reborn?1:health,
                     health,flags,0,bool(flags&Charge)});
+                if(flags&Location) {
+                    p.board[at].ready=true;
+                    ev.push_back({"build",leader(op.side),id,op.card});
+                    return;
+                }
                 ev.push_back({"summon",leader(op.side),id,op.card});
                 const bool battlecry=card.trigger=="battlecry" || card.trigger=="enterDeath";
                 if(card.script!="none" && ((op.enter && battlecry) ||
@@ -382,7 +406,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.played=0;
                     p.attacked=false;
                     p.usedPower=false;
-                    for(auto& u:p.board) { u.ready=true; u.attacks=0; }
+                    for(auto& u:p.board) {
+                        if(u.cooldown>0) --u.cooldown;
+                        u.ready=!u.cooldown; u.attacks=0;
+                    }
                     ev.push_back({"turn",leader(s.active),0,s.turn});
                     children.emplace_back(Draw{s.active});
                     triggers(s,b,s.active,"start",children);

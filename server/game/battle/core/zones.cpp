@@ -53,9 +53,12 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::Destroy:
         for(auto& u:foe.board) if(u.id==action.target) u.hp=0;
         break;
-    case ZoneOp::DestroyRandom:
-        if(!foe.board.empty()) foe.board[s.random(uint32_t(foe.board.size()))].hp=0;
+    case ZoneOp::DestroyRandom: {
+        std::vector<Unit*> candidates;
+        for(auto& u:foe.board) if(!u.location()) candidates.push_back(&u);
+        if(!candidates.empty()) candidates[s.random(uint32_t(candidates.size()))]->hp=0;
         break;
+    }
     case ZoneOp::DestroyAll:
         for(auto& owner:s.players) for(auto& u:owner.board) u.hp=0;
         break;

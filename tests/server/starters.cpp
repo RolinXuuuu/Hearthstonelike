@@ -3,6 +3,7 @@
 #include "projection/projection.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <set>
 
 using namespace ember;
 namespace {
@@ -341,4 +342,53 @@ TEST(Starters, ExplosiveTrapMayCancelAttack) {
     ASSERT_TRUE(t.act({Move::Attack,other,2}));
     EXPECT_EQ(t.foe.armor,12); EXPECT_TRUE(t.foe.secrets.empty());
     EXPECT_FALSE(t.s.find(other)); EXPECT_EQ(t.me.hp,26);
+}
+TEST(Starters, LocationOccupiesSlotAndHasSeparateActivation) {
+    Table t;
+    ASSERT_TRUE(t.play(1111459)); ASSERT_EQ(t.me.board.size(),1);
+    auto id=t.me.board[0].id;
+    EXPECT_TRUE(t.s.find(id)->location());
+    EXPECT_FALSE(t.act({Move::Activate,id,id})); EXPECT_FALSE(t.play(1069501,id));
+    auto ally=t.add(t.me,1000045);
+    ASSERT_TRUE(t.act({Move::Activate,id,ally})); EXPECT_EQ(t.s.power(ally),7);
+    ASSERT_EQ(t.s.find(id)->hp,2); EXPECT_FALSE(t.act({Move::Activate,id,ally}));
+    auto v=project(t.s,t.b,1,{}); EXPECT_TRUE(v.players(0).board(0).location());
+    EXPECT_EQ(v.players(0).board(0).cooldown(),2);
+    for(int use=2;use<=3;++use) {
+        auto target=t.add(t.foe,1000090);
+        for(int i=0;i<2;++i) {
+            ASSERT_TRUE(t.act({Move::End})); EXPECT_FALSE(t.act({Move::Attack,target,id}));
+            ASSERT_TRUE(t.act({Move::End}));
+            if(!i) EXPECT_FALSE(t.act({Move::Activate,id,target}));
+        }
+        ASSERT_TRUE(t.act({Move::Activate,id,target}));
+        EXPECT_EQ(t.s.power(target),6); EXPECT_EQ(t.s.find(target)->hp,4);
+    }
+    EXPECT_FALSE(t.s.find(id));
+    ASSERT_TRUE(t.play(1111459));
+    ASSERT_TRUE(t.play(1057847)); ASSERT_EQ(t.me.board.size(),1);
+    EXPECT_TRUE(t.me.board.front().location());
+    ASSERT_TRUE(t.play(1069635)); EXPECT_TRUE(t.me.board.empty());
+    for(int i=0;i<fieldCap;++i) t.add(t.me,9001);
+    EXPECT_FALSE(t.play(1111459));
+}
+TEST(Starters, EveryPresetCardIsPlayable) {
+    std::set<Id> distinct;
+    for(const auto& [hero,def]:library().roster.heroes) for(Id id:def.deck) {
+        if(!distinct.insert(id).second) continue;
+        Table t(hero);
+        const auto& card=t.b.cards.at(id);
+        SCOPED_TRACE(card.name);
+        ASSERT_NE(card.script,"pending");
+        t.add(t.me,1000090); t.add(t.foe,1000090); t.foe.board.front().hp=3;
+        t.foe.hand={t.foe.fresh(1000090)};
+        t.me.hand={t.me.fresh(id)};
+        auto moves=legal(t.s,t.b,0);
+        ASSERT_EQ(moves.front().kind,Move::Play);
+        ASSERT_TRUE(t.act(moves.front()));
+        EXPECT_EQ(t.me.mana,manaCap-card.cost);
+        if(t.s.prompt()) ASSERT_TRUE(t.act(legal(t.s,t.b,0).front()));
+        EXPECT_EQ(hash(restore(snapshot(t.s))),hash(t.s));
+    }
+    EXPECT_EQ(distinct.size(),116);
 }

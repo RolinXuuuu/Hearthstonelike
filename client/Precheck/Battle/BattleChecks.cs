@@ -17,5 +17,5 @@ public static class BattleChecks
     public static Command? Target(IEnumerable<Command> moves,int id) => moves.FirstOrDefault(c=>c.Target==id);
 
     public static bool Highlight(View view,int id) => view.Legal.Any(c=>
-        c.Kind==Kind.Attack && c.Source==id || c.Kind==Kind.Choose && c.Target==id);
+        (c.Kind is Kind.Attack or Kind.Activate) && c.Source==id || c.Kind==Kind.Choose && c.Target==id);
 }

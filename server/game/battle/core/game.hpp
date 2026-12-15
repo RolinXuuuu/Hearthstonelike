@@ -20,10 +20,10 @@ constexpr Id bonusMana = 9008;
 constexpr int secretCap=5;
 constexpr std::array<Id,4> basicTotems{9003,9004,9005,9006};
 enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
-enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede };
+enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
                   Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
-                  Adjacent=4096, Enraged=8192 };
+                  Adjacent=4096, Enraged=8192, Location=16384 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -57,8 +57,9 @@ struct Unit {
     Id id{}, card{};
     int attack{}, hp{}, maxHp{}, flags{}, aura{};
     bool ready{};
-    int attacks{};
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks)
+    int attacks{}, cooldown{};
+    bool location() const { return flags&Location; }
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown)
 };
 struct HandCard {
     Id card{}, instance{};

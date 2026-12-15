@@ -68,6 +68,7 @@ int State::power(Id id) const {
     for (auto& p:players) {
         auto self=std::ranges::find(p.board,id,&Unit::id);
         if(self==p.board.end()) continue;
+        if(self->location()) return 0;
         int value=self->attack;
         if((self->flags&Enraged) && self->hp<self->maxHp) value+=3;
         for(auto it=p.board.begin();it!=p.board.end();++it) if(it!=self) {
@@ -94,7 +95,8 @@ void check(const State& s,const Bundle& b) {
             p.locked<0 || p.locked>p.crystals || p.overload<0 || p.played<0 ||
             (p.weapon!=0)!=(p.durability>0) || (p.weapon && b.cards.at(p.weapon).kind!="weapon"))
             throw std::logic_error("player invariant");
-        for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card))
+        for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card) ||
+            u.location()!=(b.cards.at(u.card).kind=="location") || u.cooldown<0 || u.cooldown>2 || (u.cooldown && u.ready))
             throw std::logic_error("entity invariant");
         std::set<Id> instances;
         std::set<Id> secrets;

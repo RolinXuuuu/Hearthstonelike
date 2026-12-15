@@ -37,7 +37,7 @@ struct Invocation {
     }
     std::vector<int> allies() const {
         std::vector<int> ids;
-        for(auto& u:state.players[skill.side].board) ids.push_back(u.id);
+        for(auto& u:state.players[skill.side].board) if(!u.location()) ids.push_back(u.id);
         return ids;
     }
     template<class T> void ask(int step,int carry,std::vector<int> options,std::vector<std::string> labels={}) {
@@ -88,7 +88,7 @@ struct Invocation {
             for(int owner:{1-side,side}) {
                 if(owner==side && op!="all_units" && op!="everyone") continue;
                 if(op=="everyone" || op=="enemies") batch.hits.emplace_back(leader(owner),amount);
-                for(auto& u:state.players[owner].board) batch.hits.emplace_back(u.id,amount);
+                for(auto& u:state.players[owner].board) if(!u.location()) batch.hits.emplace_back(u.id,amount);
             }
             if(card.flags&LifeSteal) batch.drain=leader(side);
             result.emplace_back(std::move(batch));

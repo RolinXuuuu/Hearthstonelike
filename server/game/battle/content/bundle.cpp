@@ -42,6 +42,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         GET(trigger); GET(script); GET(target); GET(value); GET(count); GET(art);
 #undef GET
         c.effect=row.value("effect","");
+        if(c.kind=="location") c.flags|=Location;
         c.overload=row.value("overload",0);
         static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},
             {"STEALTH",Hidden},{"CHARGE",Charge},{"EPHEMERAL",Ephemeral},{"WINDFURY",Windfury},
@@ -53,7 +54,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         for(const auto& race:row.value("races",std::vector<std::string>{})) if(race=="BEAST") c.flags|=Beast;
         if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
            c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||
-           (c.kind=="unit" && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
+           ((c.kind=="unit" || c.kind=="location") && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
            !triggers.contains(c.trigger) || c.script.empty() || c.script.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789")!=std::string::npos ||
            !names.insert(c.name).second || !b->cards.emplace(c.id,c).second) throw std::invalid_argument("bad card: "+c.name);
         if(c.script!="pending" && !b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));

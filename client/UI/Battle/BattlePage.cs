@@ -156,6 +156,14 @@ internal sealed partial class BattlePage
         }
     }
     void Token(Unit u,Control parent,bool active){
+        if(u.Location) {
+            ui.Shadow(1,8,128,138,parent,glow:active?Jade:null,blur:12);
+            ui.Plate(1,8,128,138,Ink,parent,8,6,false,active?Jade:Brass,$"Art/{u.Card}",active);
+            ui.Plate(3,108,124,36,Ink,parent,6,3,false,Brass);
+            ui.Text(u.Ready?"就绪":$"冷却 {u.Cooldown}",7,109,75,34,17,u.Ready?Jade:Ivory,parent,face:ui.bold);
+            ui.Text(u.Hp.ToString(),85,106,36,40,23,Gold,parent,face:ui.digits);
+            return;
+        }
         var card=cards[u.Card];bool guarded=(u.Flags&1)!=0;
         ui.Shadow(0,0,130,150,parent,true,active?new Color("7cff5c"):null,active?18:10);
         if(guarded)ui.Plate(-4,-4,138,159,Naval,parent,34,7,false,new Color("e4ecf2"));

@@ -45,7 +45,7 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
         if(v.Phase=="target") {
             if(BattleChecks.Target(v.Legal,id) is {} choose)Submit(choose);
         } else if(focus!=null && BattleChecks.Target(focus,id) is {} hit) Submit(hit);
-        else Select(BattleChecks.Moves(v,Kind.Attack,id),b);
+        else Select(BattleChecks.Moves(v,BattleChecks.Moves(v,Kind.Activate,id).Count>0?Kind.Activate:Kind.Attack,id),b);
     }
     public void Handle(InputEventMouse mouse,V here) {
         if(mouse is InputEventMouseButton{ButtonIndex:MouseButton.Left,Pressed:true})origin=here;

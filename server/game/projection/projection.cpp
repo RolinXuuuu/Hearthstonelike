@@ -43,6 +43,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
             auto unit=player->add_board();
             unit->set_id(u.id); unit->set_card(u.card); unit->set_hp(u.hp); unit->set_max_hp(u.maxHp);
             unit->set_attack(s.power(u.id)); unit->set_flags(u.flags); unit->set_ready(u.ready);
+            unit->set_location(u.location()); unit->set_cooldown(u.cooldown);
         }
     }
     for(auto& c:legal(s,b,side)) {
