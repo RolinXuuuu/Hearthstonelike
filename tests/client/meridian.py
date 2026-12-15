@@ -1,0 +1,84 @@
+"""Desktop battle composition checks. Run after generating out/game_pb2.py."""
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+from websockets.asyncio.server import serve
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'out'))
+import game_pb2 as p
+
+
+async def battle(socket):
+    req = p.Request.FromString(await socket.recv())
+    assert req.op == p.BOT and len(req.deck) == 30
+    cards = {c['name']: c for c in json.loads((ROOT / 'client/cards.json').read_text('utf-8'))['cards']}
+    v = p.View(phase='main', turn=12, remaining_ms=75000, winner=-1)
+    player = v.players.add(faction=10, hp=23, armor=8, mana=8, crystals=10, deck_size=11,
+                           hand_count=10, connected=True, power_id=9110, kept=True,
+                           attack=2, weapon=cards['奥达奇战刃']['id'], weapon_attack=2, durability=3)
+    other = v.players.add(faction=11, hp=19, mana=2, crystals=9, hand_count=7, kept=True,
+                          armor=2, corpses=7, deck_size=13, connected=True, power_id=9111)
+    for i, name in enumerate('幽灵视觉 石牙野猪 混乱打击 奥达奇战刃 混乱新星 冰风雪人 火色魔印奔行者 暴风城骑士 银色指挥官 眼棱'.split()):
+        card = cards[name]
+        player.hand.add(instance=200+i, card=card['id'], cost=card['cost'],
+                        attack=card['attack'], health=card['health'])
+
+    def army(side, offset, names, flags):
+        for i, (name, mask) in enumerate(zip(names.split(), flags, strict=True)):
+            card = cards[name]
+            side.board.add(id=offset+i, card=card['id'], attack=card['attack'], hp=card['health'],
+                           max_hp=card['health'], flags=mask, ready=side is player)
+
+    army(player, 11, '银色侍从 狼人渗透者 森金持盾卫士 恐狼前锋 冰风雪人 石拳食人魔 风怒鹰身人',
+         [2, 4, 1, 4096, 8, 512, 128])
+    army(other, 21, '扛包收尸人 鱼人木乃伊 石牙野猪 堕寒男爵 食人魔法师 牛头人战士 银色指挥官',
+         [0, 256, 32, 8, 1024, 8193, 34])
+    v.legal.extend([p.Command(kind=p.ATTACK, source=i, target=26) for i in [1, 11, 13, 14, 16, 17]])
+    v.legal.add(kind=p.POWER)
+    v.legal.add(kind=p.END)
+    await socket.send(p.Reply(view=v, token='fixture', training=True).SerializeToString())
+    await socket.wait_closed()
+
+
+async def run(args):
+    done = asyncio.Event()
+
+    async def handler(socket):
+        await battle(socket)
+        done.set()
+
+    output = ROOT / 'out' / ('meridian-' + args.resolution)
+    output.mkdir(parents=True, exist_ok=True)
+    async with serve(handler, '127.0.0.1', 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, BATTLE_SHOTS=str(output))
+            log = output / 'client.log'
+            game = await asyncio.create_subprocess_exec(args.godot, '--path', str(ROOT/'client'), '--log-file', str(log),
+                '--resolution', args.resolution, '--script', str(Path(__file__).with_suffix('.gd').resolve()),
+                '--', '--scene=play', f'--server=ws://127.0.0.1:{port}', env=env,
+                creationflags=0x08000000 if os.name == 'nt' else 0)
+            try:
+                result = await asyncio.wait_for(game.wait(), 45)
+                assert result == 0, result
+                await asyncio.wait_for(done.wait(), 3)
+                report = log.read_text('utf-8')
+                assert 'ERROR:' not in report and 'PASS full board' in report, report[-1000:]
+                print(report)
+            finally:
+                if game.returncode is None:
+                    game.kill()
+                    await game.wait()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('godot')
+    parser.add_argument('--resolution', default='1920x1080')
+    asyncio.run(run(parser.parse_args()))

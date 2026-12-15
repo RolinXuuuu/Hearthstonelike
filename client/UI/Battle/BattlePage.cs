@@ -114,22 +114,24 @@ internal sealed partial class BattlePage
         var p=v.Players[side];bool ours=side==v.Side;
         int y=ours?593:60;var color=Accent(p.Faction);
         var hero=ui.Hit(724,y,152,142);targets[side+1]=hero;hero.ButtonDown+=()=>input.Entity(side+1,hero,v);
-        ui.Plate(14,121,124,13,Ink,hero,6,3,false,color);
-        ui.Stat("heart",p.Hp,131,118,55,hero).Name="Hp";
-        hero.TooltipText=$"{Factions[p.Faction]} · {Leaders[p.Faction]}";
+        HeroHud(p,hero,y,BattleChecks.Highlight(v,side+1));
         var power=cards[p.PowerId];
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
         var skill=ui.Hit(906,y+24,95,95);ui.Hover(skill,power);
         ui.Shadow(0,0,95,95,skill,true,moves.Count>0?Jade:null,10);
         ui.Plate(0,0,95,95,Ink,skill,0,8,true,Gold,$"Art/{power.Id}",moves.Count>0);
         ui.Stat("energy",power.Cost,47,4,37,skill);
-        if(moves.Count==0)skill.Modulate=new Color(.75f,.74f,.73f);
+        if(p.PowerUsed) {
+            ui.Plate(59,55,35,35,Ink,skill,0,3,true,Brass);
+            ui.Icon("check",64,60,25,skill,Gold);
+        }
+        if(moves.Count==0)skill.Modulate=p.PowerUsed?new Color(.53f,.54f,.57f):new Color(.84f,.84f,.86f);
         else skill.ButtonDown+=()=>input.Select(moves,skill,power);
         if(p.Relic!=0) {
             var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,cards[p.Relic]);
         }
         for(int i=0;i<p.SecretCount;++i) {
-            var secret=ui.Hit(681-40*i,y+1,39,39);
+            var secret=ui.Hit(681-40*i,y-2,39,39);
             ui.Plate(0,0,39,39,Wine,secret,0,3,true,Gold);
             ui.Text("?",0,0,39,39,24,Gold,secret,face:ui.digits);
             if(ours)ui.Hover(secret,cards[p.Secrets[i]]);else secret.TooltipText="奥秘";
@@ -140,6 +142,11 @@ internal sealed partial class BattlePage
         for(int i=0;i<10;i++) {
             var tint=i<p.Mana?Colors.White:i<p.Crystals?new Color("727981"):new Color("303541");
             ui.Art("UI/energy",energyX+76+i*27,energyY+16,28,30,tint:tint);
+            if(i<p.Crystals && i>=p.Crystals-p.Locked)ui.Icon("lock",energyX+80+i*27,energyY+20,20,color:Coral);
+        }
+        if(p.Overload>0 || p.Locked>0) {
+            int top=ours?energyY-33:energyY+61;
+            ui.Text($"已锁 {p.Locked}   下回合过载 {p.Overload}",energyX+12,top,335,31,17,Coral,face:ui.bold,outline:4);
         }
         int dy=ours?514:136;
         ui.Shadow(1450,dy,99,132);
@@ -164,19 +171,12 @@ internal sealed partial class BattlePage
             return;
         }
         var card=cards[u.Card];bool guarded=(u.Flags&1)!=0;
+        if(active || (u.Flags&10)!=0)Ward(parent,u.Flags,active);
         ui.Shadow(12,127,106,14,parent,true,active?Jade:null,active?10:4);
         ui.Plate(7,124,116,17,Ink,parent,8,4,false,active?Jade:guarded?Ivory:Accent(card.Faction),lit:active);
         ui.Stat("attack",u.Attack,19,132,48,parent).Name="Power";
         ui.Stat("heart",u.Hp,112,132,48,parent,u.Hp<u.MaxHp).Name="Hp";
-        string[] flags=["shield","shield-check","eye-off","snowflake","ban"];
-        string[] names=["守卫","护盾","隐匿","冻结","沉默"];
-        var indexes=Enumerable.Range(0,5).Where(i=>(u.Flags&(1<<i))!=0).ToArray();
-        parent.TooltipText=string.Join(" · ",indexes.Select(i=>names[i]));
-        for(int i=0;i<indexes.Length;i++){
-            float x=65+(i-(indexes.Length-1)*.5f)*30;
-            ui.Plate(x-17,-8,34,34,Ink,parent,0,3,true,Gold);
-            ui.Icon(flags[indexes[i]],x-11,-2,22,parent,indexes[i]==3?Aqua:Gold);
-        }
+        StatusIcons(u.Flags,parent);
     }
     void DrawHand(View v) {
         var p=v.Players[v.Side];int n=p.Hand.Count;
@@ -188,6 +188,10 @@ internal sealed partial class BattlePage
             var b=ui.Hit(704+stride*offset,735+offset*offset*1.65f,159,224);
             hand.Add(i,b);b.RotationDegrees=offset*3.2f;
             ui.Face(card,0,0,159,b,playable:moves.Count>0);ui.Hover(b,card,true);
+            if((i==0 || i==n-1) && card.Keywords.Contains("OUTCAST")) {
+                ui.Plate(24,-29,76,32,Ink,b,9,3,false,Jade,lit:true);
+                ui.Text("流放",24,-29,76,32,17,Jade,b,face:ui.bold,outline:2);
+            }
             if(moves.Count>0)b.ButtonDown+=()=>input.Select(moves,b,card);
             else b.Modulate=new Color(.86f,.86f,.88f);
         }

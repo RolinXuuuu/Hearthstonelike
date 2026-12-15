@@ -90,8 +90,8 @@ void fragment() {
     float breakup=(local.y+2.)*.25+patina*.22;
     if(ash>0. && breakup<ash)discard;
     if(ash>0. && breakup<ash+.055)glow+=vec3(.87,.42,.04);
-    surface=mix(surface,vec3(.16,.81,1.)*(.84+rim),ice*.7);
-    surface*=1.-ink*.6;
+    surface=mix(surface,vec3(.16,.81,1.)*(.84+rim),ice*.48);
+    surface*=1.-ink*.45;
     ALBEDO=surface;
     EMISSION=glow+surface*.47+vec3(1.,.88,.65)*flash;
 }
