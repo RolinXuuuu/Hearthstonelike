@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals','TurnEngine','Capacitor']) {
+  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -31,6 +31,7 @@ try {
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
     const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
+      Laurel:['Port','Starboard','Gear','Mantle','Citation'],
       Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
     const device=parts[mode];
     for(let i=0;i<(device?1:11);i++) {
@@ -41,7 +42,8 @@ try {
       for(const name of required)if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
       const box=new T.Box3().setFromObject(obj),size=box.getSize(new T.Vector3());
       if(device) {
-        if(size.z<.29||size.y>2||size.x>3.8)throw Error(`${mode}: ${size.toArray()}`);
+        const award=mode==='Laurel';
+        if(size.z<.29||size.y>(award?5:2)||size.x>(award?10.4:3.8))throw Error(`${mode}: ${size.toArray()}`);
         obj.position.sub(box.getCenter(new T.Vector3()));
         const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/size.x);
         scene.add(mount);poses.push(mount);continue;
@@ -66,6 +68,10 @@ try {
             obj.getObjectByName(`Lock${j}`).visible=j>=8;
             obj.getObjectByName(`Prism${j}`).rotation.y=angle*3.;
           }
+        } else if(mode==='Laurel') {
+          obj.getObjectByName('Port').rotation.z=-angle;
+          obj.getObjectByName('Starboard').rotation.z=angle;
+          obj.getObjectByName('Gear').rotation.z=angle*3.;
         } else if(mode==='TurnEngine') {
           obj.getObjectByName('Ratchet').rotation.z=angle*4.;
           obj.getObjectByName('Needle').rotation.z=angle*3.;
@@ -91,7 +97,7 @@ try {
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
     await page.screenshot({path:`${folder}/${mode}-${width}.png`});
     console.log(mode,width,result);
-    const area=width*height,ratio=mode==='TurnEngine'?.05:mode==='Capacitor'?.028:.13;
+    const area=width*height,ratio=mode==='TurnEngine'||mode==='Laurel'?.05:mode==='Capacitor'?.028:.13;
     assert(result.lit>area*ratio&&result.delta>area*ratio*.35&&result.edge===0);
   }
   }

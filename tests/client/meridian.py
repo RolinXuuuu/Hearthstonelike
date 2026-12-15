@@ -143,6 +143,18 @@ async def battle(socket, scenario):
         other.board[5].flags &= ~1
         v.legal.add(kind=p.ATTACK, source=16, target=2)
     await socket.send(p.Reply(view=v, token='fixture', training=True).SerializeToString())
+    if scenario == 'draw':
+        req = p.Request.FromString(await socket.recv())
+        assert req.op == p.ACT and req.seq == 1 and req.command == p.Command(kind=p.END), req
+        v.version, v.winner, v.phase = 1, 2, 'over'
+        del v.legal[:]
+        await socket.send(p.Reply(view=v, ack=1, training=True).SerializeToString())
+        # Simulate an authoritative refresh after a disconnect on the final step.
+        await asyncio.sleep(1.7)
+        await socket.send(p.Reply(view=v, ack=1, training=True, token='recovered').SerializeToString())
+        async for unexpected in socket:
+            raise AssertionError(p.Request.FromString(unexpected))
+        return
     if scenario == 'clock':
         req = p.Request.FromString(await socket.recv())
         assert req.op == p.ACT and req.seq == 1 and req.command == p.Command(kind=p.END), req
@@ -232,6 +244,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

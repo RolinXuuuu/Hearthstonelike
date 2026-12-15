@@ -129,13 +129,7 @@ internal sealed partial class BattlePage
         }
         previous=v;
         if(fresh && !skip)animation.PlayEvents(v,before,positions,targets,hand,Token,landed);
-        if(over) {
-            var shade=ui.RectAt(0,0,1600,900,new Color("0e0c1cd6"));shade.MouseFilter=Control.MouseFilterEnum.Stop;shade.ZIndex=61;
-            ui.Art(mine.Faction==1?"UI/sun":"UI/moon",688,110,224,224,shade);
-            ui.Text(v.Winner==2?"平局":v.Winner==v.Side?"胜利":"落败",400,343,800,121,88,v.Winner==v.Side?Gold:Ivory,shade,face:ui.titleFont,outline:7);
-            ui.Text($"{v.Turn} 回合     ·     {v.Version} 步",400,483,800,57,23,Dim,shade);
-            ui.Btn("返回主界面",655,584,290,76,backToHome,true,25,shade,"arrow-left");
-        }
+        if(over)Result(v,skip || !fresh);
     }
     void DrawSide(View v,int side){
         var p=v.Players[side];bool ours=side==v.Side;

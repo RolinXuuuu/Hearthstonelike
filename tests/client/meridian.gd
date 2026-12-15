@@ -256,6 +256,34 @@ func impact():
         await process_frame
     fail("Did not observe armor impact")
 
+func draw_result():
+    click(Vector2(1468,398))
+    for i in 120:
+        if root.find_child("Award",true,false): break
+        await process_frame
+    var medal=root.find_child("Award",true,false)
+    if not medal: return fail("Missing result")
+    var gear=medal.find_child("Gear",true,false)
+    if absf(gear.rotation_degrees.z)<10: return fail("No incoming movement")
+    await create_timer(1.1).timeout
+    var mask=medal.find_child("Laureate10",true,false).find_child("Mask",true,false)
+    if absf(mask.rotation.x)>.01 or absf(gear.rotation.z)>.01: return fail("Neutral pose not reached")
+    if not root.find_children("*","Label",true,false).any(func(n): return n.text=="平局"): return fail("Missing draw label")
+    await screenshot("draw")
+    for i in 140:
+        if not is_instance_valid(medal): break
+        await create_timer(.02).timeout
+    var awards=root.find_children("Award","SubViewport",true,false)
+    if is_instance_valid(medal) or awards.size()!=1 or absf(awards[0].find_child("Gear",true,false).rotation.z)>.01:
+        return fail("Reconnected draw played twice")
+    await create_timer(.12).timeout
+    await screenshot("restored")
+    click(Vector2(800,694))
+    await create_timer(.45).timeout
+    if root.find_child("BattleResult",true,false) or root.find_child("Award",true,false): return fail("Result leaked")
+    print("PASS draw, pose, restored without repeating, return home")
+    quit(0)
+
 func run():
     root.add_child(load("res://Main.tscn").instantiate())
     for i in 120:
@@ -278,6 +306,7 @@ func run():
     if OS.get_environment("BATTLE_TEST") == "impact": return await impact()
     if OS.get_environment("BATTLE_TEST") == "seal": return await seal(stage)
     if OS.get_environment("BATTLE_TEST") == "clock": return await clock(stage)
+    if OS.get_environment("BATTLE_TEST") == "draw": return await draw_result()
     await screenshot("full-board")
     print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
         " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

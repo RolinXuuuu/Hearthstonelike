@@ -122,9 +122,22 @@ func run():
         await click(910,485)
     var result=["胜利","落败"][seat]
     if not await expect(result): return
+    await create_timer(1.09).timeout
+    var medal=root.find_child("Award",true,false)
+    var hero=medal.find_child("Laureate%d" % (seat+1),true,false) if medal else null
+    if not hero or not medal.find_child("Insignia",true,false) or \
+            absf(hero.find_child("Mask",true,false).rotation_degrees.x-[-11,32][seat])>.1 or \
+            absf(medal.find_child("Starboard",true,false).rotation_degrees.z-[10,-26][seat])>.1:
+        push_error("Wrong class or pose on "+result)
+        quit(1)
+        return
     await shot("result")
-    await click(800,623)
+    await click(800,694)
     if not await expect(names[seat]): return
+    if is_instance_valid(medal):
+        push_error("Award survived return home")
+        quit(1)
+        return
     await create_timer(.62).timeout
     await click(1424,55)
     if not await expect("对局记录"): return
