@@ -17,7 +17,7 @@ if(!$SkipExport) {
 }
 New-Item -Type Directory "$dest/config","$dest/licenses" | Out-Null
 Copy-Item out/game/* $dest -Recurse
-Copy-Item out/win/ember_server.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs_agent/Play.md $dest
+Copy-Item out/win/ember_server.exe,out/win/ember_player.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs_agent/Play.md $dest
 Copy-Item content/config/*.json "$dest/config"
 Copy-Item content/scripts $dest -Recurse
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -latest -property installationPath
@@ -29,6 +29,12 @@ foreach($dll in 'msvcp140','msvcp140_atomic_wait','vcruntime140','vcruntime140_1
 Copy-Item .tools/godot-*.txt,.tools/dotnet/ThirdPartyNotices.txt "$dest/licenses"
 Copy-Item client/Media/Licenses/*.txt "$dest/licenses"
 Copy-Item .tools/dotnet/LICENSE.txt "$dest/licenses/dotnet.txt"
+Copy-Item "$(go env GOROOT)/LICENSE" "$dest/licenses/go.txt"
+foreach($module in 'go.etcd.io/bbolt','golang.org/x/sys') {
+    $modulePath=go -C server/player list -m -f '{{.Dir}}' $module
+    if($LASTEXITCODE) {throw "Missing Go module: $module"}
+    Copy-Item "$modulePath/LICENSE" "$dest/licenses/$($module.Replace('/','-')).txt"
+}
 foreach($dep in 'opt','cereal','search') {
     $source=if(Test-Path ".tools/$dep/LICENSE"){".tools/$dep"}else{"out/win/_deps/${dep}_src-src"}
     Copy-Item "$source/LICENSE" "$dest/licenses/$dep.txt"

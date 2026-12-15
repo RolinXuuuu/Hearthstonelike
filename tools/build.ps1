@@ -40,4 +40,8 @@ if(!$ConfigureOnly) {
     if(!($deps -match 'battle[\\/]core[\\/]game\.hpp')) {throw 'Ninja did not track game.hpp. Check the localized /showIncludes prefix.'}
     ctest --test-dir out/win --output-on-failure
     if($LASTEXITCODE) { throw 'Tests failed' }
+    go -C server/player test ./...
+    if($LASTEXITCODE) { throw 'Player tests failed' }
+    go -C server/player build -trimpath -o ../../out/win/ember_player.exe .
+    if($LASTEXITCODE) { throw 'Player build failed' }
 }

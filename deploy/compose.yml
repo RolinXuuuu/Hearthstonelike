@@ -1,6 +1,18 @@
 name: emberfall
 services:
+  player:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: player
+    image: emberfall-player:0.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:9073:9073"]
+    volumes:
+      - players:/game/player-data
+      - exchange:/game/player-exchange
   game:
+    depends_on: [player]
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -12,6 +24,7 @@ services:
       - "127.0.0.1:9072:9072"
     volumes:
       - replays:/game/replays
+      - exchange:/game/player-exchange
       - ../out/content:/content:ro
     cpus: 4
     mem_limit: 8g
@@ -33,6 +46,8 @@ services:
       - ./boards:/var/lib/emberfall:ro
       - grafana:/var/lib/grafana
 volumes:
+  players:
+  exchange:
   replays:
   samples:
   grafana:
