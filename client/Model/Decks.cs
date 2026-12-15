@@ -24,6 +24,12 @@ public record MatchRow(string Id,string Outcome,string Opponent,string Deck,int 
 public record MatchPage(List<MatchRow> Items,string Next);
 public record Catalogue(List<Card> Cards, List<HeroClass> Classes)
 {
+    static readonly Lazy<Catalogue> bundled = new(() => {
+        using var data = typeof(Catalogue).Assembly.GetManifestResourceStream("hearthstonelike.cards.json")
+            ?? throw new InvalidDataException("找不到内置卡表");
+        return JsonSerializer.Deserialize<Catalogue>(data, JsonSerializerOptions.Web)!;
+    });
+    public static Catalogue BuiltIn => bundled.Value;
     public Roster Roster {get;} = new(Classes, Cards.Where(c => c.Limit != 0)
         .Select(c => new CardRule(c.Id, c.ClassIds, c.Limit, c.Runes)));
     public static Catalogue Parse(string json) => JsonSerializer.Deserialize<Catalogue>(json, JsonSerializerOptions.Web)!;

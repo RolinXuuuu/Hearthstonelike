@@ -24,7 +24,7 @@ public partial class Main : Control
     PlayerHub player=null!;
 
     public override void _Ready() {
-        var source=Catalogue.Parse(Godot.FileAccess.GetFileAsString("res://cards.json"));
+        var source=Catalogue.BuiltIn;
         UiSkin.ConfigureClasses(source.Roster);
         deckPath=ProjectSettings.GlobalizePath("user://hearthstonelike.decks.json");
         string issue="";

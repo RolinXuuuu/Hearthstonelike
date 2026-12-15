@@ -8,6 +8,7 @@
     <NuGetLockFilePath Condition="'$(Configuration)'=='ExportRelease'">$(MSBuildProjectDirectory)/packages.export.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="cards.json" LogicalName="hearthstonelike.cards.json" />
     <EmbeddedResource Include="../art/Cards/*.png" LogicalName="hearthstonelike.cards.%(Filename).png" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <PackageReference Include="Grpc.Tools" Version="2.70.0" PrivateAssets="All" />

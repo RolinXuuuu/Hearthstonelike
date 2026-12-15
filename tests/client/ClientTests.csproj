@@ -18,7 +18,9 @@
     <Compile Include="../../client/Storage/DeckStore.cs" />
     <Compile Include="../../client/Network/InFlight.cs" />
     <Compile Include="../../client/Presentation/Animation/Timeline.cs" />
+    <Compile Include="../../client/Presentation/Effects/Core/*.cs" />
     <Compile Include="../../client/Presentation/BattleCards.cs" />
     <None Include="../../client/cards.json" Link="cards.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../client/cards.json" LogicalName="hearthstonelike.cards.json" />
   </ItemGroup>
 </Project>
