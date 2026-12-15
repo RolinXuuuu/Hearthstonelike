@@ -1,14 +1,15 @@
 # 星潮纪 · Emberfall v0.1.1
 
-Windows 桌面卡牌游戏，独立服负责裁决。客户端使用 Godot 4.8 .NET / C# / .NET 10，服务端为 C++23，卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
+Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go 玩家数据服和 C++23 对战服。卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
 
-**试玩：** 解压 `out/` 下的 Windows 游戏包，双击 `Play.cmd`，选择「挑战陪练」。第二次启动可以开另一个窗口，在「好友对战」测试六位码房间。[操作说明](docs_agent/Play.md)
+**试玩：** 解压 `out/` 下的 Windows 游戏包，双击 `Play.cmd`。左上角注册账号，在商城用 0 金币补齐所有卡牌，构筑套牌后挑战陪练或创建好友房。也可以直接使用本机套牌试玩。[操作说明](docs_agent/Play.md)
 
 ## 开发导航
 
 | 我想做什么 | 入口 |
 | --- | --- |
 | 修改桌面界面、操作提示、拖拽、动效 | [UI](client/UI/) · [前置判断](client/Precheck/) · [输入](client/Input/) · [表现](client/Presentation/) |
+| 修改账号、金币、商城、收藏、套牌和战绩 | [Go 玩家服务](server/player/) · [接口客户端](client/Network/PlayerApi.cs) · [服务说明](docs_agent/玩家数据服.md) |
 | 修改对战规则、房间生命周期或 AI | [规则引擎](server/game/battle/) · [大厅](server/game/lobby/) · [房间](server/game/room/) · [AI](server/game/ai/) |
 | 制作卡牌、调整技能和预组 | [策划数据](content/config/) · [技能脚本](content/scripts/) |
 | 修改消息、运行测试、构建发布 | [协议](protocol/game.proto) · [测试](tests/) · [工具](tools/) · [部署](deploy/) |
@@ -17,7 +18,7 @@ Windows 桌面卡牌游戏，独立服负责裁决。客户端使用 Godot 4.8 .
 
 ## Windows 源码构建
 
-使用 Windows x64、PowerShell 7、VS 2022 C++ 桌面工具（v143 14.44、Windows SDK、CMake 和 Ninja）、CMake 3.25+、Git、Python 3.11+、系统 tar 和 curl。在仓库根目录运行：
+使用 Windows x64、PowerShell 7、VS 2022 C++ 桌面工具（v143 14.44、Windows SDK、CMake 和 Ninja）、CMake 3.25+、Go 1.25+、Git、Python 3.11+、系统 tar 和 curl。在仓库根目录运行：
 
 ```powershell
 ./tools/bootstrap.ps1
@@ -32,7 +33,7 @@ dotnet test tests/client/ClientTests.csproj --no-restore
 
 `bootstrap.ps1` 将 .NET SDK、Godot 编辑器、Windows 模板和 Luban 放在 `.tools/`。发布和编辑器依赖分别用 `packages.export.lock.json`、`packages.lock.json` 锁定。`build.ps1` 固定 vcpkg 基线和 MSVC 工具集，执行 CTest。首次准备依赖需要网络。重复打包使用不同 `-Name`，避免覆盖正在测试的版本。
 
-原生构建入口是 [server/CMakeLists.txt](server/CMakeLists.txt)，`build.ps1` 自动处理旧构建目录的 CMake 缓存。源码调试时从仓库根目录运行 `./out/win/ember_server.exe`，另开 PowerShell，执行 `. ./tools/env.ps1` 后运行 `& $godot --path client`。默认服务地址 `ws://127.0.0.1:9071`，指标端点 `http://127.0.0.1:9072/metrics`。开发时读取 `content/`，Windows 游戏包和 Linux 容器直接读取工作目录的 `config/`、`scripts/`。
+原生构建入口是 [server/CMakeLists.txt](server/CMakeLists.txt)，`build.ps1` 自动处理旧构建目录的 CMake 缓存，并测试、编译 Go 服务。源码调试时从仓库根目录开两个终端，分别运行 `./out/win/ember_player.exe` 和 `./out/win/ember_server.exe`，另开 PowerShell，执行 `. ./tools/env.ps1` 后运行 `& $godot --path client`。数据服地址 `http://127.0.0.1:9073`，对战服地址 `ws://127.0.0.1:9071`，指标端点 `http://127.0.0.1:9072/metrics`。开发时读取 `content/`，Windows 游戏包和 Linux 容器直接读取工作目录的 `config/`、`scripts/`。
 
 ## Linux 服务
 
@@ -43,9 +44,9 @@ docker compose -f deploy/compose.yml logs -f game
 docker compose -f deploy/compose.yml --profile monitor down
 ```
 
-第一行即可启动独立服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`replays` 卷保存对局。可用 `docker cp emberfall-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行，编译器和测试工具保留在 Dockerfile 的 `build` 阶段。
+第一行启动对战服和依赖的玩家数据服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`players` 卷保存账号数据，`exchange` 卷交接入场票和结算，`replays` 卷保存完整对局。可用 `docker cp emberfall-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行。
 
-局域网部署仅对游戏端口配置受限的主机映射。公网使用 WSS，通过只读挂载提供 PEM 证书链和私钥，再给服务端同时传入 `--cert 路径 --key 路径`；客户端填写对应的 `wss://` 地址。指标端口仅保留在管理网络。`--threads 4 --ai 2 --turn 75 --grace 90` 控制 IO 线程数、AI 线程数、回合秒数和断线宽限期。
+远程账号服在反向代理启用 HTTPS，转发数据服 `/v1/`。对战服使用 WSS，通过只读挂载提供 PEM 证书链和私钥，再传入 `--cert 路径 --key 路径 --accounts-only 1`；客户端填写配套的 `https://` 和 `wss://` 地址。指标端口仅保留在管理网络。`--threads 4 --ai 2 --turn 75 --grace 90` 控制 IO 线程数、AI 线程数、回合秒数和断线宽限期。
 
 ## 内容生产
 
@@ -60,6 +61,8 @@ docker compose -f deploy/compose.yml --profile monitor down
 python -m pip install -r tools/requirements.txt
 ./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
 python tests/client/desktop.py $godot --screens
+go -C server/player test ./...
+python tests/integration/player.py --local --godot $godot --screens
 python tests/integration/network.py
 python tests/integration/rollout.py
 ./out/win/ember_sim.exe record out/demo.json 465
