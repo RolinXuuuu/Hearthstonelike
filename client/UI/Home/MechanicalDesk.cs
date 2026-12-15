@@ -21,6 +21,8 @@ internal sealed class MechanicalDesk
 
     public MechanicalDesk(UiSkin skin) {
         ui=skin;
+        // The atlas must render before the first one-shot paper viewport samples it.
+        ui.PrepareFrames();
         view=new SubViewport{Name="ConsoleView",Size=new(1920,1080),OwnWorld3D=true,
             RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible,GuiDisableInput=true,
             Msaa3D=Viewport.Msaa.Msaa2X};

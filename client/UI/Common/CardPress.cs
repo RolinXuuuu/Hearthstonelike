@@ -36,6 +36,7 @@ internal sealed class CardPress
 internal sealed partial class UiSkin
 {
     CardPress? front,reverse;
+    public void PrepareFrames()=>front??=new(root,false);
     readonly Dictionary<string,ShaderMaterial> stones=[];
     readonly Shader jewel=GD.Load<Shader>("res://Presentation/Shaders/jewel.gdshader");
     public TextureRect Sleeve(int faction,float x,float y,float w,float h,Control? parent=null)=>

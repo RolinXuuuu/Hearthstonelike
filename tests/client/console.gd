@@ -41,6 +41,21 @@ func shot(name):
     await RenderingServer.frame_post_draw
     if root.get_texture().get_image().save_png(folder.path_join(name + ".png")) != OK: quit(1)
 
+func check_paper():
+    var papers = root.find_children("*", "SubViewport", true, false).filter(func(p): return p.size == Vector2i(402,556))
+    if papers.size() != 3: return false
+    for paper in papers:
+        var texture = paper.get_texture().get_image()
+        var parchment = 0
+        for x in range(113,290,8):
+            for y in range(357,451,8):
+                var pixel = texture.get_pixel(x,y)
+                if pixel.a > .95 and pixel.r > .38 and pixel.r > pixel.b: parchment += 1
+        if parchment < 120:
+            push_error("Incomplete card frame: %d visible samples" % parchment)
+            return false
+    return true
+
 func esc():
     for down in [true, false]:
         var key = InputEventKey.new()
@@ -74,6 +89,10 @@ func run():
     var first = dial.rotation.z
     for i in data.classes.size():
         var hero = data.classes[i]
+        if not check_paper():
+            push_error("Missing printed frame for " + hero.name)
+            quit(1)
+            return
         if not expect(hero.hero + "   ·   " + hero.name) or not expect(hero.preset): return
         if not expect(hero.power.name + "    %d 费" % hero.power.cost): return
         if view.find_children("Mask", "MeshInstance3D", true, false).size() != 1 or view.find_children("Leaf*", "Node3D", true, false).size() != 3:
