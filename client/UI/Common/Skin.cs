@@ -1,36 +1,66 @@
+using Ember.Presentation;
+using static Godot.GodotObject;
 using Godot;
 using V=Godot.Vector2;
 
-namespace Ember;
+namespace Ember.UI;
 
-public partial class Main
+internal sealed partial class UiSkin
 {
-    static readonly Color Ink=new("15111c"), Naval=new("20314b"), Wine=new("682e37"),
+    public static readonly Color Ink=new("15111c"), Naval=new("20314b"), Wine=new("682e37"),
         Gold=new("ffce71"), Brass=new("ca9652"), Ivory=new("fff3d5"), Dim=new("d5c2a8"),
         Aqua=new("78e7ff"), Jade=new("a6fa8c"), Coral=new("ff9873"), Parchment=new("f8d8a0");
     readonly Dictionary<string,Texture2D> textures=[];
     readonly Dictionary<(V,Color,Color,float,float,bool,bool,bool),ShaderMaterial> metals=[];
-    readonly Dictionary<string,AudioStream> sounds=[];
-    readonly AudioStreamPlayer[] channels=new AudioStreamPlayer[8];
-    int channel;
-    bool muted;
-    double lastHover;
-    Font titleFont=null!,bold=null!,digits=null!;
-    Shader metal=null!;
-    void InitSkin() {
-        Theme=new Theme {DefaultFont=new SystemFont {FontNames=["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Arial"]}};
+    public static readonly string[] Factions=["中立","烬日","澜庭"], Leaders=["","昼冕","朔月"];
+    readonly Control root;
+    readonly SoundPlayer audio;
+    public readonly Font titleFont,bold,digits;
+    readonly Shader metal;
+    public bool Muted {get=>audio.Muted; set=>audio.Muted=value;}
+    public Control Stage {get;private set;}=null!;
+    public string Page {get;private set;}="";
+    public Label? Note {get;set;}
+    Control? modal;
+    public bool ModalOpen=>modal!=null;
+    public bool Selecting {get;set;}
+
+    public UiSkin(Control root,bool autoplay) {
+        this.root=root;
+        audio=new SoundPlayer(root,autoplay);
+        root.Theme=new Theme {DefaultFont=new SystemFont {FontNames=["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Arial"]}};
         bold=new SystemFont{FontNames=["Microsoft YaHei","Microsoft YaHei UI","Arial"],FontWeight=700};
         titleFont=new SystemFont{FontNames=["STKaiti","KaiTi","Microsoft YaHei"],FontWeight=700};
         digits=new SystemFont{FontNames=["Georgia","Cambria","Arial"],FontWeight=750};
-        metal=GD.Load<Shader>("res://Art/metal.gdshader");
-        for(int i=0;i<channels.Length;i++) AddChild(channels[i]=new AudioStreamPlayer());
+        metal=GD.Load<Shader>("res://Presentation/Shaders/metal.gdshader");
     }
-    void Sound(string id,float volume=-12) {
-        if(muted || Args.Contains("--autoplay")) return;
-        if(id.EndsWith("hover")) { if(elapsed-lastHover<.085) return; lastHover=elapsed; }
-        var key=id.StartsWith("f1_")?id:"ui_"+id;
-        if(!sounds.TryGetValue(key,out var s)) sounds[key]=s=GD.Load<AudioStream>($"res://Media/Sfx/sfx_{key}.ogg");
-        var audio=channels[channel++%channels.Length];audio.Stream=s;audio.VolumeDb=volume;audio.Play();
+    public void Sound(string id,float volume=-12)=>audio.Play(id,volume);
+    public void Screen(string name) {
+        if(Stage!=null){Stage.Visible=false;Stage.QueueFree();}
+        Page=name;Note=null;preview=null;previewOwner=null;modal=null;Selecting=false;
+        Stage=new Control{Size=new(1600,900)};root.AddChild(Stage);
+        bool hall=name is "home" or "waiting";
+        var bg=Art(hall||name=="board"?"World/coast":"World/ruins",0,0,1600,900);
+        var material=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/shade.gdshader")};
+        material.SetShaderParameter("hall",hall);bg.Material=material;
+        if(name!="board")Stage.CreateTween().TweenProperty(Stage,"modulate:a",1,.18).From(.26f);
+    }
+    public void Notify(string text){if(IsInstanceValid(Note))Note!.Text=text;}
+    public void CloseModal(){if(IsInstanceValid(modal)){modal!.Hide();modal.QueueFree();}modal=null;}
+    public Control Dialog(string title,float width,float height) {
+        HidePreview();CloseModal();
+        modal=RectAt(0,0,1600,900,new Color("100918b8"));modal.MouseFilter=Control.MouseFilterEnum.Stop;modal.ZIndex=65;
+        var frame=Group(800-width/2,450-height/2,width,height,modal);
+        Shadow(0,0,width,height,frame);Plate(0,0,width,height,new Color("302135"),frame,34,10);
+        Text(title,50,27,width-100,54,37,Gold,frame,face:titleFont,outline:3);
+        Tool("x","关闭",width-57,12,45,CloseModal,frame);
+        frame.CreateTween().TweenProperty(frame,"scale",V.One,.2).From(V.One*.87f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        Sound("modalwindow_swoosh_enter");return frame;
+    }
+    public void Confirm(string title,string label,Action confirm) {
+        var frame=Dialog(title,536,213);
+        Btn("取消",60,109,193,63,CloseModal,parent:frame);
+        Btn(label,281,109,193,63,()=>{CloseModal();confirm();},true,parent:frame);
     }
     Texture2D Texture(string key) {
         if(!textures.TryGetValue(key,out var pic)) {
@@ -41,17 +71,17 @@ public partial class Main
         }
         return pic;
     }
-    T Put<T>(T c,float x,float y,float w,float h,Control? parent=null) where T:Control {
-        (parent??stage).AddChild(c); c.Position=new(x,y); c.Size=new(w,h);return c;
+    public T Put<T>(T c,float x,float y,float w,float h,Control? parent=null) where T:Control {
+        (parent??Stage).AddChild(c); c.Position=new(x,y); c.Size=new(w,h);return c;
     }
-    Control Group(float x,float y,float w,float h,Control? parent=null) =>
-        Put(new Control{MouseFilter=MouseFilterEnum.Ignore,PivotOffset=new(w*.5f,h*.5f)},x,y,w,h,parent);
-    TextureRect Art(string key,float x,float y,float w,float h,Control? parent=null, Color? tint=null) =>
+    public Control Group(float x,float y,float w,float h,Control? parent=null) =>
+        Put(new Control{MouseFilter=Control.MouseFilterEnum.Ignore,PivotOffset=new(w*.5f,h*.5f)},x,y,w,h,parent);
+    public TextureRect Art(string key,float x,float y,float w,float h,Control? parent=null, Color? tint=null) =>
         Put(new TextureRect{Texture=Texture(key),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode=TextureRect.StretchModeEnum.Scale,MouseFilter=MouseFilterEnum.Ignore,SelfModulate=tint??Colors.White},x,y,w,h,parent);
-    TextureRect Icon(string key,float x,float y,float size,Control? parent=null,Color? color=null) =>
+            StretchMode=TextureRect.StretchModeEnum.Scale,MouseFilter=Control.MouseFilterEnum.Ignore,SelfModulate=tint??Colors.White},x,y,w,h,parent);
+    public TextureRect Icon(string key,float x,float y,float size,Control? parent=null,Color? color=null) =>
         Art("Icons/"+key,x,y,size,size,parent,color??Gold);
-    Control Plate(float x,float y,float w,float h,Color fill,Control? parent=null,float cut=11,float lip=5,
+    public Control Plate(float x,float y,float w,float h,Color fill,Control? parent=null,float cut=11,float lip=5,
                   bool round=false, Color? trim=null, string? picture=null,bool lit=false) {
         Color border=trim??Brass;
         var key=(new V(w,h),fill,border,cut,lip,round,picture!=null,lit);
@@ -65,19 +95,19 @@ public partial class Main
         Control c=picture!=null?Art(picture,x,y,w,h,parent):RectAt(x,y,w,h,Colors.White,parent);
         c.Material=material;return c;
     }
-    ColorRect RectAt(float x,float y,float w,float h,Color color,Control? parent=null) =>
-        Put(new ColorRect{Color=color,MouseFilter=MouseFilterEnum.Ignore},x,y,w,h,parent);
-    void Shadow(float x,float y,float w,float h,Control? parent=null,bool round=false,Color? glow=null,int blur=16) {
-        var p=Put(new Panel{MouseFilter=MouseFilterEnum.Ignore},x+3,y+3,w-6,h-6,parent);
+    public ColorRect RectAt(float x,float y,float w,float h,Color color,Control? parent=null) =>
+        Put(new ColorRect{Color=color,MouseFilter=Control.MouseFilterEnum.Ignore},x,y,w,h,parent);
+    public void Shadow(float x,float y,float w,float h,Control? parent=null,bool round=false,Color? glow=null,int blur=16) {
+        var p=Put(new Panel{MouseFilter=Control.MouseFilterEnum.Ignore},x+3,y+3,w-6,h-6,parent);
         var box=new StyleBoxFlat{BgColor=glow==null?new Color(Ink,.46f):new Color(glow.Value,.52f),
             ShadowColor=glow??new Color("100916b9"),ShadowOffset=glow==null?new V(1,5):V.Zero,ShadowSize=blur};
         box.SetCornerRadiusAll(round?(int)(Math.Min(w,h)*.5f):10);
         p.AddThemeStyleboxOverride("panel",box);
     }
-    Label Text(string text,float x,float y,float w,float h,int font=22,Color? color=null,Control? parent=null,
+    public Label Text(string text,float x,float y,float w,float h,int font=22,Color? color=null,Control? parent=null,
                HorizontalAlignment align=HorizontalAlignment.Center,Font? face=null,int outline=0) {
         var l=Put(new Label{Text=text,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=align,
-            MouseFilter=MouseFilterEnum.Ignore,ClipText=true},x,y,w,h,parent);
+            MouseFilter=Control.MouseFilterEnum.Ignore,ClipText=true},x,y,w,h,parent);
         l.AddThemeFontSizeOverride("font_size",font);l.AddThemeColorOverride("font_color",color??Ivory);
         if(face!=null) l.AddThemeFontOverride("font",face);
         if(outline>0) {
@@ -86,14 +116,14 @@ public partial class Main
         }
         l.Size=new(w,h);return l;
     }
-    Button Hit(float x,float y,float w,float h,Action? action=null,Control? parent=null) {
-        var b=Put(new Button{FocusMode=FocusModeEnum.None,MouseDefaultCursorShape=CursorShape.PointingHand,
+    public Button Hit(float x,float y,float w,float h,Action? action=null,Control? parent=null) {
+        var b=Put(new Button{FocusMode=Control.FocusModeEnum.None,MouseDefaultCursorShape=Control.CursorShape.PointingHand,
             PivotOffset=new(w/2,h/2),Flat=true},x,y,w,h,parent);
         foreach(var state in new[]{"normal","pressed","hover","hover_pressed","disabled","focus"}) b.AddThemeStyleboxOverride(state,new StyleBoxEmpty());
         if(action!=null) b.Pressed+=action;
         return b;
     }
-    Button Btn(string text,float x,float y,float w,float h,Action act,bool accent=false,int font=21,Control? parent=null,
+    public Button Btn(string text,float x,float y,float w,float h,Action act,bool accent=false,int font=21,Control? parent=null,
                string? icon=null,bool round=false) {
         var b=Hit(x,y,w,h,()=>{Sound("select");act();},parent);
         Shadow(0,0,w,h,b,round,blur:9);
@@ -114,14 +144,14 @@ public partial class Main
         b.ButtonUp+=()=>ScaleTo(1);
         return b;
     }
-    Button Tool(string icon,string tip,float x,float y,float size,Action action,Control? parent=null,bool selected=false) {
+    public Button Tool(string icon,string tip,float x,float y,float size,Action action,Control? parent=null,bool selected=false) {
         var b=Btn("",x,y,size,size,action,selected,(int)(size*.45f),parent,icon,true);b.TooltipText=tip;return b;
     }
-    static void Disable(Button b,bool value=true) {
+    public static void Disable(Button b,bool value=true) {
         b.Disabled=value;b.Modulate=value?new Color(.65f,.66f,.72f,.73f):Colors.White;
-        if(value)b.MouseDefaultCursorShape=CursorShape.Arrow;
+        if(value)b.MouseDefaultCursorShape=Control.CursorShape.Arrow;
     }
-    LineEdit Field(string value,string placeholder,float x,float y,float w,float h,int limit=64,Control? parent=null) {
+    public LineEdit Field(string value,string placeholder,float x,float y,float w,float h,int limit=64,Control? parent=null) {
         var f=Put(new LineEdit{Text=value,PlaceholderText=placeholder,MaxLength=limit,Alignment=HorizontalAlignment.Center,
             ClearButtonEnabled=true},x,y,w,h,parent);
         f.AddThemeFontSizeOverride("font_size",20);f.AddThemeColorOverride("font_color",Ivory);

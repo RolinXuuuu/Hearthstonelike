@@ -1,6 +1,8 @@
 using Ember.Model;
 using Ember.Network;
 using Ember.Presentation;
+using Ember.Precheck;
+using Ember.Storage;
 using Ember.Wire;
 using Xunit;
 
@@ -21,6 +23,39 @@ public class FlowTests
         Assert.Null(flight.Accept(r));Assert.Null(flight.Pending);
     }
     readonly Catalogue source=Catalogue.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"cards.json")));
+    [Fact] public void JoinRequiresSixAsciiDigitsAndAPlayableDeck() {
+        var book=new DeckBook(source,source.Defaults());
+        Assert.Null(LobbyChecks.EntryError(book,Op.Create,""));
+        Assert.Null(LobbyChecks.EntryError(book,Op.Bot,""));
+        Assert.Null(LobbyChecks.EntryError(book,Op.Join,"123456"));
+        foreach(var code in new[]{"","12345","１２３４５６","1x3456"})
+            Assert.NotNull(LobbyChecks.EntryError(book,Op.Join,code));
+        book.Current.Cards.RemoveAt(0);
+        Assert.NotNull(LobbyChecks.EntryError(book,Op.Bot,""));
+    }
+    [Fact] public void OnlyCurrentLegalChoiceCanBeSubmitted() {
+        var pick=new Command{Kind=Kind.Choose,Request=9,Target=13};
+        var shown=new View{Phase="target",Version=4,Legal={pick}};
+        var latest=shown.Clone();
+        Assert.True(BattleChecks.CanSubmit(shown,latest,false,false,pick));
+        Assert.False(BattleChecks.CanSubmit(shown,latest,true,false,pick));
+        Assert.False(BattleChecks.CanSubmit(shown,latest,false,true,pick));
+        var stale=pick.Clone();stale.Request--;
+        Assert.False(BattleChecks.CanSubmit(shown,latest,false,false,stale));
+        Assert.Null(BattleChecks.Target(shown.Legal,12));
+        Assert.Same(pick,BattleChecks.Target(BattleChecks.Moves(shown,Kind.Choose),13));
+        latest.Version++;
+        Assert.False(BattleChecks.CanSubmit(shown,latest,false,false,pick));
+    }
+    [Fact] public void ConcedeIsAvailableOffTurnButNeverAfterGameOver() {
+        var cmd=new Command{Kind=Kind.Concede};
+        var v=new View{Phase="main",Actor=1,Side=0};
+        Assert.True(BattleChecks.CanSubmit(v,v,false,false,cmd));
+        Assert.False(BattleChecks.CanSubmit(null,null,false,false,cmd));
+        Assert.False(BattleChecks.CanSubmit(v,v,false,false,new Command{Kind=Kind.End}));
+        v.Phase="over";
+        Assert.False(BattleChecks.CanSubmit(v,v,false,false,cmd));
+    }
     [Fact] public void PresetsAreLegal() {
         var data=source.Cards.ToDictionary(c=>c.Id);
         Assert.Equal(60,source.Cards.Count(c=>c.Id>=10001));

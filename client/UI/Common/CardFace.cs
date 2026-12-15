@@ -1,14 +1,17 @@
 using Ember.Model;
 using Godot;
+using static Godot.GodotObject;
 using V=Godot.Vector2;
 
-namespace Ember;
+namespace Ember.UI;
 
-public partial class Main
+internal sealed partial class UiSkin
 {
     Control? preview, previewOwner;
-    static Color Accent(int f)=>f switch {1=>new Color("ffae62"),2=>Aqua,_=>Gold};
-    static Color Suit(int f)=>f switch {1=>new Color("893424"),2=>new Color("185178"),_=>new Color("493f51")};
+    public static Color Accent(int f)=>f switch {1=>new Color("ffae62"),2=>Aqua,_=>Gold};
+    public static Color Suit(int f)=>f switch {1=>new Color("893424"),2=>new Color("185178"),_=>new Color("493f51")};
+    public static string CardBack(int faction)=>faction==2?"UI/frost_back":"UI/back";
+    static string Role(Card c)=>c.Kind switch {"unit"=>"单位","secret"=>"伏线","relic"=>"遗物","power"=>"技能",_=>"法术"};
     readonly Dictionary<(string,int,float),string> descriptions=[];
     string Lines(string text,int font,float width) {
         var key=(text,font,width);
@@ -28,7 +31,7 @@ public partial class Main
         }
         return descriptions[key]=result;
     }
-    void Stat(string kind,int value,float x,float y,float size,Control parent,bool wounded=false) {
+    public void Stat(string kind,int value,float x,float y,float size,Control parent,bool wounded=false) {
         float radius=size/2;
         if(kind=="energy")Art("UI/energy",x-radius,y-radius,size,size,parent);
         else {
@@ -39,7 +42,7 @@ public partial class Main
         int font=(int)(size*(value>=10?.52:.66));
         Text(value.ToString(),x-size*.6f,y-size*.58f,size*1.2f,size*1.08f,font,wounded?new Color("ffdf94"):Colors.White,parent,face:digits,outline:(int)(size*.105f));
     }
-    Control Face(Card c,float x,float y,float w,Control parent,int count=0,bool playable=false) {
+    public Control Face(Card c,float x,float y,float w,Control parent,int count=0,bool playable=false) {
         float h=w*1.41f, unit=w/240;
         var root=Group(x,y,w,h,parent);
         Shadow(0,0,w,h,root,false,playable?new Color("78ff56e6"):null,(int)(w*.093f));
@@ -66,16 +69,16 @@ public partial class Main
         }
         return root;
     }
-    void Hover(Control item,Card card,bool inHand=false) {
+    public void Hover(Control item,Card card,bool inHand=false) {
         item.MouseEntered+=()=>{
-            if(dragging || focus!=null || modal!=null || !item.IsVisibleInTree())return;
+            if(Selecting || ModalOpen || !item.IsVisibleInTree())return;
             HidePreview();previewOwner=item;
             const float w=271;
             var p=item.GlobalPosition;
             var x=inHand?p.X+item.Size.X/2-w/2:p.X+item.Size.X+21;
             if(x>1600-w-18)x=p.X-w-20;
             var y=inHand?900-w*1.41f-23:Math.Clamp(p.Y-64,15,900-w*1.41f-14);
-            preview=Face(card,Math.Clamp(x,14,1586-w),y,w,stage);
+            preview=Face(card,Math.Clamp(x,14,1586-w),y,w,Stage);
             preview.ZIndex=45;
             var tween=preview.CreateTween().SetParallel();
             tween.TweenProperty(preview,"scale",V.One,.13).From(V.One*.81f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
@@ -84,5 +87,5 @@ public partial class Main
         };
         item.MouseExited+=()=>{if(previewOwner==item)HidePreview();};
     }
-    void HidePreview(){if(IsInstanceValid(preview)){preview!.Hide();preview.QueueFree();}previewOwner=null;preview=null;}
+    public void HidePreview(){if(IsInstanceValid(preview)){preview!.Hide();preview.QueueFree();}previewOwner=null;preview=null;}
 }
