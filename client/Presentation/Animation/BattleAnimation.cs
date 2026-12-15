@@ -80,6 +80,11 @@ internal sealed class BattleAnimation(UiSkin ui)
                 case "damage" or "block" or "heal" or "armor" or "power_delta" or "life_delta" when target!=null:
                     var center=target.Position+target.Size*.5f;
                     hits.Show(ev,center,delay:attacking?.135:.025);
+                    if(ev.Target is 1 or 2 && (ev.Type is "damage" or "block" || ev.Type=="armor" && ev.Value<0) && stage.Get(ev.Target) is {} leader) {
+                        var recoil=leader.Root.CreateTween();
+                        recoil.TweenInterval(attacking?.135:.025);
+                        recoil.TweenCallback(Callable.From(()=>leader.Play(ev.Type=="damage"?"Hit":"Block")));
+                    }
                     if(!attacking && !landed && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))
                         ui.Sound("f1_general_attack_impact",-17);
                     break;

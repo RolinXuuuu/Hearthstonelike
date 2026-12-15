@@ -87,12 +87,7 @@ internal sealed class MechanicalDesk
         piece.Rotation=new(Tilt-.052f,.13f,0);
         turn.TweenProperty(piece,"rotation:y",.13f,.52).From((direction==0?1:direction)*1.6f);
         turn.TweenProperty(piece,"position:z",1.24f,.46).From(.26f);
-        var head=piece.FindChild("Mask",true,false) as Node3D ?? throw new InvalidDataException("面甲骨架缺失");
-        var idle=head.CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-        idle.TweenProperty(head,"rotation:y",.16f,2.7).From(-.19f);
-        idle.Parallel().TweenProperty(head,"rotation:x",.06f,2.7).From(-.045f);
-        idle.TweenProperty(head,"rotation:y",-.19f,3.2);
-        idle.Parallel().TweenProperty(head,"rotation:x",-.045f,3.2);
+        WardenMotion.Attach(piece,deck.Faction,true);
         foreach(var (texture,leaf,hit) in leaves) {
             hit.Hide();hit.QueueFree();leaf.Hide();leaf.QueueFree();texture.QueueFree();
         }

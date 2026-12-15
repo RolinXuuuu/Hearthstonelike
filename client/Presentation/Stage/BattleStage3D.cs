@@ -91,7 +91,9 @@ internal sealed class BattleStage3D(UiSkin ui)
             var p=v.Players[side];
             if(!mana.TryGetValue(side,out var rack))mana[side]=rack=new ManaRail(World,v.Side==side);
             rack.Sync(p,cancel);
-            Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?8:0);
+            bool enter=Get(side+1)==null && v.Version==0 && v.Phase=="mulligan";
+            var hero=Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?8:0);
+            if(enter)hero.Play("Spawn");
             bool fresh=!seals.TryGetValue(side,out var seal) || seal.Faction!=p.Faction;
             if(fresh) {
                 seal?.Remove();seals[side]=seal=new PowerSeal(World,p.Faction,v.Side==side);

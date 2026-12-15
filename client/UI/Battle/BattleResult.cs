@@ -36,6 +36,7 @@ internal sealed partial class BattlePage
         var hero=Foundry.Mount(medal,$"Warden{faction}",metal);
         hero.Name=$"Laureate{faction}";hero.Scale=Vector3.One*.76f;
         var mask=(Node3D)hero.FindChild("Mask",true,false);
+        var defeat=!won && !draw?WardenMotion.Defeat(hero,faction):null;
         var port=Part("Port");var starboard=Part("Starboard");var gear=Part("Gear");
         var display=ui.Put(new TextureRect{Texture=scene.GetTexture(),MouseFilter=Control.MouseFilterEnum.Ignore,
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize},200,32,1200,600,shade);
@@ -50,7 +51,8 @@ internal sealed partial class BattlePage
             float wing=Mathf.Lerp(won?-32f:20f,angle,open)+(won?4:-3)*spark;
             port.RotationDegrees=new(0,0,-wing);starboard.RotationDegrees=new(0,0,wing);
             gear.RotationDegrees=new(0,0,(won?1:-1)*107*(1-open));
-            mask.RotationDegrees=new(Mathf.Lerp(won?27:-7,bow,settle),11*(1-settle),0);
+            if(defeat!=null)defeat(settle);
+            else mask.RotationDegrees=new(Mathf.Lerp(won?27:-7,bow,settle),11*(1-settle),0);
             hero.Position=new(0,.12f*(open-1),.17f*open);
             metal.SetShaderParameter("ink",won||draw?0f:settle*.97f);
             finish.SetShaderParameter("flash",spark*.46f);

@@ -9,7 +9,8 @@ internal sealed class BattlePiece
     public readonly Node3D Root=new();
     public readonly ShaderMaterial Surface=Foundry.Alloy();
     public readonly int Card;
-    readonly Node3D figure,head;
+    readonly Node3D figure;
+    readonly WardenMotion? warden;
     readonly bool hero;
     readonly string frame;
     int currentFlags;
@@ -21,10 +22,9 @@ internal sealed class BattlePiece
         frame=leader?$"Warden{card}":Setting(flags);
         figure=Foundry.Mount(Root,frame,Surface);
         if(hero) {
-            head=figure.FindChild("Mask",true,false) as Node3D ?? throw new InvalidDataException($"英雄 {card} 缺少面甲节点");
+            warden=WardenMotion.Attach(figure,card,false);
             figure.Scale=Vector3.One*.395f;
         } else {
-            head=figure;
             if(ui.Illustrations.Get(card) is {} art) {
                 Surface.SetShaderParameter("portrait",true);
                 Surface.SetShaderParameter("illustration",art);
@@ -64,19 +64,13 @@ internal sealed class BattlePiece
     public Vector3 Socket(string name)=>Root.ToGlobal(name=="Cast"?new(.28f,.25f,.25f):new(0,0,.22f));
     public void Reset() {
         foreach(var uniform in new[]{"ash","flash","ice","ink"})Surface.SetShaderParameter(uniform,0f);
-        Root.Transform=Transform3D.Identity;Play("Idle");
+        Root.Transform=Transform3D.Identity;warden?.Rest();Play("Idle");
     }
     public void Play(string motion,float speed=1) {
+        if(warden!=null){warden.Play(motion,speed);return;}
         pose?.Kill();pose=null;
-        if(motion=="Idle" && !hero){figure.Rotation=Vector3.Zero;return;}
+        if(motion=="Idle"){figure.Rotation=Vector3.Zero;return;}
         pose=figure.CreateTween().SetSpeedScale(speed).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-        if(motion=="Idle") {
-            var period=2.2+(Card%5)*.22;
-            figure.Rotation=Vector3.Zero;
-            pose.SetLoops();pose.TweenProperty(head,"rotation:y",.17f,period);
-            pose.TweenProperty(head,"rotation:y",-.2f,period);
-            return;
-        }
         var tilt=motion switch {
             "Attack"=>new Vector3(-.38f,.22f,-.11f),"Hit"=>new(.2f,-.25f,.19f),
             "Block"=>new(.13f,.3f,0),"Cast"=>new(.27f,-.18f,-.09f),
