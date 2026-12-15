@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Zip)
+param([Parameter(Mandatory)][string]$Zip,[ValidateRange(1,100)][int]$FieldRuns=1)
 $ErrorActionPreference='Stop'
 $zipFile=Get-Item -LiteralPath $Zip
 $folder=Join-Path $zipFile.DirectoryName ("check-"+[Guid]::NewGuid().ToString('N').Substring(0,10))
@@ -41,7 +41,7 @@ function Start-Client([string]$scene,[string]$flags) {
     if($game.ExitCode -or (Select-String -LiteralPath $log,"$folder/$scene.err" -Pattern 'ERROR:|leaked at exit')) {
         throw "Game failed, exit=$($game.ExitCode): $log"
     }
-    Write-Host "PASS $scene"
+    Write-Host "PASS $scene exit=$($game.ExitCode) pid=$($game.Id)"
 }
 $probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 $probe.Start()
@@ -51,9 +51,11 @@ $server=Start-Process -FilePath "$release/ember_server.exe" -WorkingDirectory $r
     -ArgumentList "--port $port --metrics 0 --replays replays" -RedirectStandardOutput "$folder/room.log" -RedirectStandardError "$folder/room.err"
 try {
     $env:APPDATA=(New-Item -ItemType Directory -Path "$folder/profile").FullName
-    foreach($scene in 'home','field') {
-        $image=Join-Path $folder "$scene.png"
-        Start-Client $scene "--scene=$scene `"--capture=$image`""
+    for($run=0;$run -le $FieldRuns;$run++) {
+        $scene=if($run -eq 0){'home'}else{'field'}
+        $sample=if($run -le 1){$scene}else{"field-$run"}
+        $image=Join-Path $folder "$sample.png"
+        Start-Client $sample "--scene=$scene `"--capture=$image`""
         if((Get-Item -LiteralPath $image).Length -lt 50000){throw "Empty game capture: $scene"}
     }
     $before=@(Get-ChildItem "$release/replays" -Filter '*.json' -File -ErrorAction SilentlyContinue).Name

@@ -20,7 +20,7 @@ internal sealed class LaunchOptions
     bool captured;
     double elapsed,autoWait,settled;
 
-    public void Tick(Node root,double delta,Timeline timeline,bool changed,bool busy,string page,Action<Command> submit) {
+    public void Tick(Main root,double delta,Timeline timeline,bool changed,bool busy,string page,Action<Command> submit) {
         bool field=Scene=="field";
         if(!Autoplay && !field && capture==null) return;
         elapsed+=delta;
@@ -31,15 +31,20 @@ internal sealed class LaunchOptions
                 settled+=delta;
                 if(FastForward || settled>=1.15) {
                     GD.Print($"match complete {playing.Version} steps hero={playing.Players[playing.Side].Faction} opponent={playing.Players[1-playing.Side].Faction} winner={playing.Winner}");
-                    root.GetTree().Quit();
+                    root.Shutdown();return;
                 }
             }
             else if(playing.Legal.Count>0) submit(playing.Legal[0]);
         }
         if(capture!=null && !captured && elapsed>1.5 && (Scene!="play" || page=="board") &&
            (!field || (timeline.Shown?.Version>=22 && !timeline.Waiting && autoWait<=-.25))) {
-            captured=true;root.GetViewport().GetTexture().GetImage().SavePng(capture);root.GetTree().Quit();
+            captured=true;
+            using var image=root.GetViewport().GetTexture().GetImage();
+            var result=image.SavePng(capture);
+            if(result!=Error.Ok)GD.PushError($"Capture failed: {result} ({capture})");
+            root.Shutdown(result==Error.Ok?0:1);
+            return;
         }
-        if((Autoplay || capture!=null) && elapsed>(Autoplay && !FastForward?240:50)) root.GetTree().Quit(2);
+        if((Autoplay || capture!=null) && elapsed>(Autoplay && !FastForward?240:50)) root.Shutdown(2);
     }
 }

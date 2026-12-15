@@ -24,6 +24,7 @@ public partial class Main : Control
     PlayerHub player=null!;
 
     public override void _Ready() {
+        GetTree().AutoAcceptQuit=false;
         var source=Catalogue.BuiltIn;
         UiSkin.ConfigureClasses(source.Roster);
         deckPath=ProjectSettings.GlobalizePath("user://hearthstonelike.decks.json");
@@ -38,7 +39,7 @@ public partial class Main : Control
             int index=int.TryParse(key,out var id)?book.Decks.ToList().FindIndex(d=>d.Faction==id && d.Playable(book)):-1;
             if(index<0) {
                 GD.PushError($"找不到可用的职业套牌：{key}");
-                SetProcess(false);SetProcessInput(false);GetTree().Quit(2);return;
+                Shutdown(2);return;
             }
             book.Cycle(index);
         } else if(launch.Second)book.Cycle(1);
@@ -87,6 +88,27 @@ public partial class Main : Control
     }
     void Back() {net.Reset();timeline.Reset();battle.Reset();home.Show();}
     public override void _ExitTree(){net.Reset();player?.Dispose();}
+    public override void _Notification(int what) {
+        if(what==NotificationWMCloseRequest)Shutdown();
+    }
+    internal void Shutdown(int code=0) {
+        if(IsQueuedForDeletion())return;
+        SetProcess(false);SetProcessInput(false);
+        var tree=GetTree();
+        QueueFree();
+        FinishAfterRelease(tree,code);
+    }
+    static void FinishAfterRelease(SceneTree tree,int code) {
+        // Let the frame dispose the scene and its tweens before the renderer shuts down.
+        // The callback must not hold a reference to Main or any of its viewports.
+        tree.ProcessFrame+=Finish;
+        void Finish() {
+            tree.ProcessFrame-=Finish;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            tree.Quit(code);
+        }
+    }
     public override void _Process(double delta) {
         net.Tick();
         bool skip=Input.IsKeyPressed(Key.Space)||launch.FastForward;

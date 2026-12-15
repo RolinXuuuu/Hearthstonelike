@@ -61,6 +61,13 @@ internal sealed class WindingKey
             if(armed && !ui.Selecting && !ui.ModalOpen)Wind(ui);
             armed=false;
         };
-        button.TreeExiting+=()=>{if(GodotObject.IsInstanceValid(key))Push(-.07f,0);};
+        // The HUD is replaced on every snapshot. Do not schedule a tween while leaving the tree.
+        button.TreeExiting+=()=>{
+            armed=false;
+            if(!GodotObject.IsInstanceValid(key) || !key.IsInsideTree())return;
+            press?.Kill();press=null;
+            key.Position=new(key.Position.X,key.Position.Y,-.07f);
+            brass.SetShaderParameter("hover",0f);
+        };
     }
 }
