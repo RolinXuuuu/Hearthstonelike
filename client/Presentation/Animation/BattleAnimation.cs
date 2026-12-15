@@ -10,8 +10,9 @@ namespace Ember.Presentation;
 internal sealed class BattleAnimation(UiSkin ui)
 {
     readonly BattleStage3D stage=new(ui);
-    public void Reset()=>stage.Reset();
-    public void Sync(View v,bool skip)=>stage.Sync(v,skip);
+    readonly HitFeedback hits=new(ui);
+    public void Reset(){hits.Clear();stage.Reset();}
+    public void Sync(View v,bool skip){if(skip)hits.Clear();stage.Sync(v,skip);}
     public void PlayEvents(View v,View? before,Dictionary<int,V> positions,
                            Dictionary<int,Button> targets,Dictionary<int,Control> hand,
                            Action<Unit,Control,bool> Token) {
@@ -27,10 +28,11 @@ internal sealed class BattleAnimation(UiSkin ui)
             exit.TweenProperty(token,"scale",V.One*.45f,.19).SetDelay(.17);
             exit.Chain().TweenCallback(Callable.From(token.QueueFree));
         }
-        var impacts=new Dictionary<int,int>();
+        hits.Begin();
+        var impacts=new HashSet<int>();
         bool attacking=v.Events.Any(e=>e.Type=="attack");
         int drawn=0;
-        foreach(var ev in v.Events) {
+        foreach(var ev in ImpactEvents.Visible(v.Events)) {
             var source=pieces.GetValueOrDefault(ev.Source);
             var target=pieces.GetValueOrDefault(ev.Target);
             bool ours=ev.Source==v.Side+1;
@@ -58,20 +60,11 @@ internal sealed class BattleAnimation(UiSkin ui)
                     strike.TweenProperty(source,"position",start,.14).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
                     strike.TweenCallback(Callable.From(()=>source.ZIndex=0));
                     break;
-                case "damage" or "block" or "heal" when target!=null:
+                case "damage" or "block" or "heal" or "armor" or "power_delta" or "life_delta" when target!=null:
                     var center=target.Position+target.Size*.5f;
-                    int row=impacts.GetValueOrDefault(ev.Target);impacts[ev.Target]=row+1;
-                    var text=ev.Type switch {"block"=>"格挡","heal"=>"+"+ev.Value,_=>"−"+ev.Value};
-                    var tint=ev.Type switch {"block"=>Aqua,"heal"=>Jade,_=>new Color("ff7755")};
-                    var pop=ui.Text(text,center.X-85,center.Y-56-row*45,170,90,ev.Type=="block"?36:55,tint,face:ui.bold,outline:9);
-                    pop.ZIndex=22;pop.PivotOffset=new(85,45);pop.Modulate=Colors.Transparent;
-                    var fx=pop.CreateTween();fx.TweenInterval(attacking?.135:.025);
-                    fx.TweenProperty(pop,"modulate",Colors.White,.036);
-                    fx.Parallel().TweenProperty(pop,"scale",V.One,.11).From(V.One*1.52f);
-                    fx.Parallel().TweenProperty(pop,"position:y",pop.Position.Y-51,.48);
-                    fx.Parallel().TweenProperty(pop,"modulate:a",0,.19).SetDelay(.28);
-                    fx.TweenCallback(Callable.From(pop.QueueFree));
-                    if(row==0 && !attacking)ui.Sound("f1_general_attack_impact",-17);
+                    hits.Show(ev,center,delay:attacking?.135:.025);
+                    if(!attacking && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))
+                        ui.Sound("f1_general_attack_impact",-17);
                     break;
                 case "summon" or "transform" when target!=null:
                     stage.Get(ev.Target)?.Play("Spawn");

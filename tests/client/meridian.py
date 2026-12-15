@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'out'))
 import game_pb2 as p
 
 
-async def battle(socket):
+async def battle(socket, scenario):
     req = p.Request.FromString(await socket.recv())
     assert req.op == p.BOT and len(req.deck) == 30
     cards = {c['name']: c for c in json.loads((ROOT / 'client/cards.json').read_text('utf-8'))['cards']}
@@ -42,7 +42,22 @@ async def battle(socket):
     v.legal.extend([p.Command(kind=p.ATTACK, source=i, target=26) for i in [1, 11, 13, 14, 16, 17]])
     v.legal.add(kind=p.POWER)
     v.legal.add(kind=p.END)
+    if scenario == 'impact':
+        other.board[5].flags &= ~1
+        v.legal.add(kind=p.ATTACK, source=16, target=2)
     await socket.send(p.Reply(view=v, token='fixture', training=True).SerializeToString())
+    if scenario == 'impact':
+        action = p.Request.FromString(await socket.recv())
+        assert action.op == p.ACT and action.command == p.Command(kind=p.ATTACK, source=16, target=2), action
+        v.version += 1
+        other.armor, other.hp = 0, 15
+        player.board[5].ready = False
+        del v.legal[:]
+        v.legal.add(kind=p.END)
+        v.events.add(type='attack', source=16, target=2)
+        v.events.add(type='armor', target=2, value=-2)
+        v.events.add(type='damage', target=2, value=6)
+        await socket.send(p.Reply(view=v, ack=action.seq, training=True).SerializeToString())
     await socket.wait_closed()
 
 
@@ -50,27 +65,30 @@ async def run(args):
     done = asyncio.Event()
 
     async def handler(socket):
-        await battle(socket)
+        await battle(socket, args.scenario)
         done.set()
 
-    output = ROOT / 'out' / ('meridian-' + args.resolution + ('-uncapped' if args.uncapped else ''))
+    output = ROOT / 'out' / ('meridian-' + args.resolution + ('-uncapped' if args.uncapped else '')
+                             + ('-' + args.scenario if args.scenario else ''))
     output.mkdir(parents=True, exist_ok=True)
     async with serve(handler, '127.0.0.1', 0) as server:
         port = server.sockets[0].getsockname()[1]
         with tempfile.TemporaryDirectory() as home:
-            env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, BATTLE_SHOTS=str(output))
+            env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, BATTLE_SHOTS=str(output), BATTLE_TEST=args.scenario)
             log = output / 'client.log'
             flags = ['--disable-vsync', '--max-fps', '0'] if args.uncapped else []
+            if args.record:
+                flags.extend(['--write-movie', str(output/'battle.avi'), '--fixed-fps', '60'])
             game = await asyncio.create_subprocess_exec(args.godot, *flags, '--path', str(ROOT/'client'), '--log-file', str(log),
                 '--resolution', args.resolution, '--script', str(Path(__file__).with_suffix('.gd').resolve()),
                 '--', '--scene=play', f'--server=ws://127.0.0.1:{port}', env=env,
                 creationflags=0x08000000 if os.name == 'nt' else 0)
             try:
                 result = await asyncio.wait_for(game.wait(), 45)
-                assert result == 0, result
+                assert result == 0, log.read_text('utf-8')[-1600:]
                 await asyncio.wait_for(done.wait(), 3)
                 report = log.read_text('utf-8')
-                assert 'ERROR:' not in report and 'PASS full board' in report, report[-1000:]
+                assert 'ERROR:' not in report and ('PASS ' + (args.scenario or 'full board')) in report, report[-1000:]
                 print(report)
             finally:
                 if game.returncode is None:
@@ -83,4 +101,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
+    parser.add_argument('--scenario', choices=['impact'], default='')
+    parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

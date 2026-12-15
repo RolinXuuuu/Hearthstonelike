@@ -30,8 +30,13 @@ internal sealed partial class BattlePage
         ui.Plate(14,120,124,14,Ink,hero,6,3,false,active?Jade:accent,lit:active);
         ui.RectAt(20,125,109*Math.Clamp(p.Hp/30f,0,1),4,p.Hp<=10?Coral:accent,hero).Name="Life";
         ui.Stat("heart",p.Hp,132,118,55,hero,p.Hp<30).Name="Hp";
-        if(p.Armor>0)ui.Stat("armor",p.Armor,142,66,48,hero).Name="Armor";
-        if(p.Attack>0)ui.Stat("attack",p.Attack,17,118,51,hero).Name="Power";
+        void Counter(string key,string name,int value,int x,int top,int size) {
+            var group=ui.Group(x-size*.5f,top-size*.5f,size,size,hero);
+            group.Name=name+"Gem";group.Visible=value>0;
+            ui.Stat(key,value,size*.5f,size*.5f,size,group).Name=name;
+        }
+        Counter("armor","Armor",p.Armor,142,66,48);
+        Counter("attack","Power",p.Attack,17,118,51);
         if(p.Frozen) {
             ui.Plate(3,33,36,36,Naval,hero,0,3,true,Aqua);
             ui.Icon("snowflake",9,39,24,hero,Aqua);
