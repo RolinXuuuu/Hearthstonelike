@@ -24,6 +24,10 @@ __pycache__/
 
 # Runtime data and credentials
 /replays/
+/player-data/
+/player-exchange/
+/server/player/player
+/server/player/player.exe
 /logs/
 /content.current
 .env
