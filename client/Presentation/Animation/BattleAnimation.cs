@@ -9,6 +9,9 @@ namespace Ember.Presentation;
 
 internal sealed class BattleAnimation(UiSkin ui)
 {
+    readonly BattleStage3D stage=new(ui);
+    public void Reset()=>stage.Reset();
+    public void Sync(View v,bool skip)=>stage.Sync(v,skip);
     public void PlayEvents(View v,View? before,Dictionary<int,V> positions,
                            Dictionary<int,Button> targets,Dictionary<int,Control> hand,
                            Action<Unit,Control,bool> Token) {
@@ -36,6 +39,17 @@ internal sealed class BattleAnimation(UiSkin ui)
                     ui.Sound("f1_general_attack_swing");
                     var start=source.Position;
                     var forward=(target.Position-start).Normalized();
+                    if(stage.Get(ev.Source) is {} piece) {
+                        piece.Play("Attack");
+                        var at=piece.Root.Position;
+                        var delta=new Vector3(forward.X,-forward.Y,0);
+                        var lunge=piece.Root.CreateTween();
+                        lunge.TweenProperty(piece.Root,"position",at-delta*.24f,.05);
+                        lunge.TweenProperty(piece.Root,"position",BattleStage3D.Feet(stage.At(ev.Target))-delta*.65f+Vector3.Back*.72f,.095)
+                            .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+                        lunge.TweenProperty(piece.Root,"position",at,.14).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+                        lunge.TweenCallback(Callable.From(()=>piece.Play("Idle")));
+                    }
                     source.ZIndex=12;
                     var strike=source.CreateTween();
                     strike.TweenProperty(source,"position",start-forward*24,.05);
@@ -60,6 +74,7 @@ internal sealed class BattleAnimation(UiSkin ui)
                     if(row==0 && !attacking)ui.Sound("f1_general_attack_impact",-17);
                     break;
                 case "summon" or "transform" when target!=null:
+                    stage.Get(ev.Target)?.Play("Spawn");
                     target.CreateTween().TweenProperty(target,"scale",V.One,.24).From(V.One*1.36f)
                         .SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
                     ui.Sound("tab_in");break;

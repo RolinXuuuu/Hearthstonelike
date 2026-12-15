@@ -24,6 +24,7 @@ internal sealed partial class UiSkin
         }
     }
     readonly Control root;
+    Control? pageRoot;
     readonly SoundPlayer audio;
     public readonly Font titleFont,bold,digits;
     readonly Shader metal;
@@ -46,12 +47,17 @@ internal sealed partial class UiSkin
     }
     public void Sound(string id,float volume=-12)=>audio.Play(id,volume);
     public void Screen(string name) {
-        if(Stage!=null){Stage.Visible=false;Stage.QueueFree();}
+        HidePreview();
+        if(name=="board" && Page==name && pageRoot!=null){Stage.Hide();Stage.QueueFree();}
+        else {
+            if(pageRoot!=null){pageRoot.Hide();pageRoot.QueueFree();}
+            pageRoot=new Control{Size=new(1600,900)};root.AddChild(pageRoot);
+        }
         Page=name;Note=null;preview=null;previewOwner=null;modal=null;Selecting=false;
-        Stage=new Control{Size=new(1600,900)};root.AddChild(Stage);
-        if(name=="home")return;
+        Stage=new Control{Size=new(1600,900)};pageRoot.AddChild(Stage);
+        if(name is "home" or "board")return;
         bool hall=name=="waiting";
-        var bg=Art(hall||name=="board"?"World/coast":"World/ruins",0,0,1600,900);
+        var bg=Art(hall?"World/coast":"World/ruins",0,0,1600,900);
         var material=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/shade.gdshader")};
         material.SetShaderParameter("hall",hall);bg.Material=material;
         if(name!="board")Stage.CreateTween().TweenProperty(Stage,"modulate:a",1,.18).From(.26f);

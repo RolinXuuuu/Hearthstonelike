@@ -8,6 +8,8 @@ uniform float ice = 0.0;
 uniform float ink = 0.0;
 uniform bool tabletop = false;
 uniform vec4 enamel : source_color = vec4(.18,.28,.32,1.);
+uniform bool portrait = false;
+uniform sampler2D illustration : source_color,filter_linear_mipmap;
 varying vec3 local;
 
 void vertex() { local = VERTEX; }
@@ -33,7 +35,21 @@ void fragment() {
     float patina=noise2(p*8.5)*.6+noise2(p*31.)*.4;
     float scratch=noise2(vec2(p.x*.73+p.y,p.y*202.));
     float bevel=clamp(1.-n.z,0.,1.);
-    if(kind>5.5) {
+    bool cameo=portrait && metal>1.5;
+    if(cameo) {
+        paint=texture(illustration,UV-vec2(2.,0.)).rgb;
+        metal=.12;
+    } else if(kind>6.5) {
+        vec2 field=local.xy-vec2(0.,.52);
+        float r=length(field*vec2(.154,.245));
+        float haze=noise2(p*1.3)*.34+noise2(p*3.8)*.14+noise2(p*13.)*.046;
+        float streak=abs(sin(p.y*3.2+p.x*1.3+noise2(p*1.6)*7.3+noise2(p*3.9)));
+        paint=mix(vec3(.105,.195,.26),vec3(.49,.56,.62),haze);
+        paint+=vec3(.21,.12,.055)*smoothstep(-.7,1.8,field.y)*.73;
+        paint*=1.24-.64*smoothstep(.24,1.3,r);
+        paint+=.031*tooth+.025*exp(-streak*18.);
+        paint+=vec3(.022,.04,.05)*sin(field.y*2.3+TIME*.34+2.*haze);
+    } else if(kind>5.5) {
         float edge=max(abs(local.x)*1.04,abs(local.y+.81)*1.45);
         paint*=.93+.048*tooth+.08*patina-.18*smoothstep(.66,1.,edge);
     } else if(kind>4.5) {
@@ -61,6 +77,7 @@ void fragment() {
     reflection+=vec3(.83,.58,.28)*pow(max(0.,dot(mirror,key)),16.)*gloss;
     reflection+=vec3(.14,.28,.35)*rim+vec3(.26,.13,.06)*max(0.,-n.x)*bevel;
     vec3 surface=paint*(.29+lambert*.78+.12*n.y)+reflection*(.4+.65*patina);
+    if(cameo)surface=paint*(.57+.47*lambert+.12*n.z)+reflection*.42;
     vec2 uv=SCREEN_UV-.5;
     vec3 bounce=vec3(.10,.175,.25)*max(n.x-.22,0.);
     if(tabletop){

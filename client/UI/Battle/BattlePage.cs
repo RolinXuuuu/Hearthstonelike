@@ -35,6 +35,7 @@ internal sealed partial class BattlePage
         backToHome=back;
     }
     public void Reset() {
+        animation.Reset();
         cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();history.Clear();
         previous=null;clock=null;mulligan=0;
@@ -66,9 +67,7 @@ internal sealed partial class BattlePage
         var mine=v.Players[v.Side]; int other=1-v.Side;
         bool over=v.Phase=="over", myTurn=v.Actor==v.Side, keep=v.Phase=="mulligan";
         if(!keep)mulligan=0;
-        var table=ui.Art(mine.Faction==2?"World/frost":"World/sunstone",0,0,1600,900);
-        var surface=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/table.gdshader")};
-        surface.SetShaderParameter("frost",mine.Faction==2);table.Material=surface;
+        animation.Sync(v,skip);
         for(int i=0;i<v.Players[other].HandCount;i++) {
             var gap=i-(v.Players[other].HandCount-1)*.5f;
             var back=ui.Sleeve(v.Players[other].Faction,748+gap*62,-86-gap*gap*.93f,104,137);
@@ -115,9 +114,8 @@ internal sealed partial class BattlePage
         var p=v.Players[side];bool ours=side==v.Side;
         int y=ours?593:60;var color=Accent(p.Faction);
         var hero=ui.Hit(724,y,152,142);targets[side+1]=hero;hero.ButtonDown+=()=>input.Entity(side+1,hero,v);
-        ui.Shadow(0,0,152,142,hero,true);
-        ui.Plate(0,0,152,142,Ink,hero,0,10,true,color,$"Art/{p.Faction}");
-        ui.Stat("heart",p.Hp,131,118,55,hero);
+        ui.Plate(14,121,124,13,Ink,hero,6,3,false,color);
+        ui.Stat("heart",p.Hp,131,118,55,hero).Name="Hp";
         hero.TooltipText=$"{Factions[p.Faction]} · {Leaders[p.Faction]}";
         var power=cards[p.PowerId];
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
@@ -149,7 +147,8 @@ internal sealed partial class BattlePage
         ui.Plate(1473,dy+85,60,46,Ink,cut:9,lip:4);ui.Text(p.DeckSize.ToString(),1473,dy+83,60,46,24,Gold,face:ui.digits);
         for(int i=0;i<p.Board.Count;i++) {
             var u=p.Board[i];var card=cards[u.Card];
-            var unit=ui.Hit(735+157*(i-(p.Board.Count-1)/2f),ours?417:223,130,154);
+            var center=BattleStage3D.UnitCenter(ours,i,p.Board.Count);
+            var unit=ui.Hit(center.X-65,center.Y-77,130,154);
             unit.ButtonDown+=()=>input.Entity(u.Id,unit,v);targets[u.Id]=unit;
             var active=BattleChecks.Highlight(v,u.Id);
             Token(u,unit,active);ui.Hover(unit,card with{Attack=u.Attack,Health=u.Hp});
@@ -165,10 +164,10 @@ internal sealed partial class BattlePage
             return;
         }
         var card=cards[u.Card];bool guarded=(u.Flags&1)!=0;
-        ui.Shadow(0,0,130,150,parent,true,active?new Color("7cff5c"):null,active?18:10);
-        if(guarded)ui.Plate(-4,-4,138,159,Naval,parent,34,7,false,new Color("e4ecf2"));
-        ui.Plate(0,0,130,150,Ink,parent,0,8,true,active?Jade:Accent(card.Faction),$"Art/{u.Card}",active);
-        ui.Stat("attack",u.Attack,19,132,48,parent);ui.Stat("heart",u.Hp,112,132,48,parent,u.Hp<u.MaxHp);
+        ui.Shadow(12,127,106,14,parent,true,active?Jade:null,active?10:4);
+        ui.Plate(7,124,116,17,Ink,parent,8,4,false,active?Jade:guarded?Ivory:Accent(card.Faction),lit:active);
+        ui.Stat("attack",u.Attack,19,132,48,parent).Name="Power";
+        ui.Stat("heart",u.Hp,112,132,48,parent,u.Hp<u.MaxHp).Name="Hp";
         string[] flags=["shield","shield-check","eye-off","snowflake","ban"];
         string[] names=["守卫","护盾","隐匿","冻结","沉默"];
         var indexes=Enumerable.Range(0,5).Where(i=>(u.Flags&(1<<i))!=0).ToArray();
