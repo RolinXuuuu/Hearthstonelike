@@ -30,6 +30,9 @@ struct Invocation {
         if(key=="beast") return std::ranges::any_of(p.board,[](const Unit& u){return u.flags&Beast;});
         if(key=="hand") return int(p.hand.size());
         if(key=="at_cap") return p.crystals>=manaCap;
+        if(key=="combo") return p.played>1;
+        if(key=="edge") return skill.edge;
+        if(key=="corpses") return p.corpses;
         throw std::runtime_error("unknown skill query");
     }
     std::vector<int> allies() const {
@@ -52,6 +55,8 @@ struct Invocation {
             return n+int(std::ranges::count_if(state.players[side].board,[](const Unit& u){return u.flags&SpellPower;}));
         };
         if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
+        else if(op=="harvest") result.emplace_back(Damage{{{id,damage()}},0,-1,leader(side)});
+        else if(op=="spend") result.emplace_back(Gain{side,Resource::Corpses,-n});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
         else if(op=="restore") result.emplace_back(Heal{id,n});
         else if(op=="armor") result.emplace_back(Gain{side,Resource::Armor,n});
@@ -140,6 +145,14 @@ return function(emit, random, allies, prototype, source, target, foe, step, answ
     function ctx:has_beast() return query('beast') ~= 0 end
     function ctx:hand_size() return query('hand') end
     function ctx:at_cap() return query('at_cap') ~= 0 end
+    function ctx:combo() return query('combo') ~= 0 end
+    function ctx:outcast() return query('edge') ~= 0 end
+    function ctx:harvest(id,n) emit('harvest',id,n) end
+    function ctx:spend(n)
+        if query('corpses') < n then return false end
+        emit('spend',0,n)
+        return true
+    end
     function ctx:draw(n) emit('draw',0,n) end
     function ctx:heal(n) emit('heal',0,n) end
     function ctx:status(id,flag) emit(flag,id,0) end

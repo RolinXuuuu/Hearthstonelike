@@ -66,14 +66,16 @@ struct Player {
     int armor{}, bonusAttack{}, durability{}, weaponAttack{}, corpses{};
     Id weapon{};
     bool attacked{}, frozen{};
+    int played{}, overload{}, locked{};
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,board,relic,secret,
-           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen)
+           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked)
 };
 struct Skill {
     int side{};
     Id card{}, source{}, target{};
     int step{}, answer{}, carry{};
-    FIELDS(side,card,source,target,step,answer,carry)
+    bool edge{};
+    FIELDS(side,card,source,target,step,answer,carry,edge)
 };
 struct Prompt {
     int id{};
@@ -90,14 +92,16 @@ using Pending = std::variant<std::monostate,MulliganRequest,ChooseCard,ChooseTar
 struct Damage {
     std::vector<std::pair<Id,int>> hits;
     Id drain{}, counterDrain{-1}; // Only combat has a counterattack (second hit).
-    FIELDS(hits,drain,counterDrain)
+    Id harvest{};
+    FIELDS(hits,drain,counterDrain,harvest)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
 struct Draw { int side; FIELDS(side) };
 struct Summon {
     int side; Id card, target; bool enter;
     int position{-1}; bool reborn{};
-    FIELDS(side,card,target,enter,position,reborn)
+    bool edge{};
+    FIELDS(side,card,target,enter,position,reborn,edge)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };

@@ -70,15 +70,18 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     case Move::End: push(s,Advance{Phase::TurnEnd}); break;
     case Move::Play: {
         const Card& card=b.cards.at(p.hand.at(c.source));
+        const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
+        ++p.played;
+        p.overload+=card.overload;
         p.hand.erase(p.hand.begin()+c.source);
         p.mana-=card.cost;
         if(card.kind=="secret") { p.secret=card.id; ev.push_back({"secret",leader(side)}); }
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
-            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true});
+            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true,-1,false,edge});
             else if(card.kind=="weapon") push(s,Gain{side,Resource::Equip,card.id});
             else if(card.kind=="relic") p.relic=card.id;
-            else push(s,Skill{side,card.id,0,c.target});
+            else push(s,Skill{side,card.id,0,c.target,0,0,0,edge});
         }
         break;
     }
@@ -226,6 +229,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     else if(auto u=unit(s,id)) {
                         if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
                         u->hp-=n;
+                        if(op.harvest && u->hp<=0) ++s.players.at(op.harvest-1).corpses;
                     } else continue;
                     ev.push_back({"damage",0,id,n});
                     const Id drain=hit==1 && op.counterDrain>=0 ? op.counterDrain : op.drain;
@@ -261,12 +265,17 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
                 case Resource::Mana: p.mana=std::min(manaCap,p.mana+op.n); break;
                 case Resource::Growth: p.crystals=std::min(manaCap,p.crystals+op.n); break;
-                case Resource::Corpses: p.corpses+=op.n; break;
+                case Resource::Corpses:
+                    if(p.corpses+op.n<0) throw std::logic_error("insufficient corpses");
+                    p.corpses+=op.n; ev.push_back({"corpses",0,hero,op.n}); break;
                 }
             } else if constexpr(std::is_same_v<T,Expire>) {
                 auto& p=s.players.at(op.side);
                 p.bonusAttack=0;
-                p.frozen=false;
+                if(p.frozen && !p.attacked) {
+                    p.frozen=false;
+                    ev.push_back({"status_remove",0,leader(op.side),Frozen});
+                }
                 for(auto& u:p.board) if(u.flags&Ephemeral) u.hp=0;
                 deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Draw>) {
@@ -287,7 +296,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 const bool battlecry=card.trigger=="battlecry" || card.trigger=="enterDeath";
                 if(card.script!="none" && ((op.enter && battlecry) ||
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
-                    children.emplace_back(Skill{op.side,op.card,id,op.target});
+                    children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge});
                 auto& foe=s.players[1-op.side];
                 if(foe.secret) {
                     const auto revealed=std::exchange(foe.secret,0);
@@ -297,6 +306,11 @@ void resolve(State& s,const Bundle& b,Events& ev) {
             } else if constexpr(std::is_same_v<T,Modify>) {
                 if(auto u=unit(s,op.target)) { u->attack+=op.attack; u->hp+=op.life; u->maxHp+=op.life; }
             } else if constexpr(std::is_same_v<T,Status>) {
+                if(op.flag==Frozen && (op.target==1 || op.target==2)) {
+                    s.players[op.target-1].frozen=true;
+                    ev.push_back({"status_add",0,op.target,Frozen});
+                    return;
+                }
                 if(auto u=unit(s,op.target)) {
                     if(op.flag==Muted) {
                         auto& c=b.cards.at(u->card);
@@ -321,13 +335,16 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 s.phase=op.phase;
                 if(op.phase==Phase::TurnEnd) {
                     triggers(s,b,s.active,"end",children);
-                    for(auto& u:s.players[s.active].board) u.flags&=~Frozen;
+                    for(auto& u:s.players[s.active].board) if((u.flags&Frozen) && u.ready) u.flags&=~Frozen;
                     children.emplace_back(Expire{s.active});
                     children.emplace_back(Advance{Phase::TurnStart});
                 } else if(op.phase==Phase::TurnStart) {
                     if(s.turn++) s.active=1-s.active;
                     auto& p=s.players[s.active];
-                    p.mana=p.crystals=std::min(p.crystals+1,manaCap);
+                    p.crystals=std::min(p.crystals+1,manaCap);
+                    p.locked=std::min(p.crystals,std::exchange(p.overload,0));
+                    p.mana=p.crystals-p.locked;
+                    p.played=0;
                     p.attacked=false;
                     p.usedPower=false;
                     for(auto& u:p.board) { u.ready=true; u.attacks=0; }

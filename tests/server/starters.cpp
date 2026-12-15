@@ -181,3 +181,55 @@ TEST(Starters, GrowthChoiceAndTemporaryAttack) {
     ASSERT_TRUE(t.play(1059867)); EXPECT_EQ(t.s.power(1),14);
     ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(1),0);
 }
+TEST(Starters, ComboCountsCardsAndOutcastUsesOriginalSlot) {
+    Table t(6);
+    ASSERT_TRUE(t.act({Move::Power}));
+    ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,28);
+    ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,24);
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_EQ(t.me.played,0);
+    ASSERT_TRUE(t.play(9008)); ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,20);
+    for(Id card:{1069683,1069684}) for(int slot:{0,1,2}) {
+        Table h(10);
+        h.me.hand={1000090,1000090,1000090}; h.me.hand[slot]=card;
+        ASSERT_TRUE(h.act({Move::Play,slot}));
+        EXPECT_EQ(h.me.hand.size(),2+(slot!=1)+(card==1069684));
+    }
+}
+TEST(Starters, OverloadIsPublicAndClearsAfterOneTurn) {
+    Table t(7);
+    t.me.crystals=5;
+    ASSERT_TRUE(t.play(1069625,2)); ASSERT_TRUE(t.play(1129849)); ASSERT_TRUE(t.play(1069627));
+    EXPECT_EQ(t.me.overload,4); EXPECT_TRUE(t.me.board.back().flags&Guard);
+    auto v=project(t.s,t.b,1,{}); EXPECT_EQ(v.players(0).overload(),4);
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_EQ(t.me.mana,2); EXPECT_EQ(t.me.locked,4); EXPECT_EQ(t.me.overload,0);
+    EXPECT_EQ(hash(restore(snapshot(t.s))),hash(t.s));
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_EQ(t.me.mana,7); EXPECT_EQ(t.me.locked,0);
+    ASSERT_TRUE(t.play(1000864,2)); ASSERT_TRUE(t.play(1069629)); EXPECT_EQ(t.me.overload,3);
+}
+TEST(Starters, FrostSkipsNextAttackOpportunity) {
+    Table t(2);
+    t.foe.weapon=9002; t.foe.durability=2; t.foe.weaponAttack=1;
+    auto id=t.add(t.foe,1000090);
+    ASSERT_TRUE(t.play(1111365,2)); ASSERT_TRUE(t.play(1111365,id));
+    ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_FALSE(t.act({Move::Attack,id,1})); EXPECT_FALSE(t.act({Move::Attack,2,1}));
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
+    ASSERT_TRUE(t.act({Move::Attack,id,1})); ASSERT_TRUE(t.act({Move::Attack,2,1}));
+    t.resolveOne(Status{id,Frozen}); t.resolveOne(Status{2,Frozen});
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_FALSE(t.act({Move::Attack,id,1})); EXPECT_FALSE(t.act({Move::Attack,2,1}));
+}
+TEST(Starters, RemainsOnlyOnKillAndSpendWhenAvailable) {
+    Table t(11);
+    ASSERT_TRUE(t.play(1080818)); EXPECT_EQ(t.me.corpses,1);
+    ASSERT_TRUE(t.play(1113190)); EXPECT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.corpses,1);
+    auto u=t.add(t.foe,1000090);
+    ASSERT_TRUE(t.play(1113185,u)); EXPECT_EQ(t.me.corpses,1);
+    ASSERT_TRUE(t.play(1113185,u)); EXPECT_EQ(t.me.corpses,2);
+    ASSERT_TRUE(t.play(1113190)); EXPECT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.me.corpses,0);
+    auto shield=t.add(t.foe,1000757);
+    ASSERT_TRUE(t.play(1113185,shield)); EXPECT_EQ(t.me.corpses,0);
+}

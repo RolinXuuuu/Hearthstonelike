@@ -29,6 +29,7 @@ message Player {
   int32 armor=15; int32 attack=16; int32 weapon=17; int32 durability=18;
   int32 weapon_attack=19; int32 corpses=20; int32 power_id=21; bool power_used=22;
   bool hero_attacked=23; bool frozen=24;
+  int32 played=25; int32 overload=26; int32 locked=27;
 }
 message Event { string type=1; int32 source=2; int32 target=3; int32 value=4; }
 message View {

@@ -41,7 +41,7 @@ int score(const State& s,int side,const Weights& w) {
     auto value=[&](int x) {
         const auto& p=s.players[x];
         int v=(p.hp+p.armor)*w.leader+int(p.hand.size())*w.hand+(p.relic!=0)*w.relic+(p.secret!=0)*w.hand;
-        v+=p.weaponAttack*p.durability*w.life+p.corpses;
+        v+=p.weaponAttack*p.durability*w.life+p.corpses-p.overload*w.mana;
         if(!p.attacked && !p.frozen) v+=p.bonusAttack*w.life;
         for(auto& u:p.board) {
             v+=s.power(u.id)*w.attack+u.hp*w.life;

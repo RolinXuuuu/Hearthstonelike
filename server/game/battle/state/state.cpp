@@ -91,6 +91,7 @@ void check(const State& s,const Bundle& b) {
     for(auto& p:s.players) {
         if (p.board.size()>fieldCap || p.hand.size()>handCap || p.mana<0 || p.mana>manaCap || p.hp>hpCap ||
             p.crystals<0 || p.crystals>manaCap || p.armor<0 || p.corpses<0 || p.durability<0 ||
+            p.locked<0 || p.locked>p.crystals || p.overload<0 || p.played<0 ||
             (p.weapon!=0)!=(p.durability>0) || (p.weapon && b.cards.at(p.weapon).kind!="weapon"))
             throw std::logic_error("player invariant");
         for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card))

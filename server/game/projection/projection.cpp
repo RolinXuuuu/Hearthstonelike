@@ -29,6 +29,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(p.weaponAttack);
         player->set_corpses(p.corpses); player->set_power_id(b.power(p.faction).id);
         player->set_power_used(p.usedPower); player->set_hero_attacked(p.attacked); player->set_frozen(p.frozen);
+        player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {
             player->set_secret(p.secret);
             for(auto id:p.hand) player->add_hand(id);

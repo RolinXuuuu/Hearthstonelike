@@ -52,7 +52,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
             if(flags.contains(tag)) c.flags|=flags.at(tag);
         for(const auto& race:row.value("races",std::vector<std::string>{})) if(race=="BEAST") c.flags|=Beast;
         if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
-           c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 ||
+           c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||
            (c.kind=="unit" && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
            !triggers.contains(c.trigger) || c.script.empty() || c.script.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789")!=std::string::npos ||
            !names.insert(c.name).second || !b->cards.emplace(c.id,c).second) throw std::invalid_argument("bad card: "+c.name);

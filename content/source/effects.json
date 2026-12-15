@@ -46,5 +46,17 @@
   "混乱新星": {"script":"area","effect":"all_units","value":4},
   "地狱烈焰": {"script":"area","effect":"everyone","value":3},
   "神圣新星": {"script":"area","effect":"nova","value":2},
-  "冷酷严冬": {"script":"area","effect":"winter","value":2}
+  "冷酷严冬": {"script":"area","effect":"winter","value":2},
+  "图腾魔像": {"effect":"overload"},
+  "土元素": {"effect":"overload"},
+  "闪电箭": {"script":"hit","target":"character","value":3},
+  "熔岩爆裂": {"script":"hit","target":"character","value":5},
+  "闪电风暴": {"script":"wave","value":3},
+  "寒冰箭": {"script":"strike","target":"character","effect":"freeze","value":3},
+  "刺骨": {"script":"strike","target":"character","effect":"combo","value":2},
+  "火色魔印奔行者": {"script":"outcast","trigger":"battlecry"},
+  "幽灵视觉": {"script":"outcast","value":1},
+  "扛包收尸人": {"script":"remains","effect":"gain"},
+  "心脏打击": {"script":"remains","effect":"harvest","target":"unit","value":3},
+  "解冻": {"script":"remains","effect":"draw"}
 }
