@@ -91,6 +91,24 @@ async def placement(socket, v, cards):
     await socket.wait_closed()
 
 
+async def rival(socket, v, cards):
+    other = v.players[1]
+    other.faction, other.power_id = 2, 9102
+    v.legal.add(kind=p.END)
+    await socket.send(p.Reply(view=v, token='rival', training=True).SerializeToString())
+    for step, event in enumerate(['play', 'secret'], 1):
+        act = p.Request.FromString(await socket.recv())
+        assert act.seq == step and act.command == p.Command(kind=p.END), act
+        del v.events[:]
+        v.version = step
+        other.hand_count -= 1
+        if event == 'secret':
+            other.secret_count = 1
+        v.events.add(type=event, source=2, value=cards['火球术']['id'] if event == 'play' else 0)
+        await socket.send(p.Reply(view=v, ack=step, training=True).SerializeToString())
+    await socket.wait_closed()
+
+
 async def powers(socket, v):
     roster = json.loads((ROOT / 'client/cards.json').read_text('utf-8'))['classes']
     me, foe = v.players
@@ -166,6 +184,8 @@ async def battle(socket, scenario):
         return await placement(socket, v, cards)
     if scenario == 'powers':
         return await powers(socket, v)
+    if scenario == 'rival':
+        return await rival(socket, v, cards)
     if scenario == 'inspect':
         player.hand[9].cost = 0
         player.board[4].hp = 2
@@ -299,6 +319,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

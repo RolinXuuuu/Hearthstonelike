@@ -79,7 +79,7 @@ internal sealed partial class UiSkin
             if(x+w>1600)x=p.Position.X-w-4;
             float y=inHand?900-h:Math.Clamp(p.GetCenter().Y-h/2,0,900-h);
             preview=Put(new CardInspection(),Math.Clamp(x,0,1600-w),y,w,h);
-            preview.Build(this,card,Texture($"Art/{card.Id}"),canvas=>Print(card,480,canvas),inHand);
+            preview.Build(this,card,inHand);
             Sound("in_game_hover",-20);
         };
         item.GuiInput+=e=>{

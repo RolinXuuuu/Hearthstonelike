@@ -53,6 +53,11 @@ func spell():
             await process_frame
             var card = root.find_child("Played"+str(400+seq),true,false)
             if card!=null and card.position.y<570 and not lifted:
+                var rig=card.find_child("FlightStudio",true,false)
+                if not rig or not rig.find_child("Glass",true,false) or not rig.find_child("Inscriptions",true,false):
+                    return fail("Flat card in flight")
+                var labels=card.find_child("Typeset",true,false).find_children("*","Label",true,false).map(func(n):return n.text)
+                if not labels.has("寒冰箭" if seq==1 else "火球术"): return fail("Incorrect flight face")
                 var slot = root.find_child("Hand"+str(400+seq),true,false)
                 if slot!=null and slot.visible: return fail("Two copies of the played card")
                 if seq==0:
@@ -92,6 +97,7 @@ func spell():
         await create_timer(.70 if seq!=2 else .12).timeout
         if root.find_child("SpellFlight",true,false)!=null or root.find_child("SpellContact",true,false)!=null or root.find_child("Played*",true,false)!=null:
             return fail("Spell leaked after "+key)
+        if root.find_child("FlightStudio",true,false)!=null: return fail("Orphaned print world")
         if seq == 1:
             var hero = root.find_child("Hero11",true,false)
             if not hero or hero.find_child("Mask",true,false).material_override.get_shader_parameter("ice") != 1.: return fail("Missing freeze")
@@ -149,6 +155,36 @@ func clock(stage):
     await screenshot("rival")
     print("PASS clock, hover, press, opponent lock, low time, no extra request")
     quit(0)
+
+func rival():
+    for hidden in [false,true]:
+        var name="ConcealedPlay" if hidden else "RivalPlay"
+        click(Vector2(1468,398))
+        pointer(Vector2(288,680),"move")
+        var seen=false
+        var sampled=false
+        var angles=[]
+        for i in 260:
+            await process_frame
+            var sheet=root.find_child(name,true,false)
+            if not sheet:
+                if seen: break
+                continue
+            seen=true
+            var world=sheet.get_node("FlightStudio")
+            var face=world.find_child("Print*",true,false)
+            if hidden:
+                if face or sheet.get_node_or_null("Typeset") or world.find_child("Glass",true,false) or not world.get_node_or_null("Reverse"):
+                    return fail("Rival secret created a face")
+            elif not face or not face.get_node_or_null("Inscriptions"): return fail("Public card not printed")
+            angles.append((world.get_node("Reverse") if hidden else face).rotation.y)
+            if not sampled and sheet.position.y>230 and absf(sheet.rotation)<.03:
+                await screenshot(name)
+                sampled=true
+        if not sampled or angles.max()-angles.min()<.46: return fail("Missing relief motion: "+name)
+        if root.find_child("FlightStudio",true,false): return fail("Leaked flight world")
+    print("PASS rival, public 3D reveal, hidden reverse only, cleanup")
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 
 func powers(stage):
     for id in range(1,12):
@@ -416,6 +452,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "rival": return await rival()
     if stage != null and OS.get_environment("BATTLE_TEST") == "powers": return await powers(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()

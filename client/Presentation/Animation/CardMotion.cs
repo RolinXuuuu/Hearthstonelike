@@ -1,4 +1,5 @@
 using Ember.UI;
+using Ember.Model;
 using Ember.Wire;
 using Godot;
 using V=Godot.Vector2;
@@ -32,17 +33,19 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
         V start,stop;
         float angle;
         bool local=play.Local;
+        Card? print=null;
+        var sheet=ui.Group(0,0,204,267,layer);
+        flight=sheet;
         if(local) {
-            if(!hand.TryGetValue(play.Index,out var source))return;
+            if(!hand.TryGetValue(play.Index,out var source)){Clear();return;}
             start=source.Position+source.Size*.5f;angle=source.RotationDegrees;
             source.Hide();
             var slot=before.Players[before.Side].Hand[play.Index];
-            var print=cards[slot.Card] with{Cost=slot.Cost,Attack=slot.Attack,Health=slot.Health};
-            flight=ui.Face(print,0,0,159,layer);
+            print=cards[slot.Card] with{Cost=slot.Cost,Attack=slot.Attack,Health=slot.Health};
             flight.Name=$"Played{slot.Instance}";
             var board=next.Players[next.Side].Board;
-            var summon=next.Events.FirstOrDefault(e=>e.Type=="summon" && e.Value==slot.Card);
-            int index=summon==null?-1:board.ToList().FindIndex(u=>u.Id==summon.Target);
+            var arrival=next.Events.FirstOrDefault(e=>e.Type=="summon" && e.Value==slot.Card);
+            int index=arrival==null?-1:board.ToList().FindIndex(u=>u.Id==arrival.Target);
             stop=index<0?new V(Math.Clamp(start.X,414,636),617):BattleStage3D.UnitCenter(true,index,board.Count);
             foreach(var (i,card) in hand) {
                 if(i==play.Index)continue;
@@ -52,18 +55,18 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
                 slide.TweenProperty(card,"rotation_degrees",rotation,.18);
             }
         } else {
-            start=new(795,-70);stop=new(124,370);angle=-16;
-            if(play.Concealed) {
-                flight=ui.Group(0,0,159,224,layer);
-                ui.Sleeve(next.Players[1-next.Side].Faction,0,0,159,224,flight);
-                flight.Name="ConcealedPlay";
-            } else {
-                flight=ui.Face(cards[play.Card],0,0,159,layer);
-                flight.Name="RivalPlay";
-            }
+            start=new(795,-70);stop=new(142,370);angle=-16;
+            if(!play.Concealed)print=cards[play.Card];
+            sheet.Name=play.Concealed?"ConcealedPlay":"RivalPlay";
         }
+        int suit=print?.Faction??next.Players[1-next.Side].Faction;
+        bool summon=print?.Kind is "unit" or "location";
+        var (model,image)=ui.Emboss(sheet,print,suit,false);
+        var foil=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/release.gdshader")};
+        var hue=print!=null && CardProfiles.BuiltIn.TryGetValue(print.Id,out var fx)?new Color(fx.Color):UiSkin.Accent(suit);
+        foil.SetShaderParameter("hue",hue);foil.SetShaderParameter("summon",summon);
+        image.Material=foil;
         ui.Sound("nextpage",-18);
-        var sheet=flight;
         sheet.MouseFilter=Control.MouseFilterEnum.Ignore;
         sheet.ZIndex=16;sheet.Position=start-sheet.Size*.5f;
         sheet.RotationDegrees=angle;
@@ -72,15 +75,19 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
             float u=1-Mathf.Pow(1-t,2.5f);
             sheet.Position=start.Lerp(stop,u)-sheet.Size*.5f+V.Up*36*Mathf.Sin(t*Mathf.Pi);
             sheet.RotationDegrees=angle*(1-u)+(local?6:-5)*Mathf.Sin(t*Mathf.Pi);
-            sheet.Scale=V.One*(local?1+.08f*Mathf.Sin(t*Mathf.Pi):.54f+.79f*u);
-        }),0f,1f,local?.145:.21);
-        if(!local)move.TweenInterval(.57);
+            sheet.Scale=V.One*(local?1+.16f*Mathf.Sin(t*Mathf.Pi):.54f+.79f*u);
+            model.Rotation=new((local?-.39f:.32f)*(1-u),(local?.55f:-1.26f)*(1-u)+.12f,.085f*(1-u));
+            foil.SetShaderParameter("glint",t);
+        }),0f,1f,local?.165:.29);
+        if(!local)move.TweenInterval(.58);
         move.TweenMethod(Callable.From<float>(u=>{
-            sheet.Position=stop-sheet.Size*.5f+new V(local?52:-68,-56)*u*u;
-            sheet.RotationDegrees=(local?11:-16)*u*u;
-            sheet.Scale=new V(1-u*.72f,1-u*.61f)*(local?1:1.33f);
-            sheet.Modulate=new Color(1+.68f*u,1+.44f*u,1+.13f*u,1-u*u);
-        }),0f,1f,local?.135:.16);
+            var drift=local && summon?V.Zero:new V(local?52:-68,-56)*u*u;
+            sheet.Position=stop-sheet.Size*.5f+drift;
+            sheet.RotationDegrees=(local?8:-14)*u*u;
+            sheet.Scale=V.One*(1-u*u*(summon?.68f:.22f))*(local?1:1.33f);
+            model.Rotation=new(-.44f*u,.12f+(local?1:-1)*u*u*.78f,0);
+            foil.SetShaderParameter("phase",u);
+        }),0f,1f,local?.17:.21);
         move.TweenCallback(Callable.From(sheet.QueueFree));
     }
 }
