@@ -1,13 +1,13 @@
 using Ember.Model;
 using Godot;
 using static Godot.GodotObject;
-using V=Godot.Vector2;
 
 namespace Ember.UI;
 
 internal sealed partial class UiSkin
 {
-    Control? preview, previewOwner;
+    CardInspection? preview;
+    Control? previewOwner;
     public static Color Accent(int f)=>ClassColors.GetValueOrDefault(f,Gold);
     public static Color Suit(int f)=>f==0?new Color("493f51"):Ink.Lerp(Accent(f),.38f);
     static string Role(Card c)=>c.Kind switch {"unit"=>"随从","secret"=>"奥秘","weapon"=>"武器","location"=>"地标","hero"=>"英雄","power"=>"技能",_=>"法术"};
@@ -35,7 +35,7 @@ internal sealed partial class UiSkin
         int font=(int)(size*(value>=10?.48:.61));
         return Text(value.ToString(),x-size*.6f,y-size*.56f,size*1.2f,size*1.08f,font,wounded?new Color("ffdf94"):Colors.White,parent,face:digits,outline:Math.Max(2,(int)(size*.092f)));
     }
-    public Control Face(Card c,float x,float y,float w,Control parent,int count=0,bool playable=false,bool inspect=false) {
+    public Control Face(Card c,float x,float y,float w,Control parent,int count=0,bool playable=false) {
         float h=w*1.41f, unit=w/240;
         var root=Group(x,y,w,h,parent);
         Shadow(0,0,w,h,root,false,playable?new Color("78ff56e6"):null,(int)(w*.093f));
@@ -43,8 +43,16 @@ internal sealed partial class UiSkin
         var isUnit=c.Kind=="unit";
         float width=isUnit?.753f:.804f;
         Plate(w*(1-width)*.5f,h*.039f,w*width,h*.431f,Ink,root,unit*18,unit*5.4f,isUnit,Brass,$"Art/{c.Id}",playable);
-        if(inspect)root.CreateTween().TweenProperty(root,"rotation_degrees",0f,.21).From(-4.2f)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        Print(c,w,root);
+        if(count>0) {
+            Plate(.74f*w,0,.28f*w,.17f*w,Ink,root,unit*8,unit*3);
+            Text($"×{count}",.74f*w,0,.28f*w,.17f*w,(int)(unit*20),Gold,root,face:digits);
+        }
+        return root;
+    }
+    void Print(Card c,float w,Control root) {
+        float h=w*1.41f,unit=w/240;
+        bool isUnit=c.Kind=="unit";
         int nameSize=(int)(unit*23);
         while(nameSize>9 && bold.GetStringSize(c.Name,fontSize:nameSize).X>w*.806f)nameSize--;
         Text(c.Name,0,h*.48f,w,h*.119f,nameSize,Ivory,root,face:bold,outline:Math.Max(2,(int)(unit*3.6f)));
@@ -60,27 +68,23 @@ internal sealed partial class UiSkin
         if(isUnit || c.Kind=="weapon")Stat("attack",c.Attack,.105f*w,h*.924f,w*.253f,root);
         if(isUnit || c.Kind is "weapon" or "location")
             Stat(isUnit?"heart":"durability",c.Health,.895f*w,h*.924f,w*.253f,root);
-        if(count>0) {
-            Plate(.74f*w,0,.28f*w,.17f*w,Ink,root,unit*8,unit*3);
-            Text($"×{count}",.74f*w,0,.28f*w,.17f*w,(int)(unit*20),Gold,root,face:digits);
-        }
-        return root;
     }
     public void Hover(Control item,Card card,bool inHand=false) {
         item.MouseEntered+=()=>{
             if(Selecting || ModalOpen || !item.IsVisibleInTree())return;
             HidePreview();previewOwner=item;
-            const float w=271;
-            var p=item.GlobalPosition;
-            var x=inHand?p.X+item.Size.X/2-w/2:p.X+item.Size.X+21;
-            if(x>1600-w-18)x=p.X-w-20;
-            var y=inHand?900-w*1.41f-23:Math.Clamp(p.Y-64,15,900-w*1.41f-14);
-            preview=Face(card,Math.Clamp(x,14,1586-w),y,w,Stage,inspect:true);
-            preview.ZIndex=45;
-            var tween=preview.CreateTween().SetParallel();
-            tween.TweenProperty(preview,"scale",V.One,.13).From(V.One*.81f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-            tween.TweenProperty(preview,"position:y",y,.13).From(y+(inHand?90:10)).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            var p=item.GetGlobalRect();
+            const float w=360,h=472;
+            float x=inHand?p.GetCenter().X-w/2:p.End.X+4;
+            if(x+w>1600)x=p.Position.X-w-4;
+            float y=inHand?900-h:Math.Clamp(p.GetCenter().Y-h/2,0,900-h);
+            preview=Put(new CardInspection(),Math.Clamp(x,0,1600-w),y,w,h);
+            preview.Build(this,card,Texture($"Art/{card.Id}"),canvas=>Print(card,480,canvas),inHand);
             Sound("in_game_hover",-20);
+        };
+        item.GuiInput+=e=>{
+            if(previewOwner==item && preview!=null && e is InputEventMouseMotion motion)
+                preview.Track(motion.Position/item.Size);
         };
         item.MouseExited+=()=>{if(previewOwner==item)HidePreview();};
     }

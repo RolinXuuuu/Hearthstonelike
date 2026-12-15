@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel']) {
+  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -31,6 +31,7 @@ try {
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
     const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
+      Card:['Setting'],Reverse:['Setting'],
       Laurel:['Port','Starboard','Gear','Mantle','Citation'],
       Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
     const device=parts[mode];
@@ -43,9 +44,10 @@ try {
       const box=new T.Box3().setFromObject(obj),size=box.getSize(new T.Vector3());
       if(device) {
         const award=mode==='Laurel';
-        if(size.z<.29||size.y>(award?5:2)||size.x>(award?10.4:3.8))throw Error(`${mode}: ${size.toArray()}`);
+        const paper=mode==='Card'||mode==='Reverse';
+        if(size.z<.29||size.y>(award?5:paper?3.4:2)||size.x>(award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
         obj.position.sub(box.getCenter(new T.Vector3()));
-        const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/size.x);
+        const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/Math.max(size.x,size.y));
         scene.add(mount);poses.push(mount);continue;
       }
       if(size.z<(seal?.92:1.2)||size.y>4.1||size.x>4)throw Error(`model ${i+1}: ${size.toArray()}`);
@@ -55,7 +57,8 @@ try {
     onpointermove=e=>angle=(e.clientX/innerWidth-.5)*1.08;
     window.draw=()=>{
       const n=device?1:innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
-      const span=Math.min(innerWidth/n,innerHeight/rows)/4.35;
+      const paper=mode==='Card'||mode==='Reverse';
+      const span=Math.min(innerWidth/n*(paper?1.28:1),innerHeight/rows)/4.35;
       camera.top=innerHeight/(2*span);camera.bottom=-camera.top;
       camera.right=innerWidth/(2*span);camera.left=-camera.right;camera.updateProjectionMatrix();
       renderer.setSize(innerWidth,innerHeight);
@@ -76,7 +79,8 @@ try {
           obj.getObjectByName('Ratchet').rotation.z=angle*4.;
           obj.getObjectByName('Needle').rotation.z=angle*3.;
           obj.getObjectByName('Plunger').position.z=angle*.18;
-        } else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
+        } else if(mode==='Card'||mode==='Reverse')obj.rotation.x=angle*.6;
+        else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
         else obj.getObjectByName('Mask').rotation.y=angle*.35;
       });
       renderer.render(scene,camera);

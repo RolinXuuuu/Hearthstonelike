@@ -256,6 +256,43 @@ func impact():
         await process_frame
     fail("Did not observe armor impact")
 
+func inspect_print():
+    var start=Vector2(1027,832)
+    pointer(start,"move")
+    await create_timer(.36).timeout
+    var rig=root.find_child("CardStudio",true,false)
+    if not rig or not rig.find_child("Setting",true,false) or not rig.find_child("Glass",true,false):
+        return fail("Missing 3D preview")
+    var frame=rig.find_child("Print*",true,false)
+    var ink=root.find_child("Typeset",true,false)
+    var labels=ink.find_children("*","Label",true,false).map(func(n): return n.text)
+    if not labels.has("眼棱") or not labels.has("0"): return fail("Incorrect cost: "+str(labels))
+    var before=frame.rotation.y
+    await screenshot("tilt-left")
+    for i in 24:
+        pointer(start.lerp(Vector2(1123,833),float(i+1)/24),"move")
+        await create_timer(.012).timeout
+    await create_timer(.21).timeout
+    if not is_instance_valid(frame) or absf(before-frame.rotation.y)<.19: return fail("Preview does not track the cursor")
+    var print_bounds=rig.get_texture().get_image().get_used_rect()
+    if print_bounds.size.x<380 or print_bounds.size.y<530 or not Rect2i(2,2,536,704).encloses(print_bounds):
+        return fail("Clipped card: "+str(print_bounds))
+    await screenshot("tilt-right")
+    for i in 10:
+        pointer(Vector2(1067-i*65,834),"move")
+        await process_frame
+    pointer(Vector2(957,494),"move")
+    await create_timer(.42).timeout
+    if root.find_children("CardStudio*","SubViewport",true,false).size()!=1: return fail("Multiple preview worlds")
+    labels=root.find_child("Typeset",true,false).find_children("*","Label",true,false).map(func(n): return n.text)
+    if not labels.has("冰风雪人") or not labels.has("2"): return fail("Preview ignored wounds: "+str(labels))
+    await screenshot("unit")
+    pointer(Vector2(272,677),"move")
+    await create_timer(.16).timeout
+    if root.find_child("Inspection",true,false) or root.find_child("Typeset",true,false): return fail("Inspection survived mouse exit")
+    print("PASS inspect, responsive depth, full hand, modified cost, wounds, disposal")
+    quit(0)
+
 func draw_result():
     click(Vector2(1468,398))
     for i in 120:
@@ -307,6 +344,7 @@ func run():
     if OS.get_environment("BATTLE_TEST") == "seal": return await seal(stage)
     if OS.get_environment("BATTLE_TEST") == "clock": return await clock(stage)
     if OS.get_environment("BATTLE_TEST") == "draw": return await draw_result()
+    if OS.get_environment("BATTLE_TEST") == "inspect": return await inspect_print()
     await screenshot("full-board")
     print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
         " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

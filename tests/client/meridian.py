@@ -118,6 +118,9 @@ async def battle(socket, scenario):
          [0, 256, 32, 8, 1024, 8193, 34])
     if scenario == 'placement':
         return await placement(socket, v, cards)
+    if scenario == 'inspect':
+        player.hand[9].cost = 0
+        player.board[4].hp = 2
     if scenario == 'spell':
         return await spell(socket, v, cards)
     if scenario == 'mana':
@@ -244,6 +247,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))
