@@ -35,12 +35,12 @@ TEST(Core, AllCards) {
         SCOPED_TRACE(card.name);
         auto s=start(); s.active=card.faction==2?1:0;
         const int side=s.active;
-        auto& p=s.players[side]; p.mana=10; p.hand={id};
+        auto& p=s.players[side]; p.mana=10; p.hand={p.fresh(id)};
         for(auto& field:s.players) field.board.push_back({s.nextId++,9001,1,1,1});
         auto opts=legal(s,rules,side);
         ASSERT_EQ(opts.front().kind,Move::Play);
         auto before=hash(s);
-        EXPECT_FALSE(apply(s,rules,side,{Move::Play,0,999}));
+        EXPECT_FALSE(apply(s,rules,side,{Move::Play,0,999,0,p.hand[0].instance}));
         EXPECT_EQ(before,hash(s));
         auto full=s;
         if(card.kind=="unit") {
@@ -72,7 +72,7 @@ TEST(Core, CardEffectsAtTheirActualTrigger) {
         auto s=start();
         const int me=s.active=c.faction==2?1:0, other=1-me;
         auto& p=s.players[me]; auto& foe=s.players[other];
-        p.hp=10; p.mana=10; p.hand={id};
+        p.hp=10; p.mana=10; p.hand={p.fresh(id)};
         p.board={{3,10007,3,6,6,Guard},{4,9001,1,1,1}};
         foe.board={{5,10007,3,6,6,Guard},{6,9001,1,1,1}};
         s.nextId=7;
@@ -91,8 +91,8 @@ TEST(Core, CardEffectsAtTheirActualTrigger) {
         } else if(c.trigger=="ambush") {
             ASSERT_EQ(p.secret,id);
             ASSERT_TRUE(apply(s,rules,me,{Move::End}));
-            foe.hand={10007}; foe.mana=10;
-            ASSERT_TRUE(apply(s,rules,other,{Move::Play}));
+            foe.hand={foe.fresh(10007)}; foe.mana=10;
+            ASSERT_TRUE(apply(s,rules,other,{Move::Play,0,0,0,foe.hand[0].instance}));
             EXPECT_EQ(p.secret,0); ASSERT_NE(s.find(7),nullptr);
         }
         const auto& effect=c.script;
@@ -130,7 +130,7 @@ TEST(Core, CardEffectsAtTheirActualTrigger) {
                 EXPECT_EQ(alternate.players[me].hp,10+c.value);
             }
             ASSERT_TRUE(apply(s,rules,me,options.front()));
-            if(effect=="discover") EXPECT_EQ(p.hand,Deck{options.front().target});
+            if(effect=="discover") { ASSERT_EQ(p.hand.size(),1); EXPECT_EQ(p.hand[0].card,options.front().target); }
             else if(effect=="fork") EXPECT_EQ(p.hand.size(),1);
             else {
                 ASSERT_NE(s.prompt(),nullptr);
@@ -146,7 +146,7 @@ TEST(Search, OrderBuffOrRemoveGuardBeforeAttack) {
         State s=start(); s.active=0;
         auto& p=s.players[0];auto& foe=s.players[1];
         p.mana=1; p.board={{3,10007,3,6,6,0,0,true}};
-        p.hand={guard?10015:10035}; foe.hp=guard?3:4;
+        p.hand={p.fresh(guard?10015:10035)}; foe.hp=guard?3:4;
         if(guard) foe.board={{4,10002,1,2,3,Guard}};
         s.nextId=5;
         auto choose=[&]{return ai::search(ai::observe(s,rules,0,93),rules).command;};
@@ -166,14 +166,14 @@ TEST(Search, HiddenCardsAndRealRngNeverInfluenceDecision) {
     auto first=ai::search(a,rules);
     EXPECT_EQ(old,hash(s));
     std::ranges::reverse(s.players[s.active].deck);
-    std::ranges::reverse(foe.deck); foe.hand[0]=10005; foe.secret=10041; s.seed=43; s.cursor=743;
+    std::ranges::reverse(foe.deck); foe.hand[0]=foe.fresh(10005); foe.secret=10041; s.seed=43; s.cursor=743;
     auto z=ai::observe(s,rules,s.active,987);
     EXPECT_EQ(hash(a.sample),hash(z.sample));
     EXPECT_EQ(first.command,ai::search(z,rules).command);
 }
 TEST(Search, TwoStepLethal) {
     auto s=start();
-    auto& p=s.players[s.active]; p.mana=2; p.hand={10015,10015,10004};
+    auto& p=s.players[s.active]; p.mana=2; p.hand={p.fresh(10015),p.fresh(10015),p.fresh(10004)};
     s.players[1-s.active].hp=4;
     for(int i=0;i<2;i++) {
         auto d=ai::search(ai::observe(s,rules,s.active,42),rules);
@@ -222,7 +222,7 @@ TEST(Core, IllegalTargetsGuardAndStealth) {
 }
 TEST(Core, CapacityFatigueAndDraw) {
     auto s=start();s.active=0;
-    auto& p=s.players[0];p.hand.resize(handCap,10002);p.deck={10005};
+    auto& p=s.players[0]; while(p.hand.size()<handCap) p.hand.push_back(p.fresh(10002)); p.deck={10005};
     s.queue={{Draw{0},0},{Draw{0},0}};Events ev;resolve(s,rules,ev);
     EXPECT_EQ(p.hand.size(),handCap); EXPECT_TRUE(p.deck.empty()); EXPECT_EQ(p.hp,hpCap-1);
     s.queue.push_back({Damage{{{1,30},{2,30}}},0}); resolve(s,rules,ev);
@@ -233,9 +233,9 @@ TEST(Core, ScriptLimitsAreTransactional) {
         Bundle copy=rules;
         copy.scripts["hit"]="return {resolve=function(ctx) ctx:damage(ctx.target,1) "+body+" end}";
         copy.hash=digest(body);
-        auto s=start();s.content=copy.hash;s.players[s.active].hand={10015};
+        auto s=start();s.content=copy.hash;auto& p=s.players[s.active];p.hand={p.fresh(10015)};
         const auto before=hash(s);
-        EXPECT_THROW(apply(s,copy,s.active,{Move::Play,0,leader(1-s.active)}),std::exception);
+        EXPECT_THROW(apply(s,copy,s.active,{Move::Play,0,leader(1-s.active),0,p.hand[0].instance}),std::exception);
         EXPECT_EQ(before,hash(s));
     }
 }
@@ -249,9 +249,9 @@ TEST(Core, RoomViewRedactsHiddenChoices) {
 }
 TEST(Core, BundleIsolationAndReplayMismatch) {
     auto b=rules;b.cards.at(10015).value=8;b.hash="patch";
-    auto old=start();old.players[old.active].hand={10015};
+    auto old=start();auto& p=old.players[old.active];p.hand={p.fresh(10015)};
     State fresh=old; fresh.content=b.hash;
-    Command c{Move::Play,0,leader(1-old.active)};
+    Command c{Move::Play,0,leader(1-old.active),0,p.hand[0].instance};
     EXPECT_FALSE(apply(old,b,old.active,c));
     EXPECT_TRUE(apply(old,rules,old.active,c));EXPECT_TRUE(apply(fresh,b,fresh.active,c));
     EXPECT_EQ(old.players[1-old.active].hp,hpCap-2);EXPECT_EQ(fresh.players[1-fresh.active].hp,hpCap-8);

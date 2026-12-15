@@ -27,7 +27,8 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     };
     shuffle(pool);
     int i=0;
-    for(auto& card:opp.hand) card=pool.at(i++);
+    opp.nextInstance=1;
+    for(auto& card:opp.hand) card=opp.fresh(pool.at(i++));
     for(auto& card:opp.deck) card=pool.at(i++);
     if(opp.secret) opp.secret=secrets.at(sim.random(uint32_t(secrets.size())));
     // Sort before shuffling: a fixed seed must not depend on the real draw order.
@@ -124,7 +125,7 @@ Decision search(const Observation& obs,const Bundle& b,const Weights& w,Limits l
     if(s.phase==Phase::Mulligan) {
         int mask=0;
         const auto& hand=s.players[obs.side].hand;
-        for(int i=0;i<int(hand.size());++i) if(b.cards.at(hand[i]).cost>=4) mask|=1<<i;
+        for(int i=0;i<int(hand.size());++i) if(hand[i].cost(b.cards.at(hand[i].card))>=4) mask|=1<<i;
         return {{Move::Keep,mask}};
     }
     Branches tree{b,obs,w,lim,until};

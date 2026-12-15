@@ -32,8 +32,8 @@ struct Table {
         return true;
     }
     bool play(Id card,Id target=0) {
-        me.hand={card}; me.mana=10;
-        return act({Move::Play,0,target});
+        me.hand={me.fresh(card)}; me.mana=10;
+        return act({Move::Play,0,target,0,me.hand[0].instance,b.cards.at(card).kind=="unit"?int(me.board.size()):0});
     }
     void resolveOne(Action action) {
         s.queue.push_back({std::move(action),0});
@@ -162,16 +162,16 @@ TEST(Starters, TargetsModifiersAndConditionalDamage) {
     ASSERT_TRUE(t.play(1076304,2)); EXPECT_EQ(t.me.armor,3);
     ASSERT_TRUE(t.play(1076302)); EXPECT_EQ(t.me.armor,8); EXPECT_EQ(t.me.hand.size(),1);
     ASSERT_TRUE(t.play(1069691,2)); EXPECT_EQ(t.me.hand.size(),1);
-    t.me.hand={1069691,1000090}; t.me.mana=10;
-    ASSERT_TRUE(t.act({Move::Play,0,2})); EXPECT_EQ(t.me.hand.size(),1);
+    t.me.hand={t.me.fresh(1069691),t.me.fresh(1000090)}; t.me.mana=10;
+    ASSERT_TRUE(t.act({Move::Play,0,2,0,t.me.hand[0].instance})); EXPECT_EQ(t.me.hand.size(),1);
 }
 TEST(Starters, GrowthChoiceAndTemporaryAttack) {
     Table t(9);
     t.me.crystals=6;
     ASSERT_TRUE(t.play(1001124)); EXPECT_EQ(t.me.crystals,7); EXPECT_EQ(t.me.mana,8);
     t.me.crystals=10;
-    ASSERT_TRUE(t.play(1001124)); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand[0],9009);
-    ASSERT_TRUE(t.act({Move::Play})); EXPECT_EQ(t.me.hand[0],1000090);
+    ASSERT_TRUE(t.play(1001124)); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand[0].card,9009);
+    ASSERT_TRUE(t.act({Move::Play,0,0,0,t.me.hand[0].instance})); EXPECT_EQ(t.me.hand[0].card,1000090);
     ASSERT_TRUE(t.play(1069688)); ASSERT_TRUE(t.s.prompt());
     auto saved=restore(snapshot(t.s)); auto options=legal(t.s,t.b,0);
     ASSERT_EQ(options.size(),2);
@@ -191,8 +191,9 @@ TEST(Starters, ComboCountsCardsAndOutcastUsesOriginalSlot) {
     ASSERT_TRUE(t.play(9008)); ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,20);
     for(Id card:{1069683,1069684}) for(int slot:{0,1,2}) {
         Table h(10);
-        h.me.hand={1000090,1000090,1000090}; h.me.hand[slot]=card;
-        ASSERT_TRUE(h.act({Move::Play,slot}));
+        h.me.hand={h.me.fresh(1000090),h.me.fresh(1000090),h.me.fresh(1000090)};
+        h.me.hand[slot].card=card;
+        ASSERT_TRUE(h.act({Move::Play,slot,0,0,h.me.hand[slot].instance}));
         EXPECT_EQ(h.me.hand.size(),2+(slot!=1)+(card==1069684));
     }
 }
@@ -232,4 +233,30 @@ TEST(Starters, RemainsOnlyOnKillAndSpendWhenAvailable) {
     ASSERT_TRUE(t.play(1113190)); EXPECT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.me.corpses,0);
     auto shield=t.add(t.foe,1000757);
     ASSERT_TRUE(t.play(1113185,shield)); EXPECT_EQ(t.me.corpses,0);
+}
+TEST(Starters, HandInstancesPlacementAndPrivateProjection) {
+    Table t;
+    auto& p=t.me;
+    auto left=t.add(p,9001); auto right=t.add(p,9001);
+    p.hand={p.fresh(1069668),p.fresh(1069668)};
+    auto one=p.hand[0].instance, two=p.hand[1].instance;
+    p.hand[0].discount=1; p.hand[0].attack=2; p.hand[0].health=1;
+    auto loaded=restore(snapshot(t.s));
+    auto v=project(loaded,t.b,0,{}); auto& hand=v.players(0).hand();
+    ASSERT_EQ(hand.size(),2); EXPECT_EQ(hand[0].instance(),one); EXPECT_EQ(hand[1].instance(),two);
+    EXPECT_EQ(hand[0].cost(),1); EXPECT_EQ(hand[1].cost(),2);
+    EXPECT_EQ(hand[0].attack(),4); EXPECT_EQ(hand[0].health(),3);
+    auto other=project(loaded,t.b,1,{});
+    EXPECT_TRUE(other.players(0).hand().empty()); EXPECT_EQ(other.players(0).hand_count(),2);
+    auto before=hash(t.s);
+    for(auto invalid:std::vector<Command>{{Move::Play,0},{Move::Play,0,0,0,two},{Move::Play,0,0,0,one,-1},{Move::Play,0,0,0,one,3}})
+        EXPECT_FALSE(t.act(invalid));
+    EXPECT_EQ(hash(t.s),before);
+    auto options=legal(t.s,t.b,0);
+    EXPECT_EQ(std::ranges::count(options,Move::Play,&Command::kind),6);
+    ASSERT_TRUE(t.act({Move::Play,0,0,0,one,1})); EXPECT_EQ(p.mana,9);
+    EXPECT_EQ(t.s.power(left),2); EXPECT_EQ(t.s.power(right),2);
+    ASSERT_EQ(p.board.size(),3); EXPECT_EQ(p.board[1].attack,4); EXPECT_EQ(p.board[1].maxHp,3);
+    EXPECT_FALSE(t.act({Move::Play,0,0,0,one,1}));
+    ASSERT_TRUE(t.act({Move::Play,0,0,0,two,3})); EXPECT_EQ(p.mana,7);
 }

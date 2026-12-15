@@ -119,7 +119,7 @@ internal sealed partial class BattlePage
         ui.Plate(0,0,152,142,Ink,hero,0,10,true,color,$"Art/{p.Faction}");
         ui.Stat("heart",p.Hp,131,118,55,hero);
         hero.TooltipText=$"{Factions[p.Faction]} · {Leaders[p.Faction]}";
-        var power=cards[9100+p.Faction];
+        var power=cards[p.PowerId];
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
         var skill=ui.Hit(906,y+24,95,95);ui.Hover(skill,power);
         ui.Shadow(0,0,95,95,skill,true,moves.Count>0?Jade:null,10);
@@ -174,7 +174,8 @@ internal sealed partial class BattlePage
         var p=v.Players[v.Side];int n=p.Hand.Count;
         float stride=Math.Min(146,585f/Math.Max(n-1,1));
         for(int i=0;i<n;i++) {
-            var slot=i;var card=cards[p.Hand[i]];float offset=i-(n-1)*.5f;
+            var slot=i;var item=p.Hand[i];float offset=i-(n-1)*.5f;
+            var card=cards[item.Card] with {Cost=item.Cost,Attack=item.Attack,Health=item.Health};
             var moves=BattleChecks.Moves(v,Kind.Play,slot);
             var b=ui.Hit(704+stride*offset,735+offset*offset*1.65f,159,224);
             hand.Add(i,b);b.RotationDegrees=offset*3.2f;

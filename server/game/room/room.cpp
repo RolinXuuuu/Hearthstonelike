@@ -116,7 +116,7 @@ void Room::submit(const Link& peer,const wire::Request& req) {
             return send(side,{},false,"STALE");
         }
         const auto& c=req.command();
-        return action(side,{Move(c.kind()),c.source(),c.target(),c.request()},"human",req.seq());
+        return action(side,{Move(c.kind()),c.source(),c.target(),c.request(),c.instance(),c.position()},"human",req.seq());
     }
     reject(peer,"SESSION");
 }

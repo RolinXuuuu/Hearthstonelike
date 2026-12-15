@@ -49,12 +49,12 @@ TEST(Heroes, EveryOrderedOpening) {
         step(first,{Move::Keep,7});
         EXPECT_EQ(s.players[first].hand.size(),4);
         ASSERT_EQ(s.players[second].hand.size(),5);
-        EXPECT_EQ(s.players[second].hand.back(),bonusMana);
+        EXPECT_EQ(s.players[second].hand.back().card,bonusMana);
         step(first,{Move::End});
         EXPECT_EQ(s.players[second].mana,1);
         step(second,{Move::End});
         step(first,{Move::End});
-        step(second,{Move::Play,4});
+        step(second,{Move::Play,4,0,0,s.players[second].hand[4].instance});
         EXPECT_EQ(s.players[second].mana,3);
         EXPECT_EQ(s.players[second].crystals,2);
         EXPECT_EQ(hash(log.play(b)),hash(s));

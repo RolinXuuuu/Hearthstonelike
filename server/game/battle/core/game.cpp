@@ -8,7 +8,7 @@ void shuffle(State& s, Deck& d) {
     for (auto n=d.size();n>1;--n) std::swap(d[n-1],d[s.random(uint32_t(n))]);
 }
 void take(Player& p) {
-    if(p.hand.size()<handCap) p.hand.push_back(p.deck.back());
+    if(p.hand.size()<handCap) p.hand.push_back(p.fresh(p.deck.back()));
     p.deck.pop_back();
 }
 Unit* unit(State& s, Id id) { return const_cast<Unit*>(s.find(id)); }
@@ -48,15 +48,16 @@ void keep(State& s,int side,int mask) {
     auto& p=s.players[side];
     Deck returned;
     for(int i=0;i<int(p.hand.size());++i) if(mask&(1<<i)) {
-        returned.push_back(p.hand[i]);
-        p.hand[i]=p.deck.back();
+        returned.push_back(p.hand[i].card);
+        p.hand[i]=p.fresh(p.deck.back());
         p.deck.pop_back();
     }
     p.deck.insert(p.deck.end(),returned.begin(),returned.end());
     if (!returned.empty()) shuffle(s,p.deck);
     p.kept=true;
     if(s.players[0].kept && s.players[1].kept) {
-        s.players[1-s.active].hand.push_back(bonusMana);
+        auto& last=s.players[1-s.active];
+        last.hand.push_back(last.fresh(bonusMana));
         s.pending={};
         push(s,Advance{Phase::TurnStart});
     }
@@ -69,16 +70,17 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     case Move::Concede: finish(s,1-side); break;
     case Move::End: push(s,Advance{Phase::TurnEnd}); break;
     case Move::Play: {
-        const Card& card=b.cards.at(p.hand.at(c.source));
+        const auto slot=p.hand.at(c.source);
+        const Card& card=b.cards.at(slot.card);
         const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
         ++p.played;
         p.overload+=card.overload;
         p.hand.erase(p.hand.begin()+c.source);
-        p.mana-=card.cost;
+        p.mana-=slot.cost(card);
         if(card.kind=="secret") { p.secret=card.id; ev.push_back({"secret",leader(side)}); }
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
-            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true,-1,false,edge});
+            if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health});
             else if(card.kind=="weapon") push(s,Gain{side,Resource::Equip,card.id});
             else if(card.kind=="relic") p.relic=card.id;
             else push(s,Skill{side,card.id,0,c.target,0,0,0,edge});
@@ -169,13 +171,23 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
                 (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
     };
     for(int i=0;i<int(p.hand.size());++i) {
-        const auto& card=b.cards.at(p.hand[i]);
-        if(card.script=="pending" || card.cost>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
+        const auto& slot=p.hand[i];
+        const auto& card=b.cards.at(slot.card);
+        if(card.script=="pending" || slot.cost(card)>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && p.secret) || (card.script=="copy" && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
         targets(Move::Play,i,card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
             out.push_back({Move::Play,i});
+        const auto stop=out.size();
+        for(auto j=start;j<stop;++j) {
+            out[j].instance=slot.instance;
+            if(card.kind!="unit") continue;
+            for(int pos=1;pos<=int(p.board.size());++pos) {
+                auto move=out[j]; move.position=pos;
+                out.push_back(move);
+            }
+        }
     }
     const auto& power=b.power(p.faction);
     const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit";
@@ -290,8 +302,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 const Id id=s.nextId++;
                 const auto at=op.position<0?p.board.size():std::min(size_t(op.position),p.board.size());
                 const int flags=op.reborn?card.flags&~Reborn:card.flags;
-                p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack,op.reborn?1:card.health,
-                    card.health,flags,0,bool(flags&Charge)});
+                const int health=card.health+op.health;
+                p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack+op.attack,op.reborn?1:health,
+                    health,flags,0,bool(flags&Charge)});
                 ev.push_back({"summon",leader(op.side),id,op.card});
                 const bool battlecry=card.trigger=="battlecry" || card.trigger=="enterDeath";
                 if(card.script!="none" && ((op.enter && battlecry) ||
@@ -328,7 +341,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
             } else if constexpr(std::is_same_v<T,AddCard>) {
                 auto& p=s.players.at(op.side);
-                if(p.hand.size()<handCap) p.hand.push_back(op.card);
+                if(p.hand.size()<handCap) p.hand.push_back(p.fresh(op.card));
             } else if constexpr(std::is_same_v<T,Ask>) s.pending=op.request;
             else if constexpr(std::is_same_v<T,Skill>) cast(s,b,op,children);
             else if constexpr(std::is_same_v<T,Advance>) {

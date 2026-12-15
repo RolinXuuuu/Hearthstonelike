@@ -10,7 +10,9 @@ State field(int scenario) {
     for(int side:{0,1}) apply(s,*b,side,{Move::Keep});
     s.active=0;
     s.players[0].mana=10;
-    s.players[0].hand={1076302,1076304,1000401,1000045};
+    auto& owner=s.players[0];
+    owner.hand.clear();
+    for(Id id:{1076302,1076304,1000401,1000045}) owner.hand.push_back(owner.fresh(id));
     for(int i=0;i<(scenario==0?2:6);i++) for(auto& p:s.players) {
         int card=scenario==2?1069668:scenario==3?1069665:1000090;
         p.board.push_back({s.nextId++,card,2,scenario==3?1:3,3,0,scenario==2?1:0,true});
@@ -35,7 +37,12 @@ void luaSkill(benchmark::State& timer) {
 }
 void simulation(benchmark::State& timer) {
     auto s=field(int(timer.range(0)));
-    for(auto _:timer) {auto child=s;bool ok=apply(child,*b,0,{Move::Play,0});benchmark::DoNotOptimize(ok);}
+    Command c{Move::Play,0,0,0,s.players[0].hand.front().instance};
+    for(auto _:timer) {
+        auto child=s;
+        if(!apply(child,*b,0,c)) {timer.SkipWithError("unplayable benchmark card");break;}
+        benchmark::DoNotOptimize(child);
+    }
 }
 void planTurn(benchmark::State& timer) {
     auto obs=ai::observe(field(0),*b,0,9);

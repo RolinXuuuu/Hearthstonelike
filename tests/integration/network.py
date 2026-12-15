@@ -29,6 +29,13 @@ async def read(ws, error=''):
         own, foe = r.view.side, 1-r.view.side
         assert not r.view.players[foe].hand and not r.view.players[foe].secret
         assert len(r.view.players[own].hand) == r.view.players[own].hand_count
+        slots = r.view.players[own].hand
+        assert len({h.instance for h in slots}) == len(slots)
+        assert all(h.instance > 0 and h.card > 0 and h.cost >= 0 for h in slots)
+        for cmd in r.view.legal:
+            if cmd.kind == p.PLAY:
+                assert slots[cmd.source].instance == cmd.instance
+                assert 0 <= cmd.position <= len(r.view.players[own].board)
     return r
 
 async def join(ws, op, faction=1, room=''):

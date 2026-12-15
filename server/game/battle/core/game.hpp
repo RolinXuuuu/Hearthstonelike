@@ -27,6 +27,8 @@ struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
     int request{};
+    Id instance{};
+    int position{};
     bool operator==(const Command&) const = default;
 };
 struct Card {
@@ -57,17 +59,26 @@ struct Unit {
     int attacks{};
     FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks)
 };
+struct HandCard {
+    Id card{}, instance{};
+    int discount{}, attack{}, health{};
+    int cost(const Card& base) const { return base.cost>discount ? base.cost-discount : 0; }
+    FIELDS(card,instance,discount,attack,health)
+};
 struct Player {
     int faction{}, hp{hpCap}, mana{}, crystals{}, fatigue{};
     bool kept{}, usedPower{};
-    Deck deck, hand;
+    Deck deck;
+    std::vector<HandCard> hand;
+    Id nextInstance{1};
+    HandCard fresh(Id id) {return {id,nextInstance++};}
     std::vector<Unit> board;
     Id relic{}, secret{};
     int armor{}, bonusAttack{}, durability{}, weaponAttack{}, corpses{};
     Id weapon{};
     bool attacked{}, frozen{};
     int played{}, overload{}, locked{};
-    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,board,relic,secret,
+    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secret,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked)
 };
 struct Skill {
@@ -101,7 +112,8 @@ struct Summon {
     int side; Id card, target; bool enter;
     int position{-1}; bool reborn{};
     bool edge{};
-    FIELDS(side,card,target,enter,position,reborn,edge)
+    int attack{}, health{};
+    FIELDS(side,card,target,enter,position,reborn,edge,attack,health)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };

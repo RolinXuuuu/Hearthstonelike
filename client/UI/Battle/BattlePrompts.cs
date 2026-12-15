@@ -31,7 +31,7 @@ internal sealed partial class BattlePage
         return b;
     }
     void Mulligan(View v) {
-        var layer=PromptLayer("起手换牌",v.Active==v.Side?"你先手":"你后手 · 首回合额外获得 1 点能量");
+        var layer=PromptLayer("起手换牌",v.Active==v.Side?"你先手":"你后手 · 换牌后获得应急水晶");
         var offer=v.Players[v.Side].Hand;
         var confirm=ui.Btn("",632,735,336,81,()=>input.Submit(new(){Kind=Kind.Keep,Source=mulligan}),true,parent:layer);
         var label=ui.Text("",0,0,336,81,27,Ivory,confirm,face:ui.bold,outline:4);
@@ -39,7 +39,7 @@ internal sealed partial class BattlePage
         Caption();
         for(int i=0;i<offer.Count;i++) {
             int bit=1<<i;
-            var b=Offer(layer,offer[i],i,offer.Count,previous==null);
+            var b=Offer(layer,offer[i].Card,i,offer.Count,previous==null);
             var mark=ui.Group(0,0,264,374,b);
             ui.RectAt(5,6,254,362,new Color("160e1e91"),mark);
             ui.Art("UI/cross",37,84,190,190,mark);

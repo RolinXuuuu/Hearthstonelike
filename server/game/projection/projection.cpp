@@ -32,7 +32,12 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {
             player->set_secret(p.secret);
-            for(auto id:p.hand) player->add_hand(id);
+            for(const auto& slot:p.hand) {
+                auto h=player->add_hand();
+                const auto& card=b.cards.at(slot.card);
+                h->set_card(slot.card); h->set_instance(slot.instance); h->set_cost(slot.cost(card));
+                h->set_attack(card.attack+slot.attack); h->set_health(card.health+slot.health);
+            }
         }
         for(const auto& u:p.board) {
             auto unit=player->add_board();
@@ -43,6 +48,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
     for(auto& c:legal(s,b,side)) {
         auto m=v.add_legal(); m->set_kind(wire::Kind(c.kind)); m->set_source(c.source);
         m->set_target(c.target); m->set_request(c.request);
+        m->set_instance(c.instance); m->set_position(c.position);
     }
     for(const auto& e:events) {
         auto f=v.add_events(); f->set_type(e.type); f->set_source(e.source); f->set_target(e.target); f->set_value(e.value);

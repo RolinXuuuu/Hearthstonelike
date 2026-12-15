@@ -4,7 +4,10 @@ option csharp_namespace = "Ember.Wire";
 
 enum Op { NONE=0; CREATE=1; JOIN=2; BOT=3; RESUME=4; ACT=5; }
 enum Kind { INVALID=0; KEEP=1; PLAY=2; ATTACK=3; POWER=4; END=5; CHOOSE=6; CONCEDE=7; }
-message Command { Kind kind=1; int32 source=2; int32 target=3; int32 request=4; }
+message Command {
+  Kind kind=1; int32 source=2; int32 target=3; int32 request=4;
+  int32 instance=5; int32 position=6;
+}
 message Request {
   uint32 protocol=1;
   Op op=2;
@@ -21,9 +24,12 @@ message Unit {
   int32 id=1; int32 card=2; int32 attack=3; int32 hp=4;
   int32 flags=5; bool ready=6; int32 max_hp=7;
 }
+message HandSlot {
+  int32 card=1; int32 instance=2; int32 cost=3; int32 attack=4; int32 health=5;
+}
 message Player {
   int32 faction=1; int32 hp=2; int32 mana=3; int32 crystals=4;
-  int32 deck_size=5; int32 hand_count=6; repeated int32 hand=7;
+  int32 deck_size=5; int32 hand_count=6; repeated HandSlot hand=7;
   repeated Unit board=8; int32 relic=9; bool concealed=10; int32 secret=11;
   bool kept=12; bool connected=13; int32 fatigue=14;
   int32 armor=15; int32 attack=16; int32 weapon=17; int32 durability=18;
