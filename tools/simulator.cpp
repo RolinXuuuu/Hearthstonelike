@@ -6,12 +6,27 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <algorithm>
 
 using namespace ember;
 namespace {
-int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={}) {
+struct Coverage {
+    int games{},snapshots{},activations{},choices{};
+    uint64_t commands{};
+    std::map<std::array<int,2>,int> matches;
+    std::map<int,int> powers;
+    std::set<Id> cards;
+    void merge(const Coverage& c) {
+        games+=c.games; commands+=c.commands; snapshots+=c.snapshots;
+        activations+=c.activations; choices+=c.choices;
+        for(auto [key,n]:c.matches) matches[key]+=n;
+        for(auto [key,n]:c.powers) powers[key]+=n;
+        cards.insert(c.cards.begin(),c.cards.end());
+    }
+};
+int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={},Coverage* coverage=nullptr) {
     const auto& heroes=b.roster.heroes;
     auto hero=[&](uint64_t k){return std::next(heroes.begin(),k%heroes.size())->first;};
     const auto pair=seed?seed-1:0;
@@ -19,6 +34,7 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
     auto decks=b.presets(sides[0],sides[1]);
     State s=create(b,seed,sides,decks);
     Record record{seed,sides,decks,b.hash,s.active};
+    const bool audit=coverage || !file.empty();
     pcg32 rng(seed,72);
     while(s.phase!=Phase::Finished) {
         if(s.version>=1200) throw std::runtime_error("command limit");
@@ -37,21 +53,39 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
             if(options[k].kind==Move::End && k>0 && rng(4)) k=rng(k);
             c=options[k];
         }
-        if(!apply(s,b,side,c)) throw std::runtime_error("invalid generated command");
+        if(coverage) {
+            if(c.kind==Move::Power) ++coverage->powers[sides[side]];
+            if(c.kind==Move::Activate) ++coverage->activations;
+            if(c.kind==Move::Choose) ++coverage->choices;
+            if(c.kind==Move::Play) {
+                Id card=s.players[side].hand.at(c.source).card;
+                if(b.roster.cards.contains(card)) coverage->cards.insert(card);
+            }
+        }
+        if(!apply(s,b,side,c)) throw std::runtime_error("invalid generated command at step "+std::to_string(s.version+1));
         check(s,b);
-        if(s.prompt() && rng(4)==0) {
+        if(audit && (s.version==1 || s.version%17==0 || s.prompt())) {
             auto copy=restore(snapshot(s));
-            if(hash(copy)!=hash(s)) throw std::runtime_error("bad snapshot");
+            if(hash(copy)!=hash(s) || legal(copy,b,copy.actor())!=legal(s,b,s.actor()))
+                throw std::runtime_error("bad snapshot at step "+std::to_string(s.version));
+            if(coverage) ++coverage->snapshots;
             s=std::move(copy);
         }
-        if(!file.empty()) record.append(s,side,c,beam<0?"random":beam==side?"beam":"greedy");
+        if(audit) record.append(s,side,c,beam<0?"random":beam==side?"beam":"greedy");
     }
-    if(!file.empty()) { record.save(file); record.play(b); }
+    if(!file.empty()) {record.save(file); record=Record::load(file);}
+    if(audit) {
+        auto replay=record.play(b);
+        if(replay.winner!=s.winner || hash(replay)!=hash(s)) throw std::runtime_error("outcome mismatch");
+    }
+    if(coverage) {
+        ++coverage->games; ++coverage->matches[sides]; coverage->commands+=s.version;
+    }
     return s.winner;
 }
 }
 int main(int argc,char** argv) try {
-    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
+    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs|audit N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
     std::string mode=argv[1];
     const auto root=contentRoot(mode=="replay" && argc>=6 ? argv[5] : ".");
     const auto bundle=Bundle::load(root);
@@ -65,31 +99,48 @@ int main(int argc,char** argv) try {
     const auto weights=ai::Weights::load(root/"config/ai.json");
     if(mode=="record") {game(b,weights,argc>=4?std::stoull(argv[3]):42,-1,argv[2]);return 0;}
     const bool pairs=mode=="pairs";
-    if(!pairs && mode!="fuzz") throw std::invalid_argument("unknown mode");
+    const bool audit=pairs || mode=="audit";
+    if(!audit && mode!="fuzz") throw std::invalid_argument("unknown mode");
     const int n=std::stoi(argv[2]),workers=argc>=4?std::stoi(argv[3]):4;
     const uint64_t first=argc>=5?std::stoull(argv[4]):1;
     if(n<1 || workers<1 || workers>128) throw std::invalid_argument("invalid workload");
     std::atomic<int> next=0,done=0,wins=0,draws=0;
     std::atomic<bool> failed=false;
+    std::mutex lock;
+    Coverage total;
     auto t=std::chrono::steady_clock::now();
     std::vector<std::jthread> threads;
     for(int i=0;i<workers;i++) threads.emplace_back([&] {
+        Coverage report;
         while(!failed) {
             int ix=next++;
             if(ix>=n) break;
             try {
                 if(pairs) {
                     for(int beam:{0,1}) {
-                        const int win=game(b,weights,first+ix,beam);
+                        const int win=game(b,weights,first+ix,beam,{},&report);
                         wins+=int(win==beam); draws+=int(win==2);
                     }
-                } else game(b,weights,first+ix,-1);
+                } else game(b,weights,first+ix,-1,{},audit?&report:nullptr);
                 if(++done%std::max(1,n/10)==0) std::cout<<"completed="<<done.load()<<std::endl;
             } catch(const std::exception& e) {failed=true; std::cerr<<"seed="<<first+ix<<" "<<e.what()<<std::endl;}
         }
+        std::lock_guard guard(lock);
+        total.merge(report);
     });
     threads.clear();
     if(failed) return 1;
+    if(audit) {
+        for(const auto& [heroes,count]:total.matches)
+            std::cout<<"left="<<heroes[0]<<" right="<<heroes[1]<<" games="<<count<<'\n';
+        for(const auto& [hero,uses]:total.powers) std::cout<<"hero="<<hero<<" powers="<<uses<<'\n';
+        std::cout<<"verified_games="<<total.games<<" verified_steps="<<total.commands<<" restored="<<total.snapshots
+                 <<" ordered_pairs="<<total.matches.size()<<" powers_used="<<total.powers.size()<<" cards_played="<<total.cards.size()
+                 <<" activations="<<total.activations<<" choices="<<total.choices<<'\n';
+        const auto classes=b.roster.heroes.size();
+        if(total.games!=n*(pairs?2:1) || (first>0 && total.matches.size()!=std::min(size_t(n),classes*classes)))
+            throw std::runtime_error("missing match coverage");
+    }
     std::cout<<mode<<"="<<n<<" first="<<first<<" bundle="<<b.hash<<" seconds="<<std::chrono::duration<double>(std::chrono::steady_clock::now()-t).count();
     if(pairs) std::cout<<" wins="<<wins<<" draws="<<draws<<" score="<<(wins+draws*0.5)/(2*n);
     std::cout<<std::endl;
