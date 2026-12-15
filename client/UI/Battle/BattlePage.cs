@@ -129,7 +129,7 @@ internal sealed partial class BattlePage
         }
         previous=v;
         if(fresh && !skip)animation.PlayEvents(v,before,positions,targets,hand,Token,landed);
-        if(over)Result(v,skip || !fresh);
+        if(over)Result(v,skip || !fresh || before==null);
     }
     void DrawSide(View v,int side){
         var p=v.Players[side];bool ours=side==v.Side;
