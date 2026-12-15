@@ -48,8 +48,18 @@ func spell():
         pointer(aim,"left")
         pointer(Vector2(268,654),"move")
         var found = false
+        var lifted = false
         for i in 120:
             await process_frame
+            var card = root.find_child("Played"+str(400+seq),true,false)
+            if card!=null and card.position.y<570 and not lifted:
+                var slot = root.find_child("Hand"+str(400+seq),true,false)
+                if slot!=null and slot.visible: return fail("Two copies of the played card")
+                if seq==0:
+                    var twin = root.find_child("Hand402",true,false)
+                    if not twin.visible or twin.position.x>=848: return fail("Wrong twin left the hand")
+                    await screenshot("release")
+                lifted=true
             var flight = root.find_child("SpellFlight",true,false)
             if flight == null or flight.material.get_shader_parameter("progress") < .60: continue
             if flight.material.get_shader_parameter("cryo") != (seq==1): return fail("Incorrect school")
@@ -59,6 +69,7 @@ func spell():
             if seq != 2: await screenshot(key+"-flight")
             break
         if not found: return fail("Missing bolt: "+key)
+        if not lifted: return fail("No card left the hand: "+key)
         if seq == 2:
             var event = InputEventKey.new()
             event.keycode = KEY_SPACE
@@ -79,7 +90,7 @@ func spell():
         if leader_health() != [15,12,6][seq]: return fail("Failed to settle damage: "+key)
         if seq == 2 and root.find_child("StatDelta",true,false)!=null: return fail("Skip still played damage")
         await create_timer(.70 if seq!=2 else .12).timeout
-        if root.find_child("SpellFlight",true,false)!=null or root.find_child("SpellContact",true,false)!=null:
+        if root.find_child("SpellFlight",true,false)!=null or root.find_child("SpellContact",true,false)!=null or root.find_child("Played*",true,false)!=null:
             return fail("Spell leaked after "+key)
         if seq == 1:
             var hero = root.find_child("Hero11",true,false)

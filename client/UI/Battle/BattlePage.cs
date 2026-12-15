@@ -16,6 +16,7 @@ internal sealed partial class BattlePage
     readonly BattleCards cards;
     readonly BattleInput input;
     readonly BattleAnimation animation;
+    readonly CardMotion motion;
     readonly Action backToHome;
     readonly Dictionary<int,Button> targets=[];
     readonly Dictionary<int,Control> hand=[];
@@ -34,16 +35,22 @@ internal sealed partial class BattlePage
         this.ui=ui;
         cards=new BattleCards(defaults);
         animation=new BattleAnimation(ui);
-        input=new BattleInput(ui,targets,ready,submit,animation.Stage);
+        motion=new CardMotion(ui,cards);
+        input=new BattleInput(ui,targets,ready,cmd=>{
+            motion.Submitted=cmd.Kind==Kind.Play?cmd.Instance:0;
+            submit(cmd);
+        },animation.Stage);
         backToHome=back;
     }
     public void Reset() {
+        motion.Clear();
         animation.Reset();
         cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();history.Clear();
         previous=null;incoming=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {
+        if(reply.Error!="")motion.Clear();
         if(reply.Token!="") Reset();
         cards.Accept(reply);
         code=reply.Room;training=reply.Training;
@@ -69,6 +76,8 @@ internal sealed partial class BattlePage
     }
 
     public void Show(View v,bool skip) {
+        if(skip)motion.Clear();
+        else if(previous!=null && v.Version>previous.Version)motion.Play(previous,v,hand);
         incoming=null;
         if(!skip && previous!=null && v.Version>previous.Version && (flight=animation.Launch(previous,v))>0) {
             input.ClearFocus();ui.HidePreview();incoming=v;return;
@@ -194,13 +203,13 @@ internal sealed partial class BattlePage
     }
     void DrawHand(View v) {
         var p=v.Players[v.Side];int n=p.Hand.Count;
-        float stride=Math.Min(146,585f/Math.Max(n-1,1));
         for(int i=0;i<n;i++) {
-            var slot=i;var item=p.Hand[i];float offset=i-(n-1)*.5f;
+            var slot=i;var item=p.Hand[i];
             var card=cards[item.Card] with {Cost=item.Cost,Attack=item.Attack,Health=item.Health};
             var moves=BattleChecks.Moves(v,Kind.Play,slot);
-            var b=ui.Hit(704+stride*offset,735+offset*offset*1.65f,159,224);
-            hand.Add(i,b);b.RotationDegrees=offset*3.2f;
+            var (at,angle)=CardMotion.Fan(i,n);
+            var b=ui.Hit(at.X,at.Y,159,224);
+            hand.Add(i,b);b.RotationDegrees=angle;b.Name=$"Hand{item.Instance}";
             ui.Face(card,0,0,159,b,playable:moves.Count>0);ui.Hover(b,card,true);
             if((i==0 || i==n-1) && card.Keywords.Contains("OUTCAST")) {
                 ui.Plate(24,-29,76,32,Ink,b,9,3,false,Jade,lit:true);
