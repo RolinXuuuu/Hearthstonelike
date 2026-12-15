@@ -10,6 +10,7 @@ internal sealed class BattleStage3D(UiSkin ui)
     readonly Dictionary<int,BattlePiece> actors=[];
     readonly Dictionary<int,PowerSeal> seals=[];
     TurnClock? clock;
+    WindingKey winding=null!;
     readonly Dictionary<int,ManaRail> mana=[];
     public void TimeLeft(double seconds)=>clock?.TimeLeft(seconds);
     public void BindClock(Button button,Label label)=>clock!.Bind(button,label);
@@ -36,13 +37,16 @@ internal sealed class BattleStage3D(UiSkin ui)
                 Position=new(0,0,16),Near=.1f,Far=32,Current=true});
             Foundry.Light(World);
             var baseplate=Foundry.Mount(World,"Meridian",Foundry.Alloy(true));
+            winding=new WindingKey(baseplate);
             foreach(Node3D clock in baseplate.FindChildren("Clock*","MeshInstance3D",true,false)) {
+                if(clock.Name=="ClockWestSouth")continue;
                 var to=clock.Position.X>0?Mathf.Tau:-Mathf.Tau;
                 clock.CreateTween().SetLoops().TweenProperty(clock,"rotation:z",to,88).From(0f);
             }
         }
         ui.Put(new TextureRect{Texture=World.GetTexture(),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             MouseFilter=Control.MouseFilterEnum.Ignore},0,0,1600,900);
+        winding.Bind(ui);
     }
     public void Remove(int id) {
         if(!actors.Remove(id,out var a))return;

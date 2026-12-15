@@ -256,6 +256,44 @@ func impact():
         await process_frame
     fail("Did not observe armor impact")
 
+func wind(stage):
+    var at=Vector2(145,817)
+    var key=stage.find_child("WindingKey",true,false)
+    var wheel=stage.find_child("ClockWestSouth",true,false)
+    var vanes=stage.find_child("Shutters",true,false)
+    var light=stage.find_child("Conduit",true,false).material_override
+    var outside=Vector2(282,677)
+    pointer(at,"move")
+    await create_timer(.15).timeout
+    if key.position.z<.03: return fail("No pressure response")
+    pointer(at,"left",true)
+    await create_timer(.16).timeout
+    if key.position.z>-.15: return fail("No key travel")
+    await screenshot("wound")
+    var rest=wheel.rotation.z
+    pointer(at,"left")
+    pointer(outside,"move")
+    await create_timer(.42).timeout
+    if not vanes.visible or absf(rest-wheel.rotation.z)<1.2 or light.get_shader_parameter("phase")>.6:
+        return fail("Missing escapement or light")
+    await screenshot("escapement")
+    click(at)
+    await create_timer(.1).timeout
+    if light.get_shader_parameter("phase")>.24: return fail("Failed to restart")
+    pointer(outside,"move")
+    await create_timer(1.2).timeout
+    if vanes.visible or light.get_shader_parameter("phase")<1: return fail("Key did not settle")
+    await drag(at,outside)
+    pointer(outside,"left")
+    await create_timer(.16).timeout
+    if vanes.visible: return fail("Drag out did not cancel")
+    click(Vector2(1114,494))
+    click(at)
+    await create_timer(.22).timeout
+    if vanes.visible: return fail("Wound during targeting")
+    print("PASS wind, key stroke, shutters, pulse, retrigger, cancel, targeting")
+    quit(0)
+
 func inspect_print():
     var start=Vector2(1027,832)
     pointer(start,"move")
@@ -345,6 +383,7 @@ func run():
     if OS.get_environment("BATTLE_TEST") == "clock": return await clock(stage)
     if OS.get_environment("BATTLE_TEST") == "draw": return await draw_result()
     if OS.get_environment("BATTLE_TEST") == "inspect": return await inspect_print()
+    if OS.get_environment("BATTLE_TEST") == "wind": return await wind(stage)
     await screenshot("full-board")
     print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
         " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

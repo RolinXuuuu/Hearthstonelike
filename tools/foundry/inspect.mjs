@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse']) {
+  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -32,6 +32,7 @@ try {
     const loader=new GLTFLoader(),poses=[];
     const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
       Card:['Setting'],Reverse:['Setting'],
+      Meridian:['ClockWestSouth','Shutters','Conduit','WindingKey'],
       Laurel:['Port','Starboard','Gear','Mantle','Citation'],
       Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
     const device=parts[mode];
@@ -45,7 +46,8 @@ try {
       if(device) {
         const award=mode==='Laurel';
         const paper=mode==='Card'||mode==='Reverse';
-        if(size.z<.29||size.y>(award?5:paper?3.4:2)||size.x>(award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
+        const board=mode==='Meridian';
+        if(size.z<.29||size.y>(board?11:award?5:paper?3.4:2)||size.x>(board?17.5:award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
         obj.position.sub(box.getCenter(new T.Vector3()));
         const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/Math.max(size.x,size.y));
         scene.add(mount);poses.push(mount);continue;
@@ -79,6 +81,10 @@ try {
           obj.getObjectByName('Ratchet').rotation.z=angle*4.;
           obj.getObjectByName('Needle').rotation.z=angle*3.;
           obj.getObjectByName('Plunger').position.z=angle*.18;
+        } else if(mode==='Meridian') {
+          obj.getObjectByName('ClockWestSouth').rotation.z=angle*4.;
+          obj.getObjectByName('Shutters').rotation.z=-angle*3.;
+          obj.getObjectByName('WindingKey').position.z=angle*.52;
         } else if(mode==='Card'||mode==='Reverse')obj.rotation.x=angle*.6;
         else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
         else obj.getObjectByName('Mask').rotation.y=angle*.35;

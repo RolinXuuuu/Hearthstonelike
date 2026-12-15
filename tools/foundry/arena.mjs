@@ -25,8 +25,34 @@ for(const s of [-1,1]) {
     for(const [i,[a,b]] of regular(104,32).entries())wheel.plate(corners(22,12,2),a,b,0,10,1.5,brass,.8,0,i*tau/32);
     wheel.ring(0,0,1,94,8,bronze);wheel.ring(0,0,6,91,2,light);
     for(const [i,[a,b]] of regular(54,8).entries())wheel.plate(corners(77,13,4),a,b,-1,11,3,brass,.86,0,i*tau/8);
-    wheel.ring(0,0,1,42,6,gold);wheel.disk(0,0,4,36,21,iron);
-    wheel.stone(0,0,9,28,28,s===1?0xde6543:0x31d5ea);
+    wheel.ring(0,0,1,42,6,gold);
+    const interactive=s<0&&t<0;
+    const cap=interactive?new Cast():wheel;
+    cap.disk(0,0,4,36,21,iron);
+    cap.stone(0,0,9,28,28,s===1?0xde6543:0x31d5ea);
+    if(interactive) {
+      cap.ring(0,0,6,33,1.7,light);
+      for(const [i,[a,b]] of regular(27,4,tau/8).entries())cap.bolt(a,b,6,3,i*tau/4);
+      cap.mesh('WindingKey',world,x,cornerY,-7);
+      const vanes=new Cast();
+      for(const [i,[a,b]] of regular(78,8,tau/16).entries()) {
+        vanes.plate(diamond(24,11),a,b,5,8,2,bronze,.8,0,i*tau/8+tau/16);
+        vanes.stone(a,b,7,19,7,0x45ffff,i*tau/8+tau/16);
+      }
+      vanes.mesh('Shutters',world,x,cornerY,-7);
+      const pipe=new Cast(),tube=new Cast();
+      const channel=[[0,0,0],[49,57,1],[123,92,0],[208,97,-2]];
+      tube.rod(channel,10,bronze,.76,0,28,10);
+      tube.rod(channel.map(([x,y,z])=>[x,y,z+5]),7.5,gold,.82,0,28,10);
+      tube.rod(channel.map(([x,y,z])=>[x,y,z+8]),5.2,0x173341,.24,0,28,10);
+      tube.plate(diamond(35,20),208,97,12,14,3,bronze);
+      tube.plate(diamond(28,15),208,97,15,5,2,gold);
+      tube.plate(diamond(22,11),208,97,17,5,1,iron);
+      tube.stone(208,97,19,16,7,teal);
+      tube.mesh('Pipe',world,x+91,cornerY+94,-4);
+      pipe.rod(channel,4.3,0x65e8f5,.33,1,28,8);
+      pipe.mesh('Conduit',world,x+91,cornerY+94,7);
+    }
     wheel.mesh('Clock'+(t<0?'West':'East')+(s<0?'South':'North'),world,x,cornerY,-7);
     for(let i=0;i<3;i++)desk.plume([[t*(825-i*21),s*177,-12,10],[t*(732-i*39),s*282,2,13],
       [t*(558-i*24),s*360,7,9],[t*(466-i*29),s*456,0,0]],i===1?gold:brass);
