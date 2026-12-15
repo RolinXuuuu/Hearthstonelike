@@ -21,7 +21,8 @@ constexpr std::array<Id,4> basicTotems{9003,9004,9005,9006};
 enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
-                  Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048 };
+                  Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
+                  Adjacent=4096, Enraged=8192 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -53,7 +54,8 @@ struct Unit {
     Id id{}, card{};
     int attack{}, hp{}, maxHp{}, flags{}, aura{};
     bool ready{};
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready)
+    int attacks{};
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks)
 };
 struct Player {
     int faction{}, hp{hpCap}, mana{}, crystals{}, fatigue{};
@@ -85,10 +87,18 @@ struct ChooseCard : Prompt {};
 struct ChooseTarget : Prompt {};
 struct ChooseOption : Prompt {};
 using Pending = std::variant<std::monostate,MulliganRequest,ChooseCard,ChooseTarget,ChooseOption>;
-struct Damage { std::vector<std::pair<Id,int>> hits; FIELDS(hits) };
+struct Damage {
+    std::vector<std::pair<Id,int>> hits;
+    Id drain{}, counterDrain{-1}; // Only combat has a counterattack (second hit).
+    FIELDS(hits,drain,counterDrain)
+};
 struct Heal { Id target; int n; FIELDS(target,n) };
 struct Draw { int side; FIELDS(side) };
-struct Summon { int side; Id card, target; bool enter; FIELDS(side,card,target,enter) };
+struct Summon {
+    int side; Id card, target; bool enter;
+    int position{-1}; bool reborn{};
+    FIELDS(side,card,target,enter,position,reborn)
+};
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };
 struct Aura { Id source; int attack; FIELDS(source,attack) };

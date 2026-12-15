@@ -29,11 +29,15 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
     // Remove the entire lethal cohort before any queued death skill reads the board.
     for(int side:{s.active,1-s.active}) {
         auto& board=s.players[side].board;
-        for(auto& u:board) if(u.hp<=0) {
+        int position=0;
+        for(auto& u:board) {
+            if(u.hp>0) { ++position; continue; }
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
-            if (!(u.flags&Muted) && b.cards.at(u.card).trigger=="death")
+            const auto& trigger=b.cards.at(u.card).trigger;
+            if (!(u.flags&Muted) && (trigger=="death" || trigger=="enterDeath"))
                 out.emplace_back(Skill{side,u.card,u.id});
+            if(u.flags&Reborn) out.emplace_back(Summon{side,u.card,0,false,position++,true});
         }
         std::erase_if(board,[](const Unit& u){return u.hp<=0;});
     }
@@ -81,12 +85,18 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     case Move::Attack: {
         auto* attacker=unit(s,c.source);
         if(attacker) {
-            attacker->ready=false;
+            ++attacker->attacks;
+            attacker->ready=(attacker->flags&Windfury) && attacker->attacks<2;
             attacker->flags &= ~Hidden;
         } else p.attacked=true;
         ev.push_back({"attack",c.source,c.target});
         Damage batch{{{c.target,s.power(c.source)}}};
-        if(c.target>2) batch.hits.emplace_back(c.source,s.power(c.target));
+        if((attacker && (attacker->flags&LifeSteal)) || (!attacker && p.weapon && (b.cards.at(p.weapon).flags&LifeSteal)))
+            batch.drain=leader(side);
+        if(auto defender=unit(s,c.target)) {
+            batch.hits.emplace_back(c.source,s.power(c.target));
+            batch.counterDrain=defender->flags&LifeSteal?leader(1-side):0;
+        }
         if(!attacker && p.weapon && --p.durability==0) {
             ev.push_back({"unequip",c.source,0,p.weapon});
             p.weapon=p.weaponAttack=0;
@@ -199,7 +209,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
         std::vector<Action> children;
         std::visit([&]<class T>(const T& op) {
             if constexpr(std::is_same_v<T,Damage>) {
-                for(auto [id,n]:op.hits) {
+                std::array<int,2> healing{};
+                for(size_t hit=0;hit<op.hits.size();++hit) {
+                    auto [id,n]=op.hits[hit];
                     if(n<=0) continue;
                     if(id==1 || id==2) {
                         auto& victim=s.players[id-1];
@@ -213,6 +225,14 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         u->hp-=n;
                     } else continue;
                     ev.push_back({"damage",0,id,n});
+                    const Id drain=hit==1 && op.counterDrain>=0 ? op.counterDrain : op.drain;
+                    if(drain) healing.at(drain-1)+=n;
+                }
+                for(int i:{0,1}) if(healing[i]) {
+                    auto& hp=s.players[i].hp;
+                    const auto n=std::min(hpCap-hp,healing[i]);
+                    hp+=n;
+                    if(n) ev.push_back({"heal",0,leader(i),n});
                 }
                 deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Heal>) {
@@ -256,9 +276,14 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(++s.births>64) throw std::runtime_error("summon budget exceeded");
                 auto& card=b.cards.at(op.card);
                 const Id id=s.nextId++;
-                p.board.push_back(Unit{id,op.card,card.attack,card.health,card.health,card.flags,0,bool(card.flags&Charge)});
+                const auto at=op.position<0?p.board.size():std::min(size_t(op.position),p.board.size());
+                const int flags=op.reborn?card.flags&~Reborn:card.flags;
+                p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack,op.reborn?1:card.health,
+                    card.health,flags,0,bool(flags&Charge)});
                 ev.push_back({"summon",leader(op.side),id,op.card});
-                if(card.trigger=="enter" && (op.enter || card.target=="none"))
+                const bool battlecry=card.trigger=="battlecry" || card.trigger=="enterDeath";
+                if(card.script!="none" && ((op.enter && battlecry) ||
+                   (card.trigger=="enter" && (op.enter || card.target=="none"))))
                     children.emplace_back(Skill{op.side,op.card,id,op.target});
                 auto& foe=s.players[1-op.side];
                 if(foe.secret) {
@@ -274,6 +299,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         auto& c=b.cards.at(u->card);
                         u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
                     } else u->flags|=op.flag;
+                    if(u->attacks==1) u->ready=bool(u->flags&Windfury);
                 }
             } else if constexpr(std::is_same_v<T,Aura>) {
                 if(auto u=unit(s,op.source)) u->aura=op.attack;
@@ -301,7 +327,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.mana=p.crystals=std::min(p.crystals+1,manaCap);
                     p.attacked=false;
                     p.usedPower=false;
-                    for(auto& u:p.board) u.ready=true;
+                    for(auto& u:p.board) { u.ready=true; u.attacks=0; }
                     ev.push_back({"turn",leader(s.active),0,s.turn});
                     children.emplace_back(Draw{s.active});
                     triggers(s,b,s.active,"start",children);

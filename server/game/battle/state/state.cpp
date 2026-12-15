@@ -66,13 +66,15 @@ int State::power(Id id) const {
         return p.bonusAttack + (id==leader(active) ? p.weaponAttack : 0);
     }
     for (auto& p:players) {
-        int aura=0;
-        const Unit* self=nullptr;
-        for (auto& u:p.board) {
-            if (u.id==id) self=&u;
-            else aura+=u.aura;
+        auto self=std::ranges::find(p.board,id,&Unit::id);
+        if(self==p.board.end()) continue;
+        int value=self->attack;
+        if((self->flags&Enraged) && self->hp<self->maxHp) value+=3;
+        for(auto it=p.board.begin();it!=p.board.end();++it) if(it!=self) {
+            value+=it->aura;
+            if((it->flags&Adjacent) && (it+1==self || self+1==it)) ++value;
         }
-        if (self) return std::max(0,self->attack+aura);
+        return std::max(0,value);
     }
     return 0;
 }

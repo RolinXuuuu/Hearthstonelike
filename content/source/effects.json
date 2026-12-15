@@ -1,1 +1,7 @@
-{}
+{
+  "牛头人战士": {"effect":"wounded_three"},
+  "恐狼前锋": {"effect":"adjacent_one"},
+  "风怒": {"script":"grant_windfury","target":"unit"},
+  "火球术": {"script":"hit","target":"character","value":6},
+  "灵界打击": {"script":"hit","target":"unit","value":6}
+}

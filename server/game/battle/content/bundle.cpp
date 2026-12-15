@@ -33,7 +33,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     for(const auto& c:rules.at("extras")) rows.push_back(c);
     std::set<std::string> names;
     const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit"};
-    const std::set<std::string> triggers{"enter","play","start","end","ambush","death"};
+    const std::set<std::string> triggers{"enter","play","start","end","ambush","death","battlecry","enterDeath"};
     const std::set<std::string> kinds{"unit","spell","secret","relic","power","weapon","location","hero"};
     for(const auto& row:rows) {
         Card c;
@@ -46,6 +46,8 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},
             {"STEALTH",Hidden},{"CHARGE",Charge},{"EPHEMERAL",Ephemeral},{"WINDFURY",Windfury},
             {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower}};
+        if(c.effect=="adjacent_one") c.flags|=Adjacent;
+        if(c.effect=="wounded_three") c.flags|=Enraged;
         for(const auto& tag:row.value("keywords",std::vector<std::string>{}))
             if(flags.contains(tag)) c.flags|=flags.at(tag);
         for(const auto& race:row.value("races",std::vector<std::string>{})) if(race=="BEAST") c.flags|=Beast;

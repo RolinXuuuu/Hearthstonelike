@@ -39,7 +39,12 @@ struct Invocation {
     void emit(const std::string& op,int id,int n) {
         if(result.size()>=128 || n<0 || n>1000000 || id<0) throw std::runtime_error("invalid action");
         int side=skill.side;
-        if(op=="damage") result.emplace_back(Damage{{{id,n}}});
+        const auto& card=b.cards.at(skill.card);
+        auto damage=[&] {
+            if(card.kind!="spell") return n;
+            return n+int(std::ranges::count_if(state.players[side].board,[](const Unit& u){return u.flags&SpellPower;}));
+        };
+        if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
         else if(op=="restore") result.emplace_back(Heal{id,n});
         else if(op=="armor") result.emplace_back(Gain{side,Resource::Armor,n});
@@ -59,7 +64,8 @@ struct Invocation {
             for(int i=0;i<n;i++) result.emplace_back(Draw{side});
         } else if(op=="wave") {
             Damage batch;
-            for(auto& u:state.players[1-side].board) batch.hits.emplace_back(u.id,n);
+            const int amount=damage();
+            for(auto& u:state.players[1-side].board) batch.hits.emplace_back(u.id,amount);
             result.emplace_back(std::move(batch));
         } else if(op=="attack") result.emplace_back(Modify{id,n,0});
         else if(op=="life") result.emplace_back(Modify{id,0,n});
@@ -82,7 +88,7 @@ struct Invocation {
             }
             ask<ChooseCard>(n,0,std::move(options));
         } else {
-            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted}};
+            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},{"windfury",Windfury}};
             result.emplace_back(Status{id,flags.at(op)});
         }
     }

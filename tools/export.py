@@ -1,6 +1,21 @@
 """Compile the frozen card sources for the battle engine and desktop client."""
 import argparse
+import re
 from roster import ROOT, build, export, read, write
+
+
+PASSIVES = {'嘲讽': 'TAUNT', '冲锋': 'CHARGE', '圣盾': 'DIVINE_SHIELD', '风怒': 'WINDFURY',
+            '潜行': 'STEALTH', '吸血': 'LIFESTEAL', '复生': 'REBORN', '法术伤害+1': 'SPELLPOWER'}
+PASSIVE_TEXT = re.compile('|'.join(map(re.escape, PASSIVES)))
+
+
+def passive_only(card):
+    if card['kind'] not in ('unit', 'weapon'):
+        return False
+    text = re.sub('[，。 ]', '', card['text'])
+    tags = PASSIVE_TEXT.findall(text)
+    return (''.join(tags) == text and sorted(PASSIVES[tag] for tag in tags) == sorted(card['keywords'])
+            and (card['kind'] == 'unit' or tags in ([], ['吸血'])))
 
 
 def compile_cards():
@@ -30,9 +45,11 @@ def compile_cards():
         row = dict(text='', attack=0, health=0, cost=0, art=str(c['id']), value=0, count=1,
                    target='none', trigger='enter' if c['kind'] == 'unit' else 'play', script='none')
         row.update(c)
+        if c['kind'] == 'unit' and 'BATTLECRY' in c.get('keywords', []):
+            row['trigger'] = 'enterDeath' if 'DEATHRATTLE' in c['keywords'] else 'battlecry'
         if c['name'] in effects:
             row.update(effects[c['name']])
-        elif 'classIds' in c and (c['text'] or c['kind'] not in ('unit', 'weapon')):
+        elif 'classIds' in c and not passive_only(c):
             row['script'] = 'pending'
         if row['script'] != 'pending' and not (ROOT/'content/scripts'/f"{row['script']}.lua").is_file():
             raise ValueError(f"Missing script: {row['script']}")
