@@ -5,19 +5,42 @@ $folder=Join-Path $zipFile.DirectoryName ("check-"+[Guid]::NewGuid().ToString('N
 $original=$env:APPDATA
 Expand-Archive -LiteralPath $zipFile.FullName -DestinationPath $folder
 $release=Join-Path $folder $zipFile.BaseName
-foreach($required in 'Play.cmd','hearthstonelike.exe','hearthstonelike.pck','ember_server.exe','ember_sim.exe',
+foreach($required in 'Play.cmd','Play.md','SHA256SUMS','hearthstonelike.exe','hearthstonelike.pck','ember_server.exe','ember_player.exe','ember_sim.exe',
                      'data_hearthstonelike_windows_x86_64/hearthstonelike.dll','config/roster.json') {
     if(!(Test-Path -LiteralPath (Join-Path $release $required))){throw "No $required"}
 }
+if((Test-Path "$release/Showcase.cmd") -or (Select-String -LiteralPath "$release/Play.md" -Pattern 'Showcase\.cmd')) {
+    throw 'Development launcher included in the player package'
+}
+$expected=@{}
+foreach($line in Get-Content -LiteralPath "$release/SHA256SUMS" -Encoding utf8) {
+    if($line -notmatch '^([0-9a-f]{64})  (.+)$' -or $expected.ContainsKey($Matches[2])) {throw "Invalid checksum entry: $line"}
+    $expected.Add($Matches[2],$Matches[1])
+}
+$files=Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object FullName -ne (Join-Path $release 'SHA256SUMS')
+foreach($item in $files) {
+    $relative=$item.FullName.Substring($release.Length+1).Replace('\','/')
+    if($expected[$relative] -ne (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash) {throw "Invalid file: $relative"}
+    $expected.Remove($relative)
+}
+if($expected.Count){throw "Missing files: $($expected.Keys -join ', ')"}
+$roster=Get-Content -Encoding utf8 -LiteralPath "$release/config/roster.json" -Raw | ConvertFrom-Json
+if($roster.cards.Count -ne 673 -or $roster.classes.Count -ne 11 -or ($roster.classes.id | Sort-Object -Unique).Count -ne 11 -or
+    ($roster.classes | Where-Object {$_.deck.Count -ne 30})) {throw 'Invalid starter content'}
+Write-Host "PASS $($files.Count) file digests, 11 classes, 11 decks, 673 card definitions"
 function Start-Client([string]$scene,[string]$flags) {
     $log=Join-Path $folder "$scene.log"
-    $options="--resolution 1600x900 --log-file `"$log`" -- --server=ws://127.0.0.1:$port $flags"
-    $game=Start-Process -FilePath "$release/hearthstonelike.exe" -WorkingDirectory $release -ArgumentList $options -WindowStyle Hidden -PassThru
+    $options="--verbose --resolution 1600x900 --log-file `"$log`" -- --server=ws://127.0.0.1:$port $flags"
+    $game=Start-Process -FilePath "$release/hearthstonelike.exe" -WorkingDirectory $release -ArgumentList $options -WindowStyle Hidden -PassThru `
+        -RedirectStandardError "$folder/$scene.err" -RedirectStandardOutput "$folder/$scene.stdout"
     if(!$game.WaitForExit(125000)) {
         Stop-Process -Id $game.Id
         throw "Game timed out: $log"
     }
-    if($game.ExitCode -or (Select-String -LiteralPath $log -Pattern 'ERROR:')) {throw "Game failed: $log"}
+    $game.WaitForExit()
+    if($game.ExitCode -or (Select-String -LiteralPath $log,"$folder/$scene.err" -Pattern 'ERROR:|leaked at exit')) {
+        throw "Game failed, exit=$($game.ExitCode): $log"
+    }
     Write-Host "PASS $scene"
 }
 $probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)

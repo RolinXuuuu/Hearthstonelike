@@ -1,4 +1,4 @@
-param([switch]$SkipExport, [string]$Name='hearthstonelike-win-x64')
+param([switch]$SkipExport, [string]$Name='hearthstonelike-win-x64', [switch]$IncludeShowcase)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 . "$PSScriptRoot/env.ps1"
@@ -18,7 +18,13 @@ if(!$SkipExport) {
 }
 New-Item -Type Directory "$dest/config","$dest/licenses" | Out-Null
 Copy-Item out/game/hearthstonelike.exe,out/game/hearthstonelike.pck,out/game/data_hearthstonelike_windows_x86_64 $dest -Recurse
-Copy-Item out/win/ember_server.exe,out/win/ember_player.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs_agent/Play.md $dest
+Copy-Item out/win/ember_server.exe,out/win/ember_player.exe,out/win/ember_sim.exe,deploy/Play.cmd $dest
+if($IncludeShowcase) {
+    Copy-Item deploy/Showcase.cmd,docs_agent/Play.md $dest
+} else {
+    Get-Content -Encoding utf8 docs_agent/Play.md | Where-Object {$_ -notmatch 'Showcase\.cmd'} |
+        Set-Content -Encoding utf8 -LiteralPath "$dest/Play.md"
+}
 Copy-Item content/config/*.json "$dest/config"
 Copy-Item content/scripts $dest -Recurse
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -latest -property installationPath
@@ -48,6 +54,12 @@ try {
     & ./ember_sim.exe fuzz 100 2
     if($LASTEXITCODE) {throw 'Runtime bundle test failed'}
 } finally {Pop-Location}
+$base=(Get-Item -LiteralPath $dest).FullName
+Get-ChildItem -LiteralPath $base -File -Recurse | Sort-Object FullName | ForEach-Object {
+    $relative=$_.FullName.Substring($base.Length+1).Replace('\','/')
+    $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+    "$hash  $relative"
+} | Set-Content -Encoding utf8 -LiteralPath "$base/SHA256SUMS"
 tar.exe -acf "$dest.zip" -C out $Name
 if($LASTEXITCODE) {throw 'Packaging failed'}
 Get-FileHash "$dest.zip"
