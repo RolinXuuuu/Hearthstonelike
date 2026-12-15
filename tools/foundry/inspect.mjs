@@ -1,0 +1,70 @@
+// npm install --prefix .tools/art three@0.180.0 playwright@1.56.1
+import { readFile, mkdir } from 'node:fs/promises';
+import { chromium } from '../../.tools/art/node_modules/playwright/index.mjs';
+import assert from 'node:assert/strict';
+
+const browser=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']});
+const folder='out/foundry';await mkdir(folder,{recursive:true});
+try {
+  const page=await browser.newPage();
+  await page.route('**/*',async route=>{
+    const path=new URL(route.request().url()).pathname.slice(1);
+    if(!path)return route.fulfill({contentType:'text/html',body:`<style>body{margin:0}</style>
+      <script type="importmap">{"imports":{"three":"/build/three.module.js"}}</script>`});
+    if(!/^[\w/.-]+\.(glb|js)$/.test(path)||path.includes('..'))return route.abort();
+    const js=path.endsWith('.js');
+    await route.fulfill({contentType:js?'text/javascript':'model/gltf-binary',
+      body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
+  });
+  await page.goto('http://foundry.local/');
+  await page.evaluate(async()=>{
+    const T=await import('three'),{GLTFLoader}=await import('/examples/jsm/loaders/GLTFLoader.js');
+    const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+    document.body.append(renderer.domElement);
+    const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,100);
+    camera.position.z=30;renderer.setClearColor(0x132531);
+    const sun=new T.DirectionalLight(0xffebc8,2.86);sun.position.set(-3,4,5);
+    const rim=new T.DirectionalLight(0x66cfff,3);rim.position.set(4,-1,-2);
+    scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
+    const loader=new GLTFLoader(),poses=[];
+    for(let i=0;i<11;i++) {
+      const {scene:obj}=await loader.loadAsync(`Warden${i+1}.glb`);
+      for(const name of ['Raiment','Mask','Gaze','Crest'])if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
+      const size=new T.Box3().setFromObject(obj).getSize(new T.Vector3());
+      if(size.z<1.2||size.y>4.1||size.x>4)throw Error(`model ${i+1}: ${size.toArray()}`);
+      scene.add(obj);poses.push(obj);
+    }
+    let angle=0;
+    onpointermove=e=>angle=(e.clientX/innerWidth-.5)*1.08;
+    window.draw=()=>{
+      const n=innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
+      const span=Math.min(innerWidth/n,innerHeight/rows)/4.35;
+      camera.top=innerHeight/(2*span);camera.bottom=-camera.top;
+      camera.right=innerWidth/(2*span);camera.left=-camera.right;camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+      poses.forEach((obj,i)=>{
+        const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
+        obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
+        obj.rotation.y=angle;obj.getObjectByName('Mask').rotation.y=angle*.35;
+      });
+      renderer.render(scene,camera);
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.canvas.width=innerWidth;ctx.canvas.height=innerHeight;ctx.drawImage(renderer.domElement,0,0);
+      const buf=ctx.getImageData(0,0,innerWidth,innerHeight).data;let lit=0,edge=0,delta=0;
+      for(let y=0;y<innerHeight;y++)for(let x=0;x<innerWidth;x++) {
+        const i=4*(y*innerWidth+x);
+        if(buf[i]>35){lit++;if(x<2||x>=innerWidth-2||y<2||y>=innerHeight-2)edge++;}
+        if(window.last&&Math.abs(window.last[i]-buf[i])>12)delta++;
+      }
+      window.last=buf;return {lit,edge,delta};
+    };
+  });
+  for(const [width,height] of [[1600,1050],[412,915]]) {
+    await page.setViewportSize({width,height});
+    await page.mouse.move(width*.17,100);await page.evaluate(()=>draw());
+    await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
+    await page.screenshot({path:`${folder}/wardens-${width}.png`});
+    console.log(width,result);
+    assert(result.lit>width*height*.13&&result.delta>width*height*.06&&result.edge===0);
+  }
+} finally {await browser.close();}
