@@ -1,6 +1,6 @@
 apiVersion: 1
 providers:
-  - name: Emberfall
+  - name: hearthstonelike
     type: file
     options:
-      path: /var/lib/emberfall
+      path: /var/lib/hearthstonelike

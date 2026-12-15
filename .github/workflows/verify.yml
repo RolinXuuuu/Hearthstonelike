@@ -1,4 +1,4 @@
-name: Emberfall verification
+name: hearthstonelike verification
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -14,10 +14,10 @@ jobs:
         with:
           name: replay
           path: linux.json
-      - run: docker build -f deploy/Dockerfile -t emberfall:0.1 .
-      - run: docker build --target player -f deploy/Dockerfile -t emberfall-player:0.1 .
+      - run: docker build -f deploy/Dockerfile -t hearthstonelike:0.1 .
+      - run: docker build --target player -f deploy/Dockerfile -t hearthstonelike-player:0.1 .
       - run: docker compose -f deploy/compose.yml --profile monitor config --quiet
-      - run: docker run -d --name game -p 127.0.0.1:9071:9071 emberfall:0.1
+      - run: docker run -d --name game -p 127.0.0.1:9071:9071 hearthstonelike:0.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -50,7 +50,7 @@ jobs:
       - run: ./tools/build.ps1 -Jobs 3
       - run: ./out/win/ember_sim.exe replay out/linux.json -1 out/linux.bin .
       - run: ./.tools/dotnet/dotnet.exe test tests/client/ClientTests.csproj --no-restore
-      - run: ./.tools/dotnet/dotnet.exe build client/Emberfall.csproj --no-restore
+      - run: ./.tools/dotnet/dotnet.exe build client/hearthstonelike.csproj --no-restore
       - run: pip install -r tools/requirements.txt
       - run: ./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
       - run: python tests/integration/rollout.py

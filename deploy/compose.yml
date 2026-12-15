@@ -1,11 +1,11 @@
-name: emberfall
+name: hearthstonelike
 services:
   player:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
       target: player
-    image: emberfall-player:0.1
+    image: hearthstonelike-player:0.1
     restart: unless-stopped
     ports: ["127.0.0.1:9073:9073"]
     volumes:
@@ -16,7 +16,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: emberfall:0.1
+    image: hearthstonelike:0.1
     command: ["--versions", "/content/current"]
     restart: unless-stopped
     ports:
@@ -43,7 +43,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ./grafana:/etc/grafana/provisioning:ro
-      - ./boards:/var/lib/emberfall:ro
+      - ./boards:/var/lib/hearthstonelike:ro
       - grafana:/var/lib/grafana
 volumes:
   players:

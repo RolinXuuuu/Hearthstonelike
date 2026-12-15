@@ -1,4 +1,4 @@
-module emberfall/player
+module hearthstonelike/player
 
 go 1.25.0
 

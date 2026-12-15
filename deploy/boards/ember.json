@@ -1,5 +1,5 @@
 {
-  "uid":"emberfall", "title":"星潮纪 · 独立服", "schemaVersion":40, "refresh":"5s",
+  "uid":"hearthstonelike", "title":"hearthstonelike · 独立服", "schemaVersion":40, "refresh":"5s",
   "time":{"from":"now-30m","to":"now"},
   "panels":[
     {"id":1,"type":"timeseries","title":"活跃房间","gridPos":{"x":0,"y":0,"w":12,"h":8},"targets":[

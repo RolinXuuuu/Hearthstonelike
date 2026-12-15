@@ -1,8 +1,8 @@
-# 星潮纪 · Emberfall v0.1.1
+# hearthstonelike
 
 Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go 玩家数据服和 C++23 对战服。卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
 
-**试玩：** 解压 `out/` 下的 Windows 游戏包，双击 `Play.cmd`。左上角注册账号，在商城用 0 金币补齐所有卡牌，构筑套牌后挑战陪练或创建好友房。也可以直接使用本机套牌试玩。[操作说明](docs_agent/Play.md)
+**试玩：** 解压 Windows 游戏包，双击 `Play.cmd`。在转盘上选择 11 套职业预组之一，点击「挑战陪练」或「好友对战」。[操作说明](docs_agent/Play.md) · [验收里程碑](docs_agent/里程碑.md)
 
 ## 开发导航
 
@@ -25,10 +25,10 @@ Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go �
 . ./tools/env.ps1
 python tools/export.py
 ./tools/build.ps1 -Jobs 4
-dotnet build client/Emberfall.csproj --no-restore
+dotnet build client/hearthstonelike.csproj --no-restore
 dotnet test tests/client/ClientTests.csproj --no-restore
 & $godot --headless --recovery-mode --path client --import
-./tools/package.ps1 -Name Emberfall-local
+./tools/package.ps1 -Name hearthstonelike-local
 ```
 
 `bootstrap.ps1` 将 .NET SDK、Godot 编辑器、Windows 模板和 Luban 放在 `.tools/`。发布和编辑器依赖分别用 `packages.export.lock.json`、`packages.lock.json` 锁定。`build.ps1` 固定 vcpkg 基线和 MSVC 工具集，执行 CTest。首次准备依赖需要网络。重复打包使用不同 `-Name`，避免覆盖正在测试的版本。
@@ -44,16 +44,16 @@ docker compose -f deploy/compose.yml logs -f game
 docker compose -f deploy/compose.yml --profile monitor down
 ```
 
-第一行启动对战服和依赖的玩家数据服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`players` 卷保存账号数据，`exchange` 卷交接入场票和结算，`replays` 卷保存完整对局。可用 `docker cp emberfall-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行。
+第一行启动对战服和依赖的玩家数据服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`players` 卷保存账号数据，`exchange` 卷交接入场票和结算，`replays` 卷保存完整对局。可用 `docker cp hearthstonelike-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行。
 
 远程账号服在反向代理启用 HTTPS，转发数据服 `/v1/`。对战服使用 WSS，通过只读挂载提供 PEM 证书链和私钥，再传入 `--cert 路径 --key 路径 --accounts-only 1`；客户端填写配套的 `https://` 和 `wss://` 地址。指标端口仅保留在管理网络。`--threads 4 --ai 2 --turn 75 --grace 90` 控制 IO 线程数、AI 线程数、回合秒数和断线宽限期。
 
 ## 内容生产
 
-1. 在 [Cards.xlsx](content/config/Cards.xlsx) 修改行，保持已发布 ID 稳定。机制相同的牌复用 `script`、`value`、`count`。两个领袖主动技能和生成物定义在 `content/config/rules.json`。工具链用到的 Luban schema 在 `content/config/schema.xml`。
-2. 运行 `python tools/export.py`。Luban 严格导出 `content/config/cards.json`；客户端只拿 `client/cards.json` 里的公开字段和预组。需要一起维护工作簿和两个生成物。
-3. 新机制参考 [两阶段技能](content/scripts/blessing.lua)。先运行规则、网络、双版本回放测试，再发布只读内容包。切换方式见 [架构说明](docs_agent/游戏架构设计.md)。
-4. 牌面和领袖肖像按 ID 匹配 `client/Media/Art/<id>.webp`，使用正方形构图，主体靠中上方。卡背、徽记在 `client/Media/UI/`，战场和立绘在 `client/Media/World/`。图像、音效来源见 [资源清单](client/Media/Licenses/ArtSources.txt)。
+1. 在 [卡表源文件](content/source/) 维护 `catalogue.json`、`effects.json`、`classes.json` 和 `tokens.json`。职业、技能、预组和普通卡的收藏限制由导出器校验。
+2. 运行 `python -X utf8 tools/export.py` 生成对战服卡表、共享构筑规则和客户端公开数据。用 `python -X utf8 tools/export.py --check` 检查生成物。
+3. 在 [Lua 脚本](content/scripts/) 编排卡效。逐张验证正常结算、边界、网络投影和复播后再开放实战构筑。
+4. 原始卡图在 `art/Cards/`，动态裁切见 [CardIllustrations](client/UI/Common/CardIllustrations.cs)。[Three.js 建模工具](tools/foundry/) 生成英雄、职业徽记、桌台、战场和卡框到 `client/Media/Foundry/`。
 
 ## 验证入口
 

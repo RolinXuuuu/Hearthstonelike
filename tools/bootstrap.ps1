@@ -40,9 +40,9 @@ if(!(Test-Path .tools/editor/Godot_v4.8-stable_mono_win64_console.exe)) {
 Get-Verified godot-license.txt 'https://raw.githubusercontent.com/godotengine/godot/4.8-stable/LICENSE.txt' 'B0435E3B3E4E55238F05F4B306F30524A1B2E20147810D436EAA554FA6855C80'
 Get-Verified godot-copyright.txt 'https://raw.githubusercontent.com/godotengine/godot/4.8-stable/COPYRIGHT.txt' '6ACD88CFABBCDCA0E435CB90B2F90145E06BDD84231B63A420A9EE3585F1A07A'
 . "$PSScriptRoot/env.ps1"
-dotnet restore client/Emberfall.csproj -p:Configuration=ExportRelease -r win-x64 --locked-mode
+dotnet restore client/hearthstonelike.csproj -p:Configuration=ExportRelease -r win-x64 --locked-mode
 if($LASTEXITCODE) {throw 'Export restore failed'}
-dotnet restore client/Emberfall.csproj --locked-mode
+dotnet restore client/hearthstonelike.csproj --locked-mode
 if($LASTEXITCODE) {throw 'Client restore failed'}
 dotnet restore tests/client/ClientTests.csproj --locked-mode
 if($LASTEXITCODE) {throw 'Test restore failed'}

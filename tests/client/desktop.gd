@@ -145,7 +145,7 @@ func fill(placeholder, value):
 func account_flow():
     await click(140,62)
     await wait_frame(.2)
-    await expect("登录星潮纪")
+    await expect("账号登录")
     await click(800,623)
     await wait_frame(.2)
     await expect("创建账号")

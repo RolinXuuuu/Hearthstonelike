@@ -1,4 +1,4 @@
-param([switch]$SkipExport, [string]$Name='Emberfall-0.1.1-win-x64')
+param([switch]$SkipExport, [string]$Name='hearthstonelike-win-x64')
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 . "$PSScriptRoot/env.ps1"
@@ -9,14 +9,15 @@ if(!$SkipExport) {
     New-Item out/game -ItemType Directory -Force | Out-Null
     $start=Get-Date
     $editor=$godot.Replace('_console.exe','.exe')
-    $p=Start-Process $editor -WindowStyle Hidden -PassThru -ArgumentList '--headless --recovery-mode --path client --export-release "Windows Desktop" ../out/game/Emberfall.exe' -RedirectStandardOutput out/export.log -RedirectStandardError out/export.err
+    $p=Start-Process $editor -WindowStyle Hidden -PassThru -ArgumentList '--headless --recovery-mode --path client --export-release "Windows Desktop" ../out/game/hearthstonelike.exe' -RedirectStandardOutput out/export.log -RedirectStandardError out/export.err
     if(!$p.WaitForExit(240000)) {throw 'Godot export timed out. Check out/export.log and out/export.err.'}
     if($p.ExitCode) {throw 'Godot export failed; see out/export.err'}
-    if((Get-Item out/game/Emberfall.pck).LastWriteTime -lt $start) {throw 'Stale game archive'}
-    if(!(Test-Path out/game/data_Emberfall_windows_x86_64/Emberfall.dll)) {throw 'Missing managed client'}
+    foreach($artifact in 'hearthstonelike.pck','data_hearthstonelike_windows_x86_64/hearthstonelike.dll') {
+        if((Get-Item "out/game/$artifact").LastWriteTime -lt $start) {throw "Stale game export: $artifact"}
+    }
 }
 New-Item -Type Directory "$dest/config","$dest/licenses" | Out-Null
-Copy-Item out/game/* $dest -Recurse
+Copy-Item out/game/hearthstonelike.exe,out/game/hearthstonelike.pck,out/game/data_hearthstonelike_windows_x86_64 $dest -Recurse
 Copy-Item out/win/ember_server.exe,out/win/ember_player.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs_agent/Play.md $dest
 Copy-Item content/config/*.json "$dest/config"
 Copy-Item content/scripts $dest -Recurse
