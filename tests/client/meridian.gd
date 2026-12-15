@@ -277,9 +277,14 @@ func wind(stage):
     if not vanes.visible or absf(rest-wheel.rotation.z)<1.2 or light.get_shader_parameter("phase")>.6:
         return fail("Missing escapement or light")
     await screenshot("escapement")
+    # The PNG write can consume the next frame's entire time budget.
+    await process_frame
+    await RenderingServer.frame_post_draw
     click(at)
+    if light.get_shader_parameter("phase")!=0.: return fail("Key did not retrigger")
     await create_timer(.1).timeout
-    if light.get_shader_parameter("phase")>.24: return fail("Failed to restart")
+    await RenderingServer.frame_post_draw
+    if light.get_shader_parameter("phase")<=0. or light.get_shader_parameter("phase")>.24: return fail("Failed to restart")
     pointer(outside,"move")
     await create_timer(1.2).timeout
     if vanes.visible or light.get_shader_parameter("phase")<1: return fail("Key did not settle")

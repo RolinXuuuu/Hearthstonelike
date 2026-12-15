@@ -35,6 +35,7 @@ internal sealed class WindingKey
         spin?.Kill();ui.Sound("f1_wind",-15);
         var from=wheel.Rotation.Z;
         shutters.Visible=true;
+        pulse.SetShaderParameter("phase",0f);
         spin=wheel.CreateTween();
         spin.TweenMethod(Callable.From<float>(t=>{
             float turn=1-Mathf.Pow(1-t,3);
@@ -55,10 +56,10 @@ internal sealed class WindingKey
             armed=!ui.Selecting && !ui.ModalOpen;
             if(armed)Push(-.19f,1.35f);
         };
-        button.ButtonUp+=()=>{
-            if(!armed)return;
-            armed=false;Push(-.07f,0);
-            if(!ui.Selecting && !ui.ModalOpen && button.IsHovered())Wind(ui);
+        button.ButtonUp+=()=>Push(-.07f,0);
+        button.Pressed+=()=>{
+            if(armed && !ui.Selecting && !ui.ModalOpen)Wind(ui);
+            armed=false;
         };
         button.TreeExiting+=()=>{if(GodotObject.IsInstanceValid(key))Push(-.07f,0);};
     }
