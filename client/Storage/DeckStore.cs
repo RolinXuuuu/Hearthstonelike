@@ -9,7 +9,8 @@ public static class DeckStore
     {
         if (!File.Exists(path)) return source.Defaults();
         var decks = JsonSerializer.Deserialize<List<Deck>>(File.ReadAllText(path));
-        if (decks == null || decks.Count == 0 || decks.Any(d=>d == null || d.Cards == null || d.Name == null || d.Faction is not (1 or 2)))
+        if (decks == null || decks.Count == 0 || decks.Any(d=>d == null || d.Cards == null || d.Name == null ||
+            !source.Roster.Valid(d.Faction,d.Cards,false)))
             throw new InvalidDataException("套牌文件格式错误");
         return decks;
     }

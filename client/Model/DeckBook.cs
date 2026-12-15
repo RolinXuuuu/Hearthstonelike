@@ -6,11 +6,12 @@ public sealed class DeckBook(Catalogue catalogue, List<Deck> decks)
     int localIndex, accountIndex;
 
     public IReadOnlyDictionary<int, Card> Cards { get; } = catalogue.Cards.ToDictionary(c => c.Id);
+    public Roster Roster { get; } = catalogue.Roster;
     public Profile? Account { get; private set; }
     public IReadOnlyList<Deck> Decks => Account?.Decks ?? local;
     public int Selected => Account == null ? localIndex : accountIndex;
     public Deck Current => Decks[Selected];
-    public int Owned(int id) => Account?.Owned.GetValueOrDefault(id) ?? 2;
+    public int Owned(int id) => Account?.Owned.GetValueOrDefault(id) ?? Cards.GetValueOrDefault(id)?.Limit ?? 0;
 
     public void Cycle(int step)
     {
@@ -34,6 +35,8 @@ public sealed class DeckBook(Catalogue catalogue, List<Deck> decks)
         if (Account != null || (original != null && original != Current))
             throw new InvalidOperationException("Not editing the current local deck.");
 
+        if (draft != null && !Roster.Valid(draft.Faction, draft.Cards, false))
+            throw new InvalidDataException("套牌不符合职业构筑规则");
         var next = local.ToList();
         int index = localIndex;
         if (draft == null) {

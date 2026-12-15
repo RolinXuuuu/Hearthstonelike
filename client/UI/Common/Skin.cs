@@ -12,7 +12,16 @@ internal sealed partial class UiSkin
         Aqua=new("78e7ff"), Jade=new("a6fa8c"), Coral=new("ff9873"), Parchment=new("f8d8a0");
     readonly Dictionary<string,Texture2D> textures=[];
     readonly Dictionary<(V,Color,Color,float,float,bool,bool,bool),ShaderMaterial> metals=[];
-    public static readonly string[] Factions=["中立","烬日","澜庭"], Leaders=["","昼冕","朔月"];
+    public static readonly Dictionary<int,string> Factions=new() { [0]="中立" };
+    public static readonly Dictionary<int,string> Leaders=[];
+    static readonly Dictionary<int,Color> ClassColors=[];
+    public static void ConfigureClasses(Ember.Model.Roster roster) {
+        foreach(var hero in roster.Heroes.Values) {
+            Factions[hero.Id]=hero.Name;
+            Leaders[hero.Id]=hero.Hero;
+            ClassColors[hero.Id]=new Color(hero.Color);
+        }
+    }
     readonly Control root;
     readonly SoundPlayer audio;
     public readonly Font titleFont,bold,digits;

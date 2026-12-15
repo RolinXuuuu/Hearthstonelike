@@ -30,21 +30,21 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
         grid=ui.Group(0,0,1600,900);
         var p=book.Account!;
         var cards=book.Cards.Values.Where(c=>p.Prices.ContainsKey(c.Id)).OrderBy(c=>c.Cost).ThenBy(c=>c.Id).ToList();
-        int total=cards.Sum(c=>book.Owned(c.Id));
-        ui.Text($"已收集   {total} / {cards.Count*2} 张",919,24,230,54,21,Ivory,grid,face:ui.bold,outline:4);
+        int total=cards.Sum(c=>book.Owned(c.Id)),capacity=cards.Sum(c=>c.Limit);
+        ui.Text($"已收集   {total} / {capacity} 张",905,24,260,54,20,Ivory,grid,face:ui.bold,outline:4);
         ui.Text($"{p.Gold} 金币",1147,24,157,54,24,Gold,grid,face:ui.bold,outline:4);
         if(shop) {
             var fill=ui.Btn("一键补齐 · 0 金币",1315,22,246,58,()=>buy(0,0),true,20,grid,"sparkles");
-            Disable(fill,!cards.Any(c=>p.Prices[c.Id]==0 && book.Owned(c.Id)<2));
+            Disable(fill,!cards.Any(c=>p.Prices[c.Id]==0 && book.Owned(c.Id)<c.Limit));
         } else ui.Btn("前往商城",1315,22,246,58,()=>Open(true),true,21,grid,"sparkles");
-        for(int i=-1;i<=2;i++) {
-            int f=i;
-            ui.Btn(f==-1?"全部":Factions[f],38+128*(f+1),105,117,45,()=>{group=f;page=0;Draw();},group==f,18,grid);
+        int slot=0;
+        foreach(int f in new[]{-1,0}.Concat(book.Roster.Heroes.Keys)) {
+            ui.Btn(f==-1?"全部":Factions[f],35+107*slot++,105,103,45,()=>{group=f;page=0;Draw();},group==f,17,grid);
         }
-        if(shop)ui.Btn("未集齐",568,105,132,45,()=>{missing=!missing;page=0;Draw();},missing,18,grid);
-        ui.Note=ui.Text("",750,101,800,53,20,Gold,grid,HorizontalAlignment.Right,ui.bold,outline:4);
-        var result=cards.Where(c=>(shop?(!missing || book.Owned(c.Id)<2):book.Owned(c.Id)>0) &&
-            (group<0 || c.Faction==group) && (c.Name.Contains(term)||c.Text.Contains(term))).ToList();
+        if(shop)ui.Btn("未集齐",1433,105,126,45,()=>{missing=!missing;page=0;Draw();},missing,18,grid);
+        ui.Note=ui.Text("",980,814,566,53,20,Gold,grid,HorizontalAlignment.Right,ui.bold,outline:4);
+        var result=cards.Where(c=>(shop?(!missing || book.Owned(c.Id)<c.Limit):book.Owned(c.Id)>0) &&
+            (group<0 || c.ClassIds.Contains(group)) && (c.Name.Contains(term)||c.Text.Contains(term))).ToList();
         int last=Math.Max(0,(result.Count-1)/Size);
         page=Math.Clamp(page,0,last);
         int k=0;
@@ -55,14 +55,14 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
             ui.Face(c,0,0,180,card,owned);
             ui.Hover(card,c);
             card.MouseDefaultCursorShape=Control.CursorShape.Arrow;
-            if(shop && owned<2) {
+            if(shop && owned<c.Limit) {
                 var button=ui.Btn($"{price} 金币",x,y+259,180,43,()=>buy(c.Id,owned+1),true,18,grid,"plus");
                 button.TooltipText="领取一张"+c.Name;
                 Disable(button,price>p.Gold);
-            } else ui.Text(owned==2?"已集齐":"已收集  1 / 2",x,y+259,180,43,19,owned==2?Jade:Gold,grid,face:ui.bold,outline:4);
+            } else ui.Text(owned==c.Limit?"已集齐":$"已收集  {owned} / {c.Limit}",x,y+259,180,43,19,owned==c.Limit?Jade:Gold,grid,face:ui.bold,outline:4);
             k++;
         }
-        if(result.Count==0)ui.Text(missing && total==cards.Count*2?"已集齐全部卡牌":"未找到卡牌",400,360,800,140,33,Dim,grid,face:ui.bold);
+        if(result.Count==0)ui.Text(missing && total==capacity?"已集齐全部卡牌":"未找到卡牌",400,360,800,140,33,Dim,grid,face:ui.bold);
         Disable(ui.Tool("chevron-left","上一页",648,809,57,()=>{page--;Draw();},grid),page==0);
         Disable(ui.Tool("chevron-right","下一页",895,809,57,()=>{page++;Draw();},grid),page==last);
         ui.Text($"{page+1}  /  {last+1}",709,809,182,57,25,Ivory,grid,face:ui.digits,outline:4);

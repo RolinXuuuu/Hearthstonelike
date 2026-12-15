@@ -25,7 +25,8 @@ public partial class Main : Control
 
     public override void _Ready() {
         var source=Catalogue.Parse(Godot.FileAccess.GetFileAsString("res://cards.json"));
-        deckPath=ProjectSettings.GlobalizePath("user://decks.json");
+        UiSkin.ConfigureClasses(source.Roster);
+        deckPath=ProjectSettings.GlobalizePath("user://hearthstonelike.decks.json");
         string issue="";
         try {book=new DeckBook(source,DeckStore.Load(deckPath,source));}
         catch(Exception ex) when(ex is IOException or System.Text.Json.JsonException or InvalidDataException) {

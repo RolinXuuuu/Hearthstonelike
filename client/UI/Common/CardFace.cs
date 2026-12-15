@@ -8,10 +8,10 @@ namespace Ember.UI;
 internal sealed partial class UiSkin
 {
     Control? preview, previewOwner;
-    public static Color Accent(int f)=>f switch {1=>new Color("ffae62"),2=>Aqua,_=>Gold};
-    public static Color Suit(int f)=>f switch {1=>new Color("893424"),2=>new Color("185178"),_=>new Color("493f51")};
+    public static Color Accent(int f)=>ClassColors.GetValueOrDefault(f,Gold);
+    public static Color Suit(int f)=>f==0?new Color("493f51"):Ink.Lerp(Accent(f),.38f);
     public static string CardBack(int faction)=>faction==2?"UI/frost_back":"UI/back";
-    static string Role(Card c)=>c.Kind switch {"unit"=>"单位","secret"=>"伏线","relic"=>"遗物","power"=>"技能",_=>"法术"};
+    static string Role(Card c)=>c.Kind switch {"unit"=>"随从","secret"=>"奥秘","weapon"=>"武器","location"=>"地标","hero"=>"英雄","power"=>"技能",_=>"法术"};
     readonly Dictionary<(string,int,float),string> descriptions=[];
     string Lines(string text,int font,float width) {
         var key=(text,font,width);

@@ -1,0 +1,55 @@
+extends SceneTree
+
+func _initialize():
+    run.call_deferred()
+
+func click(x, y):
+    var point = Vector2(x, y) * Vector2(root.size) / Vector2(1600, 900)
+    var motion = InputEventMouseMotion.new()
+    motion.position = point
+    motion.global_position = point
+    root.push_input(motion)
+    for down in [true, false]:
+        var event = InputEventMouseButton.new()
+        event.position = point
+        event.global_position = point
+        event.button_index = MOUSE_BUTTON_LEFT
+        event.pressed = down
+        root.push_input(event)
+    await create_timer(.28).timeout
+
+func expect(text):
+    for label in root.find_children("*", "Label", true, false):
+        if label.is_visible_in_tree() and label.text == text:
+            return true
+    push_error("Missing UI text: " + text)
+    quit(1)
+    return false
+
+func shot(filename):
+    var path = OS.get_environment("CLASS_SCREENSHOTS")
+    if path != "":
+        await RenderingServer.frame_post_draw
+        if root.get_texture().get_image().save_png(path.path_join(filename + ".png")) != OK:
+            quit(1)
+
+func run():
+    var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
+    var main = load("res://Main.tscn").instantiate()
+    root.add_child(main)
+    await create_timer(.65).timeout
+    await click(1150, 748)
+    if not expect("保存套牌"): return
+    for i in data.classes.size():
+        var hero = data.classes[i]
+        await click(1474, 49)
+        if not expect("新建套牌") or not expect(hero.power.name): return
+        if i == 0: await shot("class-picker")
+        await click(398 + (i % 4) * 268, 278 + floori(i / 4.0) * 187)
+        if not expect(hero.name + "   ·   " + hero.hero) or not expect("待调整     0 / 30"): return
+        await click(307, 125)
+        await click(124, 287)
+        if not expect("待调整     1 / 30"): return
+        print("PASS ", hero.name, " ", hero.power.name)
+    await shot("death-knight-builder")
+    quit(0)

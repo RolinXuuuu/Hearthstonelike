@@ -27,24 +27,49 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         search.TextChanged+=s=>{term=s.Trim();offset=0;Grid();};
         var name=ui.Field(draft.Name,"套牌名称",1157,24,274,54,12);
         name.TextChanged+=s=>draft=draft with{Name=s};
-        ui.Tool("plus","新建",1447,24,54,()=>{creating=true;draft=new("新套牌",draft.Faction,[]);Editor();});
+        ui.Tool("plus","新建",1447,24,54,()=>ChooseClass(true));
         ui.Tool("copy","复制套牌",1517,24,54,()=>{creating=true;draft=draft with{Name=draft.Name[..Math.Min(9,draft.Name.Length)]+"副本"};Editor();});
-        for(int n=1;n<=2;n++) {
-            int f=n;
-            ui.Btn(Factions[f],1156+(n-1)*161,99,153,51,()=>{
-                if(f==draft.Faction)return;
-                draft=new(draft.Name,f,draft.Cards.Where(id=>book.Cards.GetValueOrDefault(id)?.Faction==0).ToList());
-                group=-1;offset=0;Editor();
-            },draft.Faction==f,19,icon:f==1?"sun":"moon");
-        }
+        var hero=book.Roster.Heroes[draft.Faction];
+        var change=ui.Btn($"{hero.Name}   ·   {hero.Hero}",1156,99,332,51,()=>ChooseClass(false),true,19,icon:"shuffle");
+        change.TooltipText=$"切换职业\n{hero.Power.Name}  {hero.Power.Cost} 费\n{hero.Power.Text}";
         ui.Tool("rotate-ccw","清空套牌",1506,97,54,()=>ui.Confirm("清空套牌？","清空",()=>{draft.Cards.Clear();Grid();}));
         Grid();
+    }
+    void ChooseClass(bool newDeck) {
+        var frame=ui.Dialog(newDeck?"新建套牌":"切换职业",1152,700);
+        int i=0;
+        foreach(var hero in book.Roster.Heroes.Values) {
+            float x=47+(i%4)*268, y=103+(i/4)*187;
+            i++;
+            var pick=ui.Hit(x,y,254,171,()=>{
+                ui.CloseModal();
+                if(!newDeck && draft.Faction==hero.Id)return;
+                var next=newDeck?new Deck("新套牌",hero.Id,[]):draft.ChangeClass(hero.Id,book);
+                void Switch(){
+                    draft=next;creating|=newDeck;group=filter=-1;offset=0;term="";Editor();
+                }
+                int removed=draft.Cards.Count-next.Cards.Count;
+                if(!newDeck && removed>0)ui.Confirm($"移除 {removed} 张职业牌？","切换",Switch);
+                else Switch();
+            },frame);
+            var accent=Accent(hero.Id);
+            ui.Plate(0,0,254,171,Suit(hero.Id),pick,12,4,false,draft.Faction==hero.Id?Gold:accent);
+            ui.Text(hero.Name,16,10,150,37,24,Ivory,pick,HorizontalAlignment.Left,ui.bold,2);
+            ui.Text(hero.Hero,159,10,78,37,19,accent,pick,HorizontalAlignment.Right,ui.bold,2);
+            ui.RectAt(16,52,222,2,accent,pick);
+            ui.Stat("energy",hero.Power.Cost,33,80,34,pick);
+            ui.Text(hero.Power.Name,61,60,177,40,19,Gold,pick,HorizontalAlignment.Left,ui.bold,2);
+            var desc=ui.Text(hero.Power.Text,16,100,222,59,16,Ivory,pick,HorizontalAlignment.Left);
+            desc.AutowrapMode=TextServer.AutowrapMode.Arbitrary;
+            pick.MouseEntered+=()=>pick.Modulate=new Color(1.3f,1.3f,1.3f);
+            pick.MouseExited+=()=>pick.Modulate=Colors.White;
+        }
     }
     void Grid() {
         ui.HidePreview();int scroll=GodotObject.IsInstanceValid(library)?library!.ScrollVertical:0;
         if(grid!=null) {grid.Hide();grid.QueueFree();}
         grid=ui.Group(0,0,1600,900);
-        var result=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0 && (group<0||c.Faction==group) && (filter<0||Math.Min(7,c.Cost)==filter) &&
+        var result=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0 && (group<0||c.ClassIds.Contains(group)) && (filter<0||Math.Min(7,c.Cost)==filter) &&
             (c.Name.Contains(term)||c.Text.Contains(term))).OrderBy(c=>c.Cost).ThenBy(c=>c.Id).ToList();
         foreach(var (label,f,k) in new[]{("全部",-1,0),("中立",0,1),(Factions[draft.Faction],draft.Faction,2)})
             ui.Btn(label,43+108*k,106,104,47,()=>{group=f;offset=0;Grid();},group==f,18,grid);
@@ -62,8 +87,8 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         foreach(var (c,k) in result.Skip(offset).Take(size).Select((c,k)=>(c,k))) {
             int count=draft.Cards.Count(id=>id==c.Id);
             var b=ui.Hit(52+211*(k%5),188+292*(k/5),183,259,()=>{
-                if(draft.Add(c,book.Owned(c.Id))){ui.Sound("select");Grid();}
-                else ui.Notify(count>=2?"同名牌最多两张":count>=book.Owned(c.Id)?"持有张数不足":"套牌已满");
+                if(draft.Add(c,book)){ui.Sound("select");Grid();}
+                else ui.Notify(draft.AddError(c,book)!);
             },grid);
             ui.Face(c,0,0,183,b,count);ui.Hover(b,c);
             if(book.Account!=null)ui.Text($"已用 {count} / {book.Owned(c.Id)}",0,258,183,30,16,Dim,b,face:ui.bold,outline:3);
@@ -102,6 +127,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
     }
     void SaveDeck(){
         if(string.IsNullOrWhiteSpace(draft.Name)){ui.Notify("请填写名称");return;}
+        if(!book.Roster.Valid(draft.Faction,draft.Cards,false)){ui.Notify("请检查职业和符文限制");return;}
         Store(creating?null:book.Current,draft);
     }
 }

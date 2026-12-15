@@ -57,16 +57,22 @@ public class FlowTests
         Assert.False(BattleChecks.CanSubmit(v,v,false,false,cmd));
     }
     [Fact] public void PresetsAreLegal() {
-        var data=source.Cards.ToDictionary(c=>c.Id);
-        Assert.Equal(60,source.Cards.Count(c=>c.Id>=10001));
-        Assert.All(source.Defaults(),d=>Assert.True(d.Valid(data)));
+        var book=new DeckBook(source,source.Defaults());
+        Assert.Equal(673,source.Roster.Rules.Count);
+        Assert.Equal(11,book.Decks.Count);
+        Assert.All(book.Decks,d=>Assert.True(d.Playable(book)));
     }
     [Fact] public void CopyLimitsAndFaction() {
         var d=new Deck("test",1,[]);
-        var first=source.Cards.First();
-        Assert.True(d.Add(first)); Assert.True(d.Add(first)); Assert.False(d.Add(first));
-        Assert.False(d.Add(source.Cards.First(c=>c.Faction==2)));
+        var book=new DeckBook(source,source.Defaults());
+        var first=book.Cards[1000401];
+        Assert.True(d.Add(first,book)); Assert.True(d.Add(first,book)); Assert.False(d.Add(first,book));
+        Assert.False(d.Add(source.Cards.First(c=>c.Faction==2),book));
         d.Copy().Cards.Clear(); Assert.Equal(2,d.Cards.Count);
+        Assert.True(d.Add(book.Cards[1001147],book));
+        Assert.False(d.Add(book.Cards[1001147],book));
+        Assert.False(d.Add(book.Cards[9101],book));
+        Assert.False(d.Add(book.Cards[9008],book));
     }
     [Fact] public void AccountDecksRespectOwnedCopiesAndLocalPlayIsSeparate() {
         var local=source.Defaults();
@@ -78,19 +84,22 @@ public class FlowTests
         owned[card.Id]=1;
         Assert.NotNull(LobbyChecks.EntryError(book,Op.Bot,""));
         cloud[0].Cards.Remove(card.Id);
-        Assert.False(cloud[0].Add(card,book.Owned(card.Id)));
+        Assert.False(cloud[0].Add(card,book));
         book.UseLocal();
         Assert.Null(LobbyChecks.EntryError(book,Op.Bot,""));
         Assert.Equal(2,book.Owned(card.Id));
     }
-    [Fact] public void MissingCardRemainsInDraft() {
+    [Fact] public void RejectInvalidFilesButAllowIncompleteDrafts() {
         string path=Path.GetTempFileName();
         try {
             var decks=source.Defaults();decks[0].Cards[0]=89999;
             DeckStore.Save(path,decks);
-            var loaded=DeckStore.Load(path,source)[0];
-            Assert.False(loaded.Valid(source.Cards.ToDictionary(c=>c.Id)));
-            Assert.Equal(89999,loaded.Cards[0]);
+            Assert.Throws<InvalidDataException>(()=>DeckStore.Load(path,source));
+            decks[0].Cards.Clear();
+            DeckStore.Save(path,decks);
+            var loaded=DeckStore.Load(path,source);
+            Assert.Empty(loaded[0].Cards);
+            Assert.Equal(11,loaded[^1].Faction);
         } finally {File.Delete(path);}
     }
     [Fact] public void ReconnectAndSkipDiscardOldAnimations() {

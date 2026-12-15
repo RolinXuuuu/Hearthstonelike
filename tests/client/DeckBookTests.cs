@@ -37,12 +37,12 @@ public class DeckBookTests
         var draft = first.Copy() with { Name = "new" };
         Assert.Throws<IOException>(() => book.SaveLocal(null, draft, _ => throw new IOException()));
         Assert.Same(first, book.Current);
-        Assert.Equal(2, book.Decks.Count);
-        book.SaveLocal(null, draft, next => Assert.Same(draft, next[2]));
+        Assert.Equal(11, book.Decks.Count);
+        book.SaveLocal(null, draft, next => Assert.Same(draft, next[11]));
         Assert.Same(draft, book.Current);
         var edited = draft with { Name = "edited" };
-        book.SaveLocal(draft, edited, next => Assert.Same(edited, next[2]));
-        book.SaveLocal(edited, null, next => Assert.Equal(2, next.Count));
+        book.SaveLocal(draft, edited, next => Assert.Same(edited, next[11]));
+        book.SaveLocal(edited, null, next => Assert.Equal(11, next.Count));
         Assert.Same(first, book.Current);
     }
 

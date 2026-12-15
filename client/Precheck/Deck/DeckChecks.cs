@@ -4,21 +4,33 @@ namespace Ember.Precheck;
 
 public static class DeckChecks
 {
-    public static bool Allowed(this Deck deck,Card c) =>
-        c.Id >= 10001 && (c.Faction == 0 || c.Faction == deck.Faction);
-
-    public static bool Add(this Deck deck,Card c,int owned=2)
+    public static Deck ChangeClass(this Deck deck,int hero,DeckBook book)
     {
-        if (!deck.Allowed(c) || deck.Cards.Count >= 30 || deck.Cards.Count(x => x == c.Id) >= Math.Min(owned,2)) return false;
+        if(!book.Roster.Heroes.ContainsKey(hero)) throw new ArgumentOutOfRangeException(nameof(hero));
+        return deck with {Faction=hero, Cards=deck.Cards.Where(id=>book.Roster.Rules[id].Allows(hero)).ToList()};
+    }
+
+    public static bool Allowed(this Deck deck,Card c) =>
+        c.Limit > 0 && (c.ClassIds.Contains(0) || c.ClassIds.Contains(deck.Faction));
+
+    public static string? AddError(this Deck deck,Card c,DeckBook book)
+    {
+        if (!deck.Allowed(c)) return "职业不符";
+        int count=deck.Cards.Count(x => x == c.Id);
+        if (count >= c.Limit) return c.Limit == 1 ? "传说卡限一张" : "同名牌限两张";
+        if (count >= book.Owned(c.Id)) return "持有张数不足";
+        if (deck.Cards.Count >= 30) return "套牌已满";
+        if (!book.Roster.Valid(deck.Faction, [..deck.Cards, c.Id], false)) return "符文组合冲突";
+        return null;
+    }
+
+    public static bool Add(this Deck deck,Card c,DeckBook book)
+    {
+        if(deck.AddError(c,book) != null) return false;
         deck.Cards.Add(c.Id);
         return true;
     }
 
     public static bool Playable(this Deck deck,DeckBook book) =>
-        deck.Valid(book.Cards) && deck.Cards.GroupBy(x=>x).All(g=>g.Count()<=book.Owned(g.Key));
-
-    public static bool Valid(this Deck deck,IReadOnlyDictionary<int,Card> data) =>
-        deck.Faction is 1 or 2 && deck.Cards.Count == 30 &&
-        deck.Cards.All(id => data.TryGetValue(id, out var c) && deck.Allowed(c)) &&
-        deck.Cards.GroupBy(x => x).All(g => g.Count() <= 2);
+        book.Roster.Valid(deck.Faction, deck.Cards, true) && deck.Cards.GroupBy(x=>x).All(g=>g.Count()<=book.Owned(g.Key));
 }

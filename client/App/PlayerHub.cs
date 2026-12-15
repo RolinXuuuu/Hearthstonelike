@@ -51,7 +51,7 @@ internal sealed class PlayerHub : IPlayerMenu, IDisposable
         int before=book.Account!.Owned.Values.Sum();
         Request(()=>api.Purchase(id,target),p=>{
             book.ApplyProfile(p);collection.Draw();ui.Sound("select");
-            ui.Notify(id==0?$"已补齐 {p.Owned.Values.Sum()-before} 张卡牌":$"{book.Cards[id].Name}   ·   已收集 {book.Owned(id)} / 2");
+            ui.Notify(id==0?$"已补齐 {p.Owned.Values.Sum()-before} 张卡牌":$"{book.Cards[id].Name}   ·   已收集 {book.Owned(id)} / {book.Cards[id].Limit}");
         },dimScreen:false);
     }
     public void Save(Deck? original,Deck? draft) {
