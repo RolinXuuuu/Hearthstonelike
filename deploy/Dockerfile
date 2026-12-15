@@ -4,6 +4,7 @@ COPY server/player/go.mod server/player/go.sum ./
 RUN go mod download
 COPY server/player/*.go ./
 COPY content/config/*.json /src/content/config/
+COPY tests/content/decks.json /src/tests/content/
 RUN go test ./... && CGO_ENABLED=0 go build -trimpath -o /ember_player . && mkdir /player-data /player-exchange
 FROM scratch AS player
 WORKDIR /game

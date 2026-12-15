@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {"name":"empty draft","classId":11,"cards":[],"valid":true},
+    {"name":"unknown class","classId":12,"cards":[],"valid":false},
+    {"name":"neutral is not a hero","classId":0,"cards":[],"valid":false},
+    {"name":"wrong class","classId":2,"cards":[1000401],"valid":false},
+    {"name":"two copies","classId":1,"cards":[1000401,1000401],"valid":true},
+    {"name":"three copies","classId":1,"cards":[1000401,1000401,1000401],"valid":false},
+    {"name":"neutral","classId":11,"cards":[1001372],"valid":true},
+    {"name":"one legendary","classId":1,"cards":[1001147],"valid":true},
+    {"name":"two legendary","classId":1,"cards":[1001147,1001147],"valid":false},
+    {"name":"blood and two frost shared","classId":11,"cards":[1111321,1111321,1117027,1117027],"valid":true},
+    {"name":"unknown card","classId":1,"cards":[-1],"valid":false},
+    {"name":"hero powers cannot be collected","classId":2,"cards":[9102],"valid":false},
+    {"name":"dual class first","classId":4,"cards":[2000001],"valid":true},
+    {"name":"dual class second","classId":7,"cards":[2000001],"valid":true},
+    {"name":"dual class mismatch","classId":9,"cards":[2000001],"valid":false},
+    {"name":"incompatible runes","classId":11,"cards":[1111321,2000002],"valid":false}
+  ],
+  "fixtures":[
+    {"id":2000001,"classIds":[4,7],"limit":2,"runes":[0,0,0]},
+    {"id":2000002,"classIds":[11],"limit":2,"runes":[0,3,0]}
+  ]
+}
