@@ -53,14 +53,15 @@ async def run(args):
         await battle(socket)
         done.set()
 
-    output = ROOT / 'out' / ('meridian-' + args.resolution)
+    output = ROOT / 'out' / ('meridian-' + args.resolution + ('-uncapped' if args.uncapped else ''))
     output.mkdir(parents=True, exist_ok=True)
     async with serve(handler, '127.0.0.1', 0) as server:
         port = server.sockets[0].getsockname()[1]
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, APPDATA=home, XDG_DATA_HOME=home, BATTLE_SHOTS=str(output))
             log = output / 'client.log'
-            game = await asyncio.create_subprocess_exec(args.godot, '--path', str(ROOT/'client'), '--log-file', str(log),
+            flags = ['--disable-vsync', '--max-fps', '0'] if args.uncapped else []
+            game = await asyncio.create_subprocess_exec(args.godot, *flags, '--path', str(ROOT/'client'), '--log-file', str(log),
                 '--resolution', args.resolution, '--script', str(Path(__file__).with_suffix('.gd').resolve()),
                 '--', '--scene=play', f'--server=ws://127.0.0.1:{port}', env=env,
                 creationflags=0x08000000 if os.name == 'nt' else 0)
@@ -81,4 +82,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
+    parser.add_argument('--uncapped', action='store_true')
     asyncio.run(run(parser.parse_args()))

@@ -38,6 +38,7 @@ public partial class Main : Control
         ui=new UiSkin(this,launch.Autoplay);
         ui.Illustrations.Configure(source.Cards);
         settings=new SettingsDialog(ui,launch.Server,launch.PlayerServer,()=>book.Account!=null);
+        settings.LoadDisplay();
         player=new PlayerHub(ui,book,settings,()=>home.Show());
         lobby=new LobbyPage(ui,Join,Back);
         var editor=new DeckEditor(ui,book,()=>home.Show(),Store);

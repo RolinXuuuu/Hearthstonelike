@@ -31,6 +31,9 @@ func run():
     var armor = root.find_children("Armor", "Label", true, false).map(func(label): return label.text)
     if not armor.has("2") or not armor.has("8"): return fail("Armor did not reach both heroes")
     await screenshot("full-board")
+    print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
+        " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+        " primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
     var spans = []
     for i in 180:
         var start = Time.get_ticks_usec()

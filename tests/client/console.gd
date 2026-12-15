@@ -49,6 +49,21 @@ func esc():
         root.push_input(key)
     await create_timer(.27).timeout
 
+func check_display():
+    for box in root.find_children("*", "CheckBox", true, false):
+        if not box.is_visible_in_tree() or box.text != "垂直同步": continue
+        var center = box.get_global_rect().get_center()
+        for enabled in [true, false]:
+            if box.button_pressed == enabled: return false
+            await click(center.x, center.y)
+            var config = ConfigFile.new()
+            if config.load("user://display.cfg") != OK: return false
+            if config.get_value("display", "vsync") != enabled or box.button_pressed != enabled: return false
+            if (DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED) != enabled: return false
+        print("PASS vsync switch and persistence")
+        return true
+    return false
+
 func run():
     var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
     root.add_child(load("res://Main.tscn").instantiate())
@@ -103,6 +118,10 @@ func run():
             [1284,55,"账号登录"],[1424,55,"账号登录"],[1542,55,"设置"],[1276,733,"保存套牌"]]:
         await click(entry[0],entry[1])
         if not expect(entry[2]): return
+        if entry[2] == "设置" and not await check_display():
+            push_error("Failed to switch vsync or persist the display setting")
+            quit(1)
+            return
         if entry[2] == "保存套牌" and not expect("战士   ·   铸锋"): return
         await esc()
         if not expect("挑战陪练"): return
