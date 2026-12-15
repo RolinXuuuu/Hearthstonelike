@@ -169,7 +169,10 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& card=b.cards.at(p.hand[i]);
         if(card.script=="pending" || card.cost>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && p.secret) || (card.script=="copy" && p.board.size()>=fieldCap)) continue;
+        const auto start=out.size();
         targets(Move::Play,i,card.target);
+        if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
+            out.push_back({Move::Play,i});
     }
     const auto& power=b.power(p.faction);
     const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit";

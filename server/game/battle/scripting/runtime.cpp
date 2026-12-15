@@ -25,6 +25,13 @@ struct Invocation {
     const Bundle& b;
     Skill skill;
     std::vector<Action>& result;
+    int query(const std::string& key) const {
+        const auto& p=state.players[skill.side];
+        if(key=="beast") return std::ranges::any_of(p.board,[](const Unit& u){return u.flags&Beast;});
+        if(key=="hand") return int(p.hand.size());
+        if(key=="at_cap") return p.crystals>=manaCap;
+        throw std::runtime_error("unknown skill query");
+    }
     std::vector<int> allies() const {
         std::vector<int> ids;
         for(auto& u:state.players[skill.side].board) ids.push_back(u.id);
@@ -62,10 +69,15 @@ struct Invocation {
         else if(op=="draw") {
             if(n>32) throw std::runtime_error("draw budget");
             for(int i=0;i<n;i++) result.emplace_back(Draw{side});
-        } else if(op=="wave") {
+        } else if(op=="wave" || op=="enemies" || op=="all_units" || op=="everyone") {
             Damage batch;
             const int amount=damage();
-            for(auto& u:state.players[1-side].board) batch.hits.emplace_back(u.id,amount);
+            for(int owner:{1-side,side}) {
+                if(owner==side && op!="all_units" && op!="everyone") continue;
+                if(op=="everyone" || op=="enemies") batch.hits.emplace_back(leader(owner),amount);
+                for(auto& u:state.players[owner].board) batch.hits.emplace_back(u.id,amount);
+            }
+            if(card.flags&LifeSteal) batch.drain=leader(side);
             result.emplace_back(std::move(batch));
         } else if(op=="attack") result.emplace_back(Modify{id,n,0});
         else if(op=="life") result.emplace_back(Modify{id,0,n});
@@ -75,7 +87,8 @@ struct Invocation {
             if(op=="summon") result.emplace_back(Summon{side,n,0,false});
             else result.emplace_back(Transform{id,n});
         } else if(op=="add") {
-            if(!b.cards.contains(n) || n<10001) throw std::runtime_error("invalid generated card");
+            if(!b.cards.contains(n) || b.cards.at(n).kind=="power" || b.cards.at(n).script=="pending")
+                throw std::runtime_error("invalid generated card");
             result.emplace_back(AddCard{side,n});
         } else if(op=="target") ask<ChooseTarget>(n,id,allies());
         else if(op=="discover") {
@@ -97,7 +110,7 @@ struct Invocation {
 // All capabilities cross this boundary as primitives. The script cannot access
 // libraries, global tables, the engine object or the RNG implementation.
 constexpr auto prelude=R"lua(
-return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect)
+return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect, query)
     local _ENV <const> = nil
     local ctx = {source=source,target=target,foe=foe,self=3-foe,step=step,answer=answer,carry=carry}
     function ctx:restore(id,n) emit('restore',id,n) end
@@ -123,6 +136,10 @@ return function(emit, random, allies, prototype, source, target, foe, step, answ
     end
     function ctx:damage(id,n) emit('damage',id,n) end
     function ctx:wave(n) emit('wave',0,n) end
+    function ctx:area(scope,n) emit(scope,0,n) end
+    function ctx:has_beast() return query('beast') ~= 0 end
+    function ctx:hand_size() return query('hand') end
+    function ctx:at_cap() return query('at_cap') ~= 0 end
     function ctx:draw(n) emit('draw',0,n) end
     function ctx:heal(n) emit('heal',0,n) end
     function ctx:status(id,flag) emit(flag,id,0) end
@@ -179,7 +196,7 @@ struct VM {
             [&call](int step,std::string a,std::string b){
                 if(a.size()>80 || b.size()>80 || call.result.size()>128) throw std::runtime_error("choice limit");
                 call.ask<ChooseOption>(step,0,{1,2},{std::move(a),std::move(b)});
-            },c.effect);
+            },c.effect,[&call](std::string key){return call.query(key);});
         if(!res.valid()) {
             sol::error e=res;
             throw std::runtime_error("card="+std::to_string(c.id)+" bundle="+hash+" "+e.what());

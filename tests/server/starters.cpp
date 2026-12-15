@@ -106,3 +106,78 @@ TEST(Starters, AdjacencyAndEnrageAreLive) {
     t.resolveOne(Heal{id,1}); EXPECT_EQ(t.s.power(id),3);
     t.resolveOne(Status{wolf,Muted}); EXPECT_EQ(t.s.power(id),2); EXPECT_EQ(t.s.power(right),1);
 }
+TEST(Starters, BattlecryAndDeathrattleAreDifferentWindows) {
+    Table t(11);
+    ASSERT_TRUE(t.play(1080647)); EXPECT_EQ(t.me.hand.size(),1);
+    t.resolveOne(Summon{0,1080647,0,false}); EXPECT_EQ(t.me.hand.size(),1);
+    t.resolveOne(Damage{{{t.me.board[0].id,2},{t.me.board[1].id,2}}});
+    EXPECT_EQ(t.me.hand.size(),3); EXPECT_EQ(t.me.corpses,2);
+    ASSERT_TRUE(t.play(1069665)); EXPECT_TRUE(t.me.hand.empty());
+    t.resolveOne(Damage{{{t.me.board.front().id,1}}}); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1069611)); EXPECT_FALSE(t.me.board.front().flags&Shield);
+    EXPECT_FALSE(t.play(1069611));
+    auto target=t.me.board.front().id;
+    ASSERT_TRUE(t.play(1069611,target)); EXPECT_TRUE(t.s.find(target)->flags&Shield);
+    for(auto [card,draws]:std::vector<std::pair<Id,int>>{{1000284,1},{1000308,1},{1069500,2},{1000630,4}}) {
+        ASSERT_TRUE(t.play(card)); EXPECT_EQ(t.me.hand.size(),draws);
+    }
+}
+TEST(Starters, AreaScopesAndSimultaneousLethal) {
+    Table t;
+    auto a=t.add(t.me,1000090); auto b=t.add(t.foe,1000090);
+    t.me.hp=25;
+    ASSERT_TRUE(t.play(1000447)); EXPECT_EQ(t.s.find(b)->hp,4); EXPECT_EQ(t.foe.hp,30);
+    ASSERT_TRUE(t.play(1069532)); EXPECT_EQ(t.s.find(b)->hp,2); EXPECT_EQ(t.foe.hp,28);
+    EXPECT_EQ(t.s.find(a)->hp,5);
+    t.me.board.front().hp=3;
+    ASSERT_TRUE(t.play(1069508)); EXPECT_EQ(t.me.hp,27); EXPECT_EQ(t.s.find(a)->hp,5); EXPECT_FALSE(t.s.find(b));
+    ASSERT_TRUE(t.play(1080648)); EXPECT_EQ(t.foe.hp,26); EXPECT_EQ(t.me.hand.size(),1);
+    t.add(t.foe,1000090);
+    ASSERT_TRUE(t.play(1057847)); EXPECT_EQ(t.foe.hp,26); EXPECT_EQ(t.s.find(a)->hp,1);
+    ASSERT_TRUE(t.play(1069502)); EXPECT_TRUE(t.foe.board.empty()); EXPECT_TRUE(t.s.find(a));
+    t.me.hp=t.foe.hp=3;
+    ASSERT_TRUE(t.play(1069519)); EXPECT_TRUE(t.me.board.empty()); EXPECT_EQ(t.s.winner,2);
+}
+TEST(Starters, TargetsModifiersAndConditionalDamage) {
+    Table t;
+    auto u=t.add(t.foe,1000090);
+    EXPECT_FALSE(t.play(1069509,2));
+    ASSERT_TRUE(t.play(1069521,u)); EXPECT_EQ(t.s.find(u)->hp,3);
+    EXPECT_FALSE(t.play(1069521,u));
+    ASSERT_TRUE(t.play(1000773,u)); EXPECT_EQ(t.s.find(u)->hp,5);
+    ASSERT_TRUE(t.play(1000296,2)); EXPECT_EQ(t.foe.hp,27);
+    auto pet=t.add(t.me,1001369);
+    ASSERT_TRUE(t.play(1000296,2)); EXPECT_EQ(t.foe.hp,22);
+    ASSERT_TRUE(t.play(1069511,pet)); EXPECT_EQ(t.s.power(pet),4); EXPECT_EQ(t.s.find(pet)->hp,6);
+    EXPECT_TRUE(t.s.find(pet)->flags&Guard);
+    ASSERT_TRUE(t.play(1000943,pet)); ASSERT_TRUE(t.play(1000070,pet));
+    EXPECT_EQ(t.s.power(pet),11); EXPECT_EQ(t.s.find(pet)->maxHp,10);
+    t.me.hp=10;
+    ASSERT_TRUE(t.play(1000919,2)); EXPECT_EQ(t.me.hp,12);
+    EXPECT_FALSE(t.play(1120459,2));
+    ASSERT_TRUE(t.play(1120459,1)); EXPECT_EQ(t.me.hp,24); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1069707,1)); EXPECT_EQ(t.me.hp,29);
+    ASSERT_TRUE(t.play(1000291)); EXPECT_EQ(t.me.hp,30);
+    ASSERT_TRUE(t.play(1069636)); EXPECT_EQ(t.me.hp,27);
+    ASSERT_TRUE(t.play(1076304,2)); EXPECT_EQ(t.me.armor,3);
+    ASSERT_TRUE(t.play(1076302)); EXPECT_EQ(t.me.armor,8); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1069691,2)); EXPECT_EQ(t.me.hand.size(),1);
+    t.me.hand={1069691,1000090}; t.me.mana=10;
+    ASSERT_TRUE(t.act({Move::Play,0,2})); EXPECT_EQ(t.me.hand.size(),1);
+}
+TEST(Starters, GrowthChoiceAndTemporaryAttack) {
+    Table t(9);
+    t.me.crystals=6;
+    ASSERT_TRUE(t.play(1001124)); EXPECT_EQ(t.me.crystals,7); EXPECT_EQ(t.me.mana,8);
+    t.me.crystals=10;
+    ASSERT_TRUE(t.play(1001124)); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand[0],9009);
+    ASSERT_TRUE(t.act({Move::Play})); EXPECT_EQ(t.me.hand[0],1000090);
+    ASSERT_TRUE(t.play(1069688)); ASSERT_TRUE(t.s.prompt());
+    auto saved=restore(snapshot(t.s)); auto options=legal(t.s,t.b,0);
+    ASSERT_EQ(options.size(),2);
+    ASSERT_TRUE(t.act(options[0])); EXPECT_EQ(t.s.power(1),4);
+    ASSERT_TRUE(apply(saved,t.b,0,options[1])); EXPECT_EQ(saved.players[0].armor,8); EXPECT_EQ(saved.power(1),0);
+    ASSERT_TRUE(t.play(1069558)); EXPECT_EQ(t.s.power(1),6); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1059867)); EXPECT_EQ(t.s.power(1),14);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(1),0);
+}
