@@ -130,10 +130,11 @@ internal sealed partial class BattlePage
         if(p.Relic!=0) {
             var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,cards[p.Relic]);
         }
-        if(p.Concealed) {
-            var secret=ui.Hit(662,y+3,61,61);ui.Plate(0,0,61,61,Wine,secret,0,4,true,Gold);
-            ui.Text("?",0,0,61,61,36,Gold,secret,face:ui.digits);
-            if(p.Secret!=0)ui.Hover(secret,cards[p.Secret]);else secret.TooltipText="伏线";
+        for(int i=0;i<p.SecretCount;++i) {
+            var secret=ui.Hit(681-40*i,y+1,39,39);
+            ui.Plate(0,0,39,39,Wine,secret,0,3,true,Gold);
+            ui.Text("?",0,0,39,39,24,Gold,secret,face:ui.digits);
+            if(ours)ui.Hover(secret,cards[p.Secrets[i]]);else secret.TooltipText="奥秘";
         }
         int energyY=ours?801:39,energyX=ours?1213:1139;
         ui.Plate(energyX,energyY,359,62,Ink,cut:16,lip:5);

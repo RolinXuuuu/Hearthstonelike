@@ -20,7 +20,7 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     Deck pool,secrets;
     for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction)) {
         pool.insert(pool.end(),rule.limit,id);
-        if(b.cards.at(id).kind=="secret") secrets.push_back(id);
+        if(b.cards.at(id).kind=="secret" && b.cards.at(id).script!="pending") secrets.push_back(id);
     }
     auto shuffle=[&](Deck& d) {
         for(int i=int(d.size());i>1;--i) std::swap(d[i-1],d[sim.random(i)]);
@@ -30,7 +30,14 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     opp.nextInstance=1;
     for(auto& card:opp.hand) card=opp.fresh(pool.at(i++));
     for(auto& card:opp.deck) card=pool.at(i++);
-    if(opp.secret) opp.secret=secrets.at(sim.random(uint32_t(secrets.size())));
+    if(!opp.secrets.empty()) {
+        // Copies from another class can add more secrets than the class pool contains.
+        if(secrets.size()<opp.secrets.size()) for(const auto& [id,card]:b.cards)
+            if(card.kind=="secret" && card.script!="pending" && std::ranges::find(secrets,id)==secrets.end()) secrets.push_back(id);
+        shuffle(secrets);
+        secrets.resize(opp.secrets.size());
+        opp.secrets=std::move(secrets);
+    }
     // Sort before shuffling: a fixed seed must not depend on the real draw order.
     auto& own=sim.players[side].deck;
     std::ranges::sort(own);
@@ -41,7 +48,7 @@ int score(const State& s,int side,const Weights& w) {
     if(s.winner>=0) return s.winner==2?0:s.winner==side?1000000:-1000000;
     auto value=[&](int x) {
         const auto& p=s.players[x];
-        int v=(p.hp+p.armor)*w.leader+int(p.hand.size())*w.hand+(p.relic!=0)*w.relic+(p.secret!=0)*w.hand;
+        int v=(p.hp+p.armor)*w.leader+int(p.hand.size()+p.secrets.size())*w.hand+(p.relic!=0)*w.relic;
         v+=p.weaponAttack*p.durability*w.life+p.corpses-p.overload*w.mana;
         if(!p.attacked && !p.frozen) v+=p.bonusAttack*w.life;
         for(auto& u:p.board) {

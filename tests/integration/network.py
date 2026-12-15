@@ -27,7 +27,8 @@ async def read(ws, error=''):
     assert r.error == error, (r.error, error)
     if r.HasField('view'):
         own, foe = r.view.side, 1-r.view.side
-        assert not r.view.players[foe].hand and not r.view.players[foe].secret
+        assert not r.view.players[foe].hand and not r.view.players[foe].secrets
+        assert len(r.view.players[own].secrets) == r.view.players[own].secret_count
         assert len(r.view.players[own].hand) == r.view.players[own].hand_count
         slots = r.view.players[own].hand
         assert len({h.instance for h in slots}) == len(slots)

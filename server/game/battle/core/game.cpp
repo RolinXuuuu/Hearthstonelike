@@ -62,6 +62,15 @@ void keep(State& s,int side,int mask) {
         push(s,Advance{Phase::TurnStart});
     }
 }
+Id reveal(State& s,const Bundle& b,int owner,const std::string& trigger,Id target,Events& ev) {
+    auto& secrets=s.players[owner].secrets;
+    const auto it=std::ranges::find_if(secrets,[&](Id id){return b.cards.at(id).trigger==trigger;});
+    if(it==secrets.end()) return 0;
+    const Id card=*it;
+    secrets.erase(it);
+    ev.push_back({"reveal",leader(owner),target,card});
+    return card;
+}
 void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     auto& p=s.players[side];
     if(!s.prompt()) { s.steps=0; s.births=0; }
@@ -74,10 +83,14 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         const Card& card=b.cards.at(slot.card);
         const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
         ++p.played;
-        p.overload+=card.overload;
         p.hand.erase(p.hand.begin()+c.source);
         p.mana-=slot.cost(card);
-        if(card.kind=="secret") { p.secret=card.id; ev.push_back({"secret",leader(side)}); }
+        if((card.kind=="spell" || card.kind=="secret") && reveal(s,b,1-side,"counter",leader(side),ev)) {
+            ev.push_back({"counter",leader(side),c.target,card.id});
+            break;
+        }
+        p.overload+=card.overload;
+        if(card.kind=="secret") { p.secrets.push_back(card.id); ev.push_back({"secret",leader(side)}); }
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
             if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health});
@@ -88,6 +101,14 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         break;
     }
     case Move::Attack: {
+        if(c.target==leader(1-side)) {
+            while(auto id=reveal(s,b,1-side,"defend",c.source,ev)) {
+                push(s,Skill{1-side,id,0,c.source});
+                resolve(s,b,ev);
+                if(s.phase==Phase::Finished || (c.source>2 && !s.find(c.source))) break;
+            }
+            if(s.phase==Phase::Finished || (c.source>2 && !s.find(c.source))) break;
+        }
         auto* attacker=unit(s,c.source);
         if(attacker) {
             ++attacker->attacks;
@@ -174,7 +195,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
         if(card.script=="pending" || slot.cost(card)>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
-            (card.kind=="secret" && p.secret) || ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
+            (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
+            ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
         targets(Move::Play,i,card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
@@ -310,10 +332,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(card.script!="none" && ((op.enter && battlecry) ||
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
                     children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge});
-                auto& foe=s.players[1-op.side];
-                if(foe.secret) {
-                    const auto revealed=std::exchange(foe.secret,0);
-                    ev.push_back({"reveal",leader(1-op.side),id,revealed});
+                if(auto revealed=reveal(s,b,1-op.side,"ambush",id,ev)) {
                     children.emplace_back(Skill{1-op.side,revealed,0,id});
                 }
             } else if constexpr(std::is_same_v<T,Modify>) {

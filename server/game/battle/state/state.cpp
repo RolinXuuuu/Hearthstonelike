@@ -97,6 +97,9 @@ void check(const State& s,const Bundle& b) {
         for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card))
             throw std::logic_error("entity invariant");
         std::set<Id> instances;
+        std::set<Id> secrets;
+        for(Id id:p.secrets) if(b.cards.at(id).kind!="secret" || !secrets.insert(id).second || secrets.size()>secretCap)
+            throw std::logic_error("invalid secret sequence");
         for(const auto& slot:p.hand) if (!b.cards.contains(slot.card) || slot.instance<=0 ||
             slot.instance>=p.nextInstance || !instances.insert(slot.instance).second)
             throw std::logic_error("invalid hand instance");

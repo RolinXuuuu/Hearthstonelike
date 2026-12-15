@@ -45,7 +45,7 @@ TEST(Core, AllCards) {
         auto full=s;
         if(card.kind=="unit") {
             while(full.players[side].board.size()<fieldCap) full.players[side].board.push_back({full.nextId++,9001,1,1,1});
-        } else if(card.kind=="secret") full.players[side].secret=id;
+        } else if(card.kind=="secret") full.players[side].secrets={id};
         else full.players[side].mana=0;
         if(card.cost) EXPECT_FALSE(apply(full,rules,side,opts.front()));
         else {
@@ -89,11 +89,11 @@ TEST(Core, CardEffectsAtTheirActualTrigger) {
             ASSERT_TRUE(apply(s,rules,me,{Move::End}));
             if(c.trigger=="start") ASSERT_TRUE(apply(s,rules,other,{Move::End}));
         } else if(c.trigger=="ambush") {
-            ASSERT_EQ(p.secret,id);
+            ASSERT_EQ(p.secrets,Deck{id});
             ASSERT_TRUE(apply(s,rules,me,{Move::End}));
             foe.hand={foe.fresh(10007)}; foe.mana=10;
             ASSERT_TRUE(apply(s,rules,other,{Move::Play,0,0,0,foe.hand[0].instance}));
-            EXPECT_EQ(p.secret,0); ASSERT_NE(s.find(7),nullptr);
+            EXPECT_TRUE(p.secrets.empty()); ASSERT_NE(s.find(7),nullptr);
         }
         const auto& effect=c.script;
         if(effect=="guard") EXPECT_EQ(s.find(7)->flags,Guard);
@@ -160,13 +160,13 @@ TEST(Search, OrderBuffOrRemoveGuardBeforeAttack) {
 }
 TEST(Search, HiddenCardsAndRealRngNeverInfluenceDecision) {
     auto s=start();
-    auto& foe=s.players[1-s.active]; foe.secret=10021;
+    auto& foe=s.players[1-s.active]; foe.secrets={10021};
     auto old=hash(s);
     auto a=ai::observe(s,rules,s.active,987);
     auto first=ai::search(a,rules);
     EXPECT_EQ(old,hash(s));
     std::ranges::reverse(s.players[s.active].deck);
-    std::ranges::reverse(foe.deck); foe.hand[0]=foe.fresh(10005); foe.secret=10041; s.seed=43; s.cursor=743;
+    std::ranges::reverse(foe.deck); foe.hand[0]=foe.fresh(10005); foe.secrets={10041}; s.seed=43; s.cursor=743;
     auto z=ai::observe(s,rules,s.active,987);
     EXPECT_EQ(hash(a.sample),hash(z.sample));
     EXPECT_EQ(first.command,ai::search(z,rules).command);
@@ -240,11 +240,11 @@ TEST(Core, ScriptLimitsAreTransactional) {
     }
 }
 TEST(Core, RoomViewRedactsHiddenChoices) {
-    auto s=start(); s.active=0;s.players[0].secret=10021;
+    auto s=start(); s.active=0;s.players[0].secrets={10021};
     s.queue.push_back({Skill{0,10018},0});Events ev;resolve(s,rules,ev);
     auto other=project(s,rules,1,ev);
-    EXPECT_TRUE(other.players(0).hand().empty()); EXPECT_TRUE(other.players(0).concealed());
-    EXPECT_EQ(other.players(0).secret(),0);EXPECT_EQ(other.skill(),0); EXPECT_TRUE(other.legal().empty());
+    EXPECT_TRUE(other.players(0).hand().empty()); EXPECT_EQ(other.players(0).secret_count(),1);
+    EXPECT_TRUE(other.players(0).secrets().empty());EXPECT_EQ(other.skill(),0); EXPECT_TRUE(other.legal().empty());
     EXPECT_EQ(project(s,rules,0,ev).legal_size(),3);
 }
 TEST(Core, BundleIsolationAndReplayMismatch) {

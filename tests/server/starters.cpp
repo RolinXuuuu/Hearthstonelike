@@ -310,3 +310,35 @@ TEST(Starters, ControlAndDestruction) {
     ASSERT_TRUE(t.play(1069635)); EXPECT_TRUE(t.foe.board.empty()); EXPECT_TRUE(t.me.board.empty());
     EXPECT_EQ(t.me.hand.size(),1); EXPECT_TRUE(t.foe.hand.empty());
 }
+TEST(Starters, SecretOrderAndPrivacy) {
+    Table t(2);
+    ASSERT_TRUE(t.play(1069607)); EXPECT_FALSE(t.play(1069607));
+    ASSERT_TRUE(t.play(1069608));
+    auto mine=project(t.s,t.b,0,t.events),theirs=project(t.s,t.b,1,t.events);
+    ASSERT_EQ(mine.players(0).secrets_size(),2); EXPECT_EQ(mine.players(0).secrets(0),1069607);
+    EXPECT_TRUE(theirs.players(0).secrets().empty()); EXPECT_EQ(theirs.players(0).secret_count(),2);
+    ASSERT_EQ(theirs.events_size(),1); EXPECT_EQ(theirs.events(0).value(),0);
+    ASSERT_TRUE(t.act({Move::End}));
+    ASSERT_TRUE(t.act({Move::Power,0,1})); EXPECT_EQ(t.me.hp,29);
+    t.foe.hand={t.foe.fresh(1000648),t.foe.fresh(1069501)};
+    ASSERT_TRUE(t.act({Move::Play,0,0,0,t.foe.hand.front().instance}));
+    EXPECT_EQ(t.me.secrets.size(),2);
+    ASSERT_TRUE(t.act({Move::Play,0,1,0,t.foe.hand.front().instance}));
+    EXPECT_EQ(t.me.hp,29); EXPECT_EQ(t.foe.mana,3); EXPECT_EQ(t.me.secrets,Deck{1069608});
+    ASSERT_TRUE(t.act({Move::Attack,t.foe.board.front().id,1}));
+    EXPECT_EQ(t.me.armor,7); EXPECT_TRUE(t.me.secrets.empty());
+}
+TEST(Starters, ExplosiveTrapMayCancelAttack) {
+    Table t;
+    t.foe.secrets={1069603,1069608};
+    auto id=t.add(t.me,1000289); auto survivor=t.add(t.me,1000090);
+    ASSERT_TRUE(t.act({Move::Attack,id,2}));
+    EXPECT_FALSE(t.s.find(id)); EXPECT_EQ(t.s.find(survivor)->hp,3);
+    EXPECT_EQ(t.me.hp,28); EXPECT_EQ(t.foe.hp,30); EXPECT_EQ(t.foe.secrets,Deck{1069608});
+    ASSERT_TRUE(t.act({Move::Attack,survivor,2})); EXPECT_EQ(t.foe.armor,4);
+    t.foe.secrets={1069608,1069603};
+    auto other=t.add(t.me,1000289);
+    ASSERT_TRUE(t.act({Move::Attack,other,2}));
+    EXPECT_EQ(t.foe.armor,12); EXPECT_TRUE(t.foe.secrets.empty());
+    EXPECT_FALSE(t.s.find(other)); EXPECT_EQ(t.me.hp,26);
+}

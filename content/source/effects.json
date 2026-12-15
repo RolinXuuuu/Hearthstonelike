@@ -67,5 +67,8 @@
   "斩杀": {"script":"zones","target":"woundedFoe","effect":"destroy"},
   "刺杀": {"script":"zones","target":"foeUnit","effect":"destroy"},
   "致命射击": {"script":"zones","effect":"random"},
-  "扭曲虚空": {"script":"zones","effect":"all"}
+  "扭曲虚空": {"script":"zones","effect":"all"},
+  "法术反制": {"trigger":"counter"},
+  "寒冰护体": {"trigger":"defend","script":"hero_buff","effect":"armor","value":8},
+  "爆炸陷阱": {"trigger":"defend","script":"area","effect":"enemies","value":2}
 }

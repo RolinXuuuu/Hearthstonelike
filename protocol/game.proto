@@ -30,7 +30,7 @@ message HandSlot {
 message Player {
   int32 faction=1; int32 hp=2; int32 mana=3; int32 crystals=4;
   int32 deck_size=5; int32 hand_count=6; repeated HandSlot hand=7;
-  repeated Unit board=8; int32 relic=9; bool concealed=10; int32 secret=11;
+  repeated Unit board=8; int32 relic=9; int32 secret_count=10; repeated int32 secrets=11;
   bool kept=12; bool connected=13; int32 fatigue=14;
   int32 armor=15; int32 attack=16; int32 weapon=17; int32 durability=18;
   int32 weapon_attack=19; int32 corpses=20; int32 power_id=21; bool power_used=22;

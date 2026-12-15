@@ -17,6 +17,7 @@ using Deck = std::vector<Id>;
 constexpr Id leader(int side) { return side + 1; }
 constexpr int hpCap = 30, fieldCap = 7, handCap = 10, manaCap = 10;
 constexpr Id bonusMana = 9008;
+constexpr int secretCap=5;
 constexpr std::array<Id,4> basicTotems{9003,9004,9005,9006};
 enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede };
@@ -73,12 +74,13 @@ struct Player {
     Id nextInstance{1};
     HandCard fresh(Id id) {return {id,nextInstance++};}
     std::vector<Unit> board;
-    Id relic{}, secret{};
+    Id relic{};
+    Deck secrets;
     int armor{}, bonusAttack{}, durability{}, weaponAttack{}, corpses{};
     Id weapon{};
     bool attacked{}, frozen{};
     int played{}, overload{}, locked{};
-    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secret,
+    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked)
 };
 struct Skill {

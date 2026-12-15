@@ -24,14 +24,14 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_faction(p.faction); player->set_hp(p.hp); player->set_mana(p.mana);
         player->set_crystals(p.crystals); player->set_deck_size(int(p.deck.size()));
         player->set_hand_count(int(p.hand.size())); player->set_relic(p.relic); player->set_kept(p.kept);
-        player->set_concealed(p.secret!=0); player->set_fatigue(p.fatigue);
+        player->set_secret_count(int(p.secrets.size())); player->set_fatigue(p.fatigue);
         player->set_armor(p.armor); player->set_attack(s.power(leader(i)));
         player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(p.weaponAttack);
         player->set_corpses(p.corpses); player->set_power_id(b.power(p.faction).id);
         player->set_power_used(p.usedPower); player->set_hero_attacked(p.attacked); player->set_frozen(p.frozen);
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {
-            player->set_secret(p.secret);
+            for(auto id:p.secrets) player->add_secrets(id);
             for(const auto& slot:p.hand) {
                 auto h=player->add_hand();
                 const auto& card=b.cards.at(slot.card);
