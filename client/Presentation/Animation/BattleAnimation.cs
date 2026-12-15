@@ -64,7 +64,7 @@ internal sealed class BattleAnimation(UiSkin ui)
                         .SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
                     ui.Sound("tab_in");break;
                 case "draw":
-                    var back=ui.Art(CardBack(v.Players[ev.Source-1].Faction),1450,ours?514:136,90,118);back.ZIndex=18;
+                    var back=ui.Sleeve(v.Players[ev.Source-1].Faction,1450,ours?514:136,90,118);back.ZIndex=18;
                     var end=ours && hand.Count>0?hand[hand.Count-1].Position+new V(25,28):new V(804,-90);
                     var draw=back.CreateTween();draw.TweenInterval(Math.Min(.12,.055*drawn++));
                     draw.TweenProperty(back,"position",end,.25).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);

@@ -71,7 +71,7 @@ internal sealed partial class BattlePage
         surface.SetShaderParameter("frost",mine.Faction==2);table.Material=surface;
         for(int i=0;i<v.Players[other].HandCount;i++) {
             var gap=i-(v.Players[other].HandCount-1)*.5f;
-            var back=ui.Art(CardBack(v.Players[other].Faction),748+gap*62,-86-gap*gap*.93f,104,137);
+            var back=ui.Sleeve(v.Players[other].Faction,748+gap*62,-86-gap*gap*.93f,104,137);
             back.PivotOffset=new(52,68);back.RotationDegrees=-gap*5;
         }
         DrawSide(v,other);DrawSide(v,v.Side);
@@ -145,7 +145,7 @@ internal sealed partial class BattlePage
         }
         int dy=ours?514:136;
         ui.Shadow(1450,dy,99,132);
-        for(int n=3;n>=0;n--) ui.Art(CardBack(p.Faction),1450+n*2,dy+n*3,90,118);
+        for(int n=3;n>=0;n--) ui.Sleeve(p.Faction,1450+n*2,dy+n*3,90,118);
         ui.Plate(1473,dy+85,60,46,Ink,cut:9,lip:4);ui.Text(p.DeckSize.ToString(),1473,dy+83,60,46,24,Gold,face:ui.digits);
         for(int i=0;i<p.Board.Count;i++) {
             var u=p.Board[i];var card=cards[u.Card];

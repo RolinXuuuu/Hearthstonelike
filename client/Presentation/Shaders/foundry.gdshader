@@ -7,6 +7,7 @@ uniform float ash = 0.0;
 uniform float ice = 0.0;
 uniform float ink = 0.0;
 uniform bool tabletop = false;
+uniform vec4 enamel : source_color = vec4(.18,.28,.32,1.);
 varying vec3 local;
 
 void vertex() { local = VERTEX; }
@@ -32,7 +33,12 @@ void fragment() {
     float patina=noise2(p*8.5)*.6+noise2(p*31.)*.4;
     float scratch=noise2(vec2(p.x*.73+p.y,p.y*202.));
     float bevel=clamp(1.-n.z,0.,1.);
-    if(kind>1.5 && kind<2.5) {
+    if(kind>5.5) {
+        float edge=max(abs(local.x)*1.04,abs(local.y+.81)*1.45);
+        paint*=.93+.048*tooth+.08*patina-.18*smoothstep(.66,1.,edge);
+    } else if(kind>4.5) {
+        paint=enamel.rgb*(.92+.08*patina+.035*tooth+.1*cos(local.x*3.2));
+    } else if(kind>1.5 && kind<2.5) {
         float warped=p.y*29.+noise2(p*vec2(.56,3.9))*2.6+sin(p.x*1.3)*.75;
         float fibre=noise2(vec2(p.x*2.,warped*4.));
         paint*=.60+.26*fibre+.18*sin(warped*1.7+fibre)+.19*scratch+.15*patina;

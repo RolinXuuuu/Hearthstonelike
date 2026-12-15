@@ -13,7 +13,11 @@ internal sealed class BattleCards(IReadOnlyDictionary<int, Card> defaults)
     public void Accept(Reply reply)
     {
         if (reply.Faces.Count == 0) return;
-        room = reply.Faces.ToDictionary(f => f.Id, f =>
-            new Card(f.Id, f.Name, f.Faction, f.Kind, f.Cost, f.Attack, f.Health, f.Text, f.Art));
+        room = reply.Faces.ToDictionary(f => f.Id, f => {
+            var face=new Card(f.Id,f.Name,f.Faction,f.Kind,f.Cost,f.Attack,f.Health,f.Text,f.Art);
+            return defaults.TryGetValue(f.Id,out var data)
+                ? face with { Rarity=data.Rarity, Races=data.Races, School=data.School, Keywords=data.Keywords }
+                : face;
+        });
     }
 }

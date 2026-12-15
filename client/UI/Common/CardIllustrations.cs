@@ -26,6 +26,13 @@ internal sealed class CardIllustrations
     }
 
     public Texture2D? Get(int id) {
+        // Detail crops of the supplied artwork for the related powers and generated cards.
+        id=id switch {
+            9101=>1076302,9102=>1069501,9103=>1069546,9104=>1000757,9105=>1069707,
+            9106=>1069521,9107=>1129849,9108=>1000919,9109=>1069688,9110=>1069558,9111=>1069553,
+            9001=>1000642,9002=>1000421,9003=>1001008,9004=>1000830,9005=>1000513,9006=>1069629,
+            9007=>1000397,9008=>1069550,9009=>1069500,_=>id
+        };
         if(!kinds.TryGetValue(id,out var kind)) return null;
         if(cache.TryGetValue(id,out var texture))return texture;
         using var source=typeof(CardIllustrations).Assembly.GetManifestResourceStream($"hearthstonelike.cards.{id}.png");
