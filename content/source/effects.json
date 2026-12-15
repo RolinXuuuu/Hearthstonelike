@@ -58,5 +58,14 @@
   "幽灵视觉": {"script":"outcast","value":1},
   "扛包收尸人": {"script":"remains","effect":"gain"},
   "心脏打击": {"script":"remains","effect":"harvest","target":"unit","value":3},
-  "解冻": {"script":"remains","effect":"draw"}
+  "解冻": {"script":"remains","effect":"draw"},
+  "活力分流": {"script":"remains","effect":"buff"},
+  "暗影步": {"script":"zones","target":"ally","effect":"bounce","value":2},
+  "心灵视界": {"script":"zones","effect":"copy_hand"},
+  "灵魂之火": {"script":"strike","target":"character","effect":"discard","value":4},
+  "精神控制": {"script":"zones","target":"foeUnit","effect":"steal"},
+  "斩杀": {"script":"zones","target":"woundedFoe","effect":"destroy"},
+  "刺杀": {"script":"zones","target":"foeUnit","effect":"destroy"},
+  "致命射击": {"script":"zones","effect":"random"},
+  "扭曲虚空": {"script":"zones","effect":"all"}
 }

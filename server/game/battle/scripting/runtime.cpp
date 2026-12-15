@@ -57,6 +57,14 @@ struct Invocation {
         if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
         else if(op=="harvest") result.emplace_back(Damage{{{id,damage()}},0,-1,leader(side)});
         else if(op=="spend") result.emplace_back(Gain{side,Resource::Corpses,-n});
+        else if(op=="bounce") result.emplace_back(ZoneChange{side,ZoneOp::Bounce,id,n});
+        else if(op=="copy_hand") result.emplace_back(ZoneChange{side,ZoneOp::CopyHand});
+        else if(op=="discard") result.emplace_back(ZoneChange{side,ZoneOp::Discard});
+        else if(op=="hand_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,0,n});
+        else if(op=="steal") result.emplace_back(ZoneChange{side,ZoneOp::Steal,id});
+        else if(op=="destroy") result.emplace_back(ZoneChange{side,ZoneOp::Destroy,id});
+        else if(op=="destroy_random") result.emplace_back(ZoneChange{side,ZoneOp::DestroyRandom});
+        else if(op=="destroy_all") result.emplace_back(ZoneChange{side,ZoneOp::DestroyAll});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
         else if(op=="restore") result.emplace_back(Heal{id,n});
         else if(op=="armor") result.emplace_back(Gain{side,Resource::Armor,n});
@@ -148,6 +156,14 @@ return function(emit, random, allies, prototype, source, target, foe, step, answ
     function ctx:combo() return query('combo') ~= 0 end
     function ctx:outcast() return query('edge') ~= 0 end
     function ctx:harvest(id,n) emit('harvest',id,n) end
+    function ctx:bounce(id,n) emit('bounce',id,n) end
+    function ctx:copy_hand() emit('copy_hand',0,0) end
+    function ctx:discard() emit('discard',0,0) end
+    function ctx:hand_buff(n) emit('hand_buff',0,n) end
+    function ctx:steal(id) emit('steal',id,0) end
+    function ctx:destroy(id) emit('destroy',id,0) end
+    function ctx:destroy_random() emit('destroy_random',0,0) end
+    function ctx:destroy_all() emit('destroy_all',0,0) end
     function ctx:spend(n)
         if query('corpses') < n then return false end
         emit('spend',0,n)

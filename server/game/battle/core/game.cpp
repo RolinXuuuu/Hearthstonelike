@@ -174,7 +174,7 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
         if(card.script=="pending" || slot.cost(card)>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
-            (card.kind=="secret" && p.secret) || (card.script=="copy" && p.board.size()>=fieldCap)) continue;
+            (card.kind=="secret" && p.secret) || ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
         targets(Move::Play,i,card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
@@ -339,6 +339,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     *u=Unit{u->id,c.id,c.attack,c.health,c.health,0,0,u->ready};
                     ev.push_back({"transform",0,u->id,c.id});
                 }
+            } else if constexpr(std::is_same_v<T,ZoneChange>) {
+                changeZone(s,b,op,ev);
+                deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,AddCard>) {
                 auto& p=s.players.at(op.side);
                 if(p.hand.size()<handCap) p.hand.push_back(p.fresh(op.card));

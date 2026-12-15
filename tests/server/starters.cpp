@@ -260,3 +260,53 @@ TEST(Starters, HandInstancesPlacementAndPrivateProjection) {
     EXPECT_FALSE(t.act({Move::Play,0,0,0,one,1}));
     ASSERT_TRUE(t.act({Move::Play,0,0,0,two,3})); EXPECT_EQ(p.mana,7);
 }
+TEST(Starters, BounceRepricesOnlyReturnedInstance) {
+    Table t(6); auto& p=t.me;
+    auto id=t.add(p,1069665);
+    p.board.front().attack=12;
+    p.hand={p.fresh(1000365),p.fresh(1069665)};
+    ASSERT_TRUE(t.act({Move::Play,0,id,0,p.hand[0].instance}));
+    ASSERT_TRUE(p.board.empty()); ASSERT_EQ(p.hand.size(),2); EXPECT_EQ(p.deck.size(),12);
+    const auto v=project(t.s,t.b,0,{});
+    EXPECT_EQ(v.players(0).hand(0).cost(),2); EXPECT_EQ(v.players(0).hand(1).cost(),0);
+    p.mana=0;
+    EXPECT_FALSE(t.act({Move::Play,0,0,0,p.hand[0].instance}));
+    ASSERT_TRUE(t.act({Move::Play,1,0,0,p.hand[1].instance}));
+    EXPECT_EQ(p.board.front().attack,2);
+}
+TEST(Starters, CopyDiscardAndHandBuff) {
+    Table t(11); auto& p=t.me;
+    for(int n:{1,2}) {
+        p.corpses=n;
+        p.hand={p.fresh(1111321),p.fresh(1000090),p.fresh(1069501)};
+        ASSERT_TRUE(t.act({Move::Play,0,0,0,p.hand[0].instance}));
+        EXPECT_EQ(p.hand[0].attack,n); EXPECT_EQ(p.hand[0].health,n);
+        EXPECT_EQ(p.hand[1].attack,0); EXPECT_EQ(p.corpses,n%2);
+    }
+    t.foe.hand={t.foe.fresh(1000090)}; t.foe.hand[0].discount=3;
+    ASSERT_TRUE(t.play(1001099)); ASSERT_EQ(p.hand.size(),1);
+    EXPECT_EQ(p.hand[0].card,1000090); EXPECT_EQ(p.hand[0].discount,3);
+    for(const auto& event:t.events) EXPECT_NE(event.value,1000090);
+    p.hand.push_back(p.fresh(1000974)); p.hand.push_back(p.fresh(1069501));
+    auto saved=restore(snapshot(t.s));
+    Command c{Move::Play,1,2,0,p.hand[1].instance};
+    ASSERT_TRUE(t.act(c)); ASSERT_TRUE(apply(saved,t.b,0,c)); EXPECT_EQ(hash(t.s),hash(saved));
+    EXPECT_EQ(t.foe.hp,26); EXPECT_EQ(p.hand.size(),1);
+}
+TEST(Starters, ControlAndDestruction) {
+    Table t(5); auto u=t.add(t.foe,1069665);
+    ASSERT_TRUE(t.play(1000008,u)); EXPECT_TRUE(t.foe.board.empty());
+    EXPECT_EQ(t.me.board.front().id,u); EXPECT_FALSE(t.s.find(u)->ready);
+    EXPECT_TRUE(t.foe.hand.empty());
+    for(int i=1;i<fieldCap;++i) t.add(t.me,9001);
+    auto v=t.add(t.foe,1000090);
+    EXPECT_FALSE(t.play(1000008,v)); EXPECT_FALSE(t.play(1069535,v));
+    t.resolveOne(Damage{{{v,1}}}); ASSERT_TRUE(t.play(1069535,v)); EXPECT_FALSE(t.s.find(v));
+    auto shield=t.add(t.foe,1000757);
+    ASSERT_TRUE(t.play(1069525,shield)); EXPECT_FALSE(t.s.find(shield));
+    auto hidden=t.add(t.foe,1069654);
+    EXPECT_FALSE(t.play(1069525,hidden)); ASSERT_TRUE(t.play(1001093)); EXPECT_FALSE(t.s.find(hidden));
+    t.add(t.foe,1000757);
+    ASSERT_TRUE(t.play(1069635)); EXPECT_TRUE(t.foe.board.empty()); EXPECT_TRUE(t.me.board.empty());
+    EXPECT_EQ(t.me.hand.size(),1); EXPECT_TRUE(t.foe.hand.empty());
+}

@@ -125,7 +125,12 @@ struct Advance { Phase phase; FIELDS(phase) };
 enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
 struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
 struct Expire { int side; FIELDS(side) };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire>;
+enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll };
+struct ZoneChange {
+    int side; ZoneOp op; Id target{}; int amount{};
+    FIELDS(side,op,target,amount)
+};
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -157,6 +162,7 @@ std::vector<Command> legal(const State&, const Bundle&, int side);
 // Invalid input has no effect. A script failure discards the working copy and throws.
 bool apply(State&, const Bundle&, int side, Command, Events* events = nullptr);
 void resolve(State&, const Bundle&, Events&);
+void changeZone(State&,const Bundle&,const ZoneChange&,Events&);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
 }
