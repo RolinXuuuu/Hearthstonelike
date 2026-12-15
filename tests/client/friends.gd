@@ -1,6 +1,7 @@
 extends SceneTree
 
 var seat = int(OS.get_environment("FRIEND_SEAT"))
+var lethal = OS.get_environment("FRIEND_LETHAL")=="1"
 var dir = OS.get_environment("FRIEND_DIR")
 var names = ["铸造一席", "铸造二席"]
 
@@ -70,7 +71,8 @@ func run():
     await click(800,598)
     if not await expect(names[seat]): return
     await create_timer(.53).timeout
-    if seat: await click(786,448)
+    var faction=seat+(2 if lethal else 1)
+    for i in faction-1: await click(786,448)
     await click(1020,733)
     if not await expect("创建房间"): return
     if not seat:
@@ -104,30 +106,38 @@ func run():
         quit(1)
         return
     await shot("recovered")
-    for turn in range(1,5):
-        if not await expect("第 %d 回合" % turn): return
+    var won=seat==(1 if lethal else 0)
+    var result="胜利" if won else "落败"
+    for turn in range(1,33 if lethal else 5):
+        var caption="第 %d 回合" % turn
+        for i in 220:
+            if labels().has(caption) or labels().has(result): break
+            await create_timer(.06).timeout
+        if labels().has(result): break
+        if not await expect(caption): return
         await create_timer(.4).timeout
         if labels().has("结束回合"):
             if turn>=3:
                 await click(964,664)
-                if seat: await click(800,131)
-                await create_timer(.94).timeout
-                await shot("power")
+                if faction==2: await click(800,131)
+                await create_timer(.64).timeout
+                if turn<=4: await shot("power")
+                if labels().has(result): break
             await click(1468,398)
-    if not await expect("第 5 回合"): return
-    if seat:
+    if not lethal and not await expect("第 5 回合"): return
+    if not lethal and seat:
         await create_timer(.47).timeout
         await click(1551,48)
         if not await expect("确认认输？"): return
         await click(910,485)
-    var result=["胜利","落败"][seat]
     if not await expect(result): return
     await create_timer(1.09).timeout
     var medal=root.find_child("Award",true,false)
-    var hero=medal.find_child("Laureate%d" % (seat+1),true,false) if medal else null
+    var hero=medal.find_child("Laureate%d" % faction,true,false) if medal else null
     if not hero or not medal.find_child("Insignia",true,false) or \
-            absf(hero.find_child("Mask",true,false).rotation_degrees.x-[-11,32][seat])>.1 or \
-            absf(medal.find_child("Starboard",true,false).rotation_degrees.z-[10,-26][seat])>.1:
+            absf(hero.find_child("Mask",true,false).rotation_degrees.x-(-11 if won else 26))>.1 or \
+            absf(hero.find_child("Gaze",true,false).scale.y-(1. if won else .04))>.01 or \
+            absf(medal.find_child("Starboard",true,false).rotation_degrees.z-(10 if won else -26))>.1:
         push_error("Wrong class or pose on "+result)
         quit(1)
         return
@@ -141,8 +151,8 @@ func run():
     await create_timer(.62).timeout
     await click(1424,55)
     if not await expect("对局记录"): return
-    if not await expect(names[1-seat]) or not await expect(result) or not await expect("认输"): return
-    if root.find_child("Portrait1",true,false)==null or root.find_child("Portrait2",true,false)==null:
+    if not await expect(names[1-seat]) or not await expect(result) or not await expect("正常结束" if lethal else "认输"): return
+    if root.find_child("Portrait3" if lethal else "Portrait1",true,false)==null or root.find_child("Portrait2",true,false)==null:
         push_error("Wrong class portraits on match history")
         quit(1)
         return
@@ -153,4 +163,4 @@ func run():
     await create_timer(.32).timeout
     await shot("history")
     print("PASS friends, seat=",seat,", reconnect, skill, ",result,", one history entry")
-    quit(0)
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

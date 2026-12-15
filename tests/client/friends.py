@@ -18,9 +18,10 @@ from player import port
 
 
 class Match:
-    def __init__(self, url, folder):
+    def __init__(self, url, folder, factions):
         self.url = url
         self.folder = folder
+        self.factions = factions
         self.snapshot = None
         self.resumed = False
         self.offline = False
@@ -55,7 +56,7 @@ class Match:
                         other = v.players[1-seat]
                         own = v.players[seat]
                         assert v.side == seat and not other.hand and not other.secrets
-                        assert len(own.hand) == own.hand_count and own.faction == seat+1
+                        assert len(own.hand) == own.hand_count and own.faction == self.factions[seat]
                         if own.power_used:
                             self.powers.add(seat)
                         if not seat and not other.connected:
@@ -68,7 +69,7 @@ class Match:
                                 (self.folder/'reconnected').touch()
                             self.credential = reply.token
                         if v.phase == 'over':
-                            self.final[seat] = (v.winner, v.version)
+                            self.final[seat] = (v.winner, v.version, tuple(player.hp for player in v.players))
                     await game.send(message)
                     if seat and self.snapshot is None and reply.HasField('view') and reply.view.phase == 'main':
                         self.snapshot = (v.version, reply.ack, own, other)
@@ -92,12 +93,13 @@ class Match:
             await server.close()
 
 
-async def run(godot):
+async def run(godot, lethal):
     report = Path(tempfile.mkdtemp(dir=ROOT/'out', prefix='friends-'))
     print('Desktop PvP:', report, flush=True)
     game_port, player_port = port(), port()
     url = f'ws://127.0.0.1:{game_port}'
-    match = Match(url, report)
+    factions = [2, 3] if lethal else [1, 2]
+    match = Match(url, report, factions)
     addr = f'127.0.0.1:{player_port}'
     suffix = '.exe' if os.name == 'nt' else ''
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -124,11 +126,11 @@ async def run(godot):
                     home = folder/str(seat)
                     home.mkdir()
                     env = dict(os.environ, APPDATA=str(home), XDG_DATA_HOME=str(home),
-                               FRIEND_DIR=str(report), FRIEND_SEAT=str(seat))
+                               FRIEND_DIR=str(report), FRIEND_SEAT=str(seat), FRIEND_LETHAL=str(int(lethal)))
                     clients.append(await start(godot, '--verbose', '--path', ROOT/'client', '--resolution', '1600x900',
                         '--log-file', report/f'{seat}.log', '--script', Path(__file__).with_suffix('.gd').resolve(),
                         '--', f'--server=ws://127.0.0.1:{local}', f'--player=http://{addr}', env=env))
-                exits = await asyncio.wait_for(asyncio.gather(*(c.wait() for c in clients)), 70)
+                exits = await asyncio.wait_for(asyncio.gather(*(c.wait() for c in clients)), 150 if lethal else 70)
             if match.errors:
                 raise match.errors[0]
             for seat, code in enumerate(exits):
@@ -138,13 +140,19 @@ async def run(godot):
             combined = (report/'services.log').read_text('utf-8', errors='replace')
             assert 'ERROR:' not in combined and 'leaked at exit' not in combined, 'Check services.log for exit errors'
             assert match.resumed and match.powers == {0, 1}
-            assert match.final == {0:(0, 9), 1:(0, 9)}, match.final
+            assert match.final[0] == match.final[1], match.final
+            winner, steps, hp = match.final[0]
+            if lethal:
+                # The hunter needs 15 shots. The mage acts either 14 or 15 times depending on initiative.
+                assert winner == 1 and (steps, hp) in ((61, (0, 16)), (63, (0, 15))), match.final
+            else:
+                assert winner == 0 and steps == 9, match.final
             replay, = (report/'replays').glob('*.json')
             data = json.loads(replay.read_text('utf-8'))
-            assert data['factions'] == [1, 2] and len(data['steps']) == 9
+            assert data['factions'] == factions and len(data['steps']) == steps
             result = subprocess.check_output([binary/('ember_sim'+suffix), 'replay', replay], cwd=ROOT,
                                              creationflags=flags, text=True)
-            assert 'verified steps=9 winner=0' in result, result
+            assert f'verified steps={steps} winner={winner}' in result, result
             (report/'verified.log').write_text(result, 'utf-8')
             print(result)
         finally:
@@ -157,4 +165,6 @@ async def run(godot):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('godot')
-    asyncio.run(run(parser.parse_args().godot))
+    parser.add_argument('--lethal', action='store_true')
+    args = parser.parse_args()
+    asyncio.run(run(args.godot, args.lethal))
