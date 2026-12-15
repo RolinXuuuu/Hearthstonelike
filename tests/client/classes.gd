@@ -45,7 +45,9 @@ func run():
         await click(1474, 49)
         if not expect("新建套牌") or not expect(hero.power.name): return
         if i == 0: await shot("class-picker")
-        await click(398 + (i % 4) * 268, 278 + floori(i / 4.0) * 187)
+        var row = floori(i / 4.0)
+        var cols = mini(4, data.classes.size() - 4 * row)
+        await click(800 - (cols - 1) * 134 + (i % 4) * 268, 272 + row * 187)
         if not expect(hero.name + "   ·   " + hero.hero) or not expect("待调整     0 / 30"): return
         await click(307, 125)
         var art = {}

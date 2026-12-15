@@ -36,10 +36,11 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         Grid();
     }
     void ChooseClass(bool newDeck) {
-        var frame=ui.Dialog(newDeck?"新建套牌":"切换职业",1152,700);
+        var frame=ui.Dialog(newDeck?"新建套牌":"切换职业",1232,750);
         int i=0;
         foreach(var hero in book.Roster.Heroes.Values) {
-            float x=47+(i%4)*268, y=103+(i/4)*187;
+            int rowSize=Math.Min(4,book.Roster.Heroes.Count-(i/4)*4);
+            float x=(1232-(rowSize*268-14))/2f+(i%4)*268, y=112+(i/4)*187;
             i++;
             var pick=ui.Hit(x,y,254,171,()=>{
                 ui.CloseModal();
@@ -55,7 +56,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             var accent=Accent(hero.Id);
             ui.Plate(0,0,254,171,Suit(hero.Id),pick,12,4,false,draft.Faction==hero.Id?Gold:accent);
             ui.Text(hero.Name,16,10,150,37,24,Ivory,pick,HorizontalAlignment.Left,ui.bold,2);
-            ui.Text(hero.Hero,159,10,78,37,19,accent,pick,HorizontalAlignment.Right,ui.bold,2);
+            ui.Text(hero.Hero,159,10,78,37,19,accent.Lerp(Ivory,.42f),pick,HorizontalAlignment.Right,ui.bold,2);
             ui.RectAt(16,52,222,2,accent,pick);
             ui.Stat("energy",hero.Power.Cost,33,80,34,pick);
             ui.Text(hero.Power.Name,61,60,177,40,19,Gold,pick,HorizontalAlignment.Left,ui.bold,2);

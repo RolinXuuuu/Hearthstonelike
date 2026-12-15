@@ -62,6 +62,7 @@ internal sealed partial class UiSkin
         modal=RectAt(0,0,1600,900,new Color("100918b8"));modal.MouseFilter=Control.MouseFilterEnum.Stop;modal.ZIndex=65;
         var frame=Group(800-width/2,450-height/2,width,height,modal);
         Shadow(0,0,width,height,frame);Plate(0,0,width,height,new Color("302135"),frame,34,10);
+        if(height>=700)Plate(width/2-183,20,366,70,Ink,frame,20,4,false,Brass);
         Text(title,50,27,width-100,54,37,Gold,frame,face:titleFont,outline:3);
         Tool("x","关闭",width-57,12,45,CloseModal,frame);
         frame.CreateTween().TweenProperty(frame,"scale",V.One,.2).From(V.One*.87f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
