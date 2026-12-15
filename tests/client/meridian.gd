@@ -31,6 +31,68 @@ func drag(start, end):
         pointer(start.lerp(end, (i+1)/16.), "move", true)
         await create_timer(.018).timeout
 
+func click(point):
+    pointer(point, "move")
+    pointer(point, "left", true)
+    pointer(point, "left")
+
+func positions(stage):
+    var xs = []
+    for node in stage.find_children("Piece*", "Node3D", true, false):
+        if node.position.y < 0: xs.append(roundi(800 + node.position.x * 100))
+    xs.sort()
+    return xs
+
+func placement(stage):
+    var first = Vector2(690,814)
+    var slot = Vector2(800,498)
+    var victim = Vector2(329,300)
+    var before = positions(stage)
+    if before.size() != 4: return fail("Expected four friendly units")
+    await drag(first, slot)
+    await create_timer(.21).timeout
+    if positions(stage) != [486,643,957,1114]: return fail("Incorrect insertion gap: " + str(positions(stage)))
+    await screenshot("insertion")
+    pointer(slot, "right", true)
+    pointer(slot, "right")
+    pointer(slot, "left")
+    await create_timer(.2).timeout
+    if before != positions(stage) or root.find_child("LandingPad",true,false) != null: return fail("Failed to undo gap")
+    await drag(first, victim)
+    pointer(victim, "left")
+    await create_timer(.1).timeout
+    if before != positions(stage): return fail("Invalid placement changed formation")
+    await drag(first, slot)
+    pointer(slot, "left")
+    pointer(victim, "move")
+    await create_timer(.23).timeout
+    await screenshot("battlecry")
+    var key = InputEventKey.new()
+    key.keycode = KEY_ESCAPE
+    key.pressed = true
+    root.push_input(key)
+    key = key.duplicate()
+    key.pressed = false
+    root.push_input(key)
+    await create_timer(.18).timeout
+    if before != positions(stage): return fail("Escape left a stale target or gap")
+    await drag(first, slot)
+    pointer(slot, "left")
+    pointer(victim, "move")
+    await create_timer(.28).timeout
+    click(victim)
+    await create_timer(.85).timeout
+    if positions(stage) != [486,643,800,957,1114]: return fail("Targeted summon did not occupy chosen position")
+    click(Vector2(793,814))
+    pointer(Vector2(1250,510), "move")
+    await create_timer(.28).timeout
+    click(Vector2(1250,510))
+    await create_timer(.83).timeout
+    if positions(stage).size() != 6 or root.find_child("LandingPad",true,false) != null: return fail("Click placement failed")
+    await screenshot("placed")
+    print("PASS placement, right-click, invalid row, Escape, locked position, battlecry, click")
+    quit(0)
+
 func impact():
     var aim = Vector2(800,131)
     await drag(Vector2(1114,494), aim)
@@ -60,6 +122,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
     if stage == null or stage.find_children("Piece*", "Node3D", true, false).size() != 14:
         return fail("Expected 14 units on the board")
     if stage.find_children("Mask", "MeshInstance3D", true, false).size() != 2:

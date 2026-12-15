@@ -10,6 +10,7 @@ namespace Ember.Presentation;
 internal sealed class BattleAnimation(UiSkin ui)
 {
     readonly BattleStage3D stage=new(ui);
+    public BattleStage3D Stage=>stage;
     readonly HitFeedback hits=new(ui);
     public void Reset(){hits.Clear();stage.Reset();}
     public void Sync(View v,bool skip){if(skip)hits.Clear();stage.Sync(v,skip);}

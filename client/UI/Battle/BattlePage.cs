@@ -30,8 +30,8 @@ internal sealed partial class BattlePage
     public BattlePage(UiSkin ui,IReadOnlyDictionary<int,Card> defaults,Func<bool> ready,Action<Cmd> submit,Action back) {
         this.ui=ui;
         cards=new BattleCards(defaults);
-        input=new BattleInput(ui,targets,ready,submit);
         animation=new BattleAnimation(ui);
+        input=new BattleInput(ui,targets,ready,submit,animation.Stage);
         backToHome=back;
     }
     public void Reset() {
@@ -192,7 +192,7 @@ internal sealed partial class BattlePage
                 ui.Plate(24,-29,76,32,Ink,b,9,3,false,Jade,lit:true);
                 ui.Text("流放",24,-29,76,32,17,Jade,b,face:ui.bold,outline:2);
             }
-            if(moves.Count>0)b.ButtonDown+=()=>input.Select(moves,b,card);
+            if(moves.Count>0)b.ButtonDown+=()=>input.Select(moves,b,card,p.Board,item.Instance);
             else b.Modulate=new Color(.86f,.86f,.88f);
         }
     }

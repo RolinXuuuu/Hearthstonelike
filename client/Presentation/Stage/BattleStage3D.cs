@@ -13,7 +13,7 @@ internal sealed class BattleStage3D(UiSkin ui)
     public static V Pixel(Vector3 p)=>new(800+p.X*100,450-p.Y*100);
     readonly Dictionary<int,V> anchors=[];
     readonly Dictionary<int,V> lastPosition=[];
-    public static V UnitCenter(bool ours,int slot,int count)=>new(800+157*(slot-(count-1)*.5f),ours?494:300);
+    public static V UnitCenter(bool ours,int slot,int count)=>new(Precheck.BattleChecks.SlotX(slot,count),ours?494:300);
     public static V Leader(bool ours)=>new(800,ours?664:131);
     public BattlePiece? Get(int id)=>actors.GetValueOrDefault(id);
     public V At(int id)=>anchors.GetValueOrDefault(id,lastPosition.GetValueOrDefault(id,new(800,399)));
