@@ -56,6 +56,7 @@ internal sealed partial class BattlePage
         }
         countdown=Math.Max(0,countdown-delta);
         if(GodotObject.IsInstanceValid(clock)) {
+            animation.Stage.TimeLeft(countdown);
             clock!.Text=$"{(int)Math.Ceiling(countdown)}";
             clock.AddThemeColorOverride("font_color",countdown<=10?Coral:Ivory);
         }
@@ -93,11 +94,14 @@ internal sealed partial class BattlePage
         ui.Text(keep?"起手阶段":$"第 {v.Turn} 回合",20,53,198,31,17,Dim);
         var concede=ui.Tool("flag","认输",1524,21,55,Concede);
         Disable(concede,over);
-        if(v.Legal.Count==1 && v.Legal[0].Kind==Kind.End) ui.Shadow(1361,359,214,78,glow:Jade,blur:15);
-        var end=ui.Btn(myTurn?"结束回合":"对手回合",1361,359,214,78,()=>input.Submit(new Cmd{Kind=Kind.End}),myTurn,24);
-        Disable(end,!v.Legal.Any(c=>c.Kind==Kind.End));
-        ui.Plate(1410,290,116,58,Ink,cut:22,lip:4);ui.Icon("hourglass",1425,306,26);
-        clock=ui.Text("",1450,287,65,60,27,face:ui.digits,outline:3);
+        var end=ui.Hit(1369,365,198,66,()=>{ui.Sound("select");input.Submit(new Cmd{Kind=Kind.End});});
+        end.Name="EndTurn";
+        var caption=ui.Text(myTurn?"结束回合":"对手回合",0,0,198,66,24,myTurn?Ivory:Dim,end,face:ui.bold,outline:3);
+        end.Disabled=!v.Legal.Any(c=>c.Kind==Kind.End);
+        if(end.Disabled)end.MouseDefaultCursorShape=Control.CursorShape.Arrow;
+        animation.Stage.BindClock(end,caption);
+        clock=ui.Text("",1439,294,58,46,23,face:ui.digits,outline:3);
+        clock.Name="TurnSeconds";
         ui.Note=ui.Text(v.Players[other].Connected?"":"对手暂时离线",459,376,682,44,21,Gold,face:ui.bold,outline:5);
         bool fresh=before==null||v.Version>before.Version;
         if(fresh)foreach(var ev in v.Events)if(ev.Type is "play" or "reveal")history.Add(ev.Value);

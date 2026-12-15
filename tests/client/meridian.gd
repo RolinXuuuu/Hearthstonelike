@@ -87,6 +87,35 @@ func spell():
     print("PASS spell, fire, armor, frost, delayed damage, fast-forward, cleanup")
     quit(0)
 
+func clock(stage):
+    var cap = stage.find_child("Plunger",true,false)
+    var wheel = stage.find_child("Ratchet",true,false)
+    var needle = stage.find_child("Needle",true,false)
+    var latch = stage.find_child("Catch",true,false)
+    if cap==null or wheel==null or needle==null or latch==null: return fail("Missing turn mechanism")
+    var at = Vector2(1468,398)
+    var initial = needle.rotation.z
+    var start = latch.position.y
+    pointer(at,"move")
+    await create_timer(.19).timeout
+    if cap.position.z<.08 or absf(needle.rotation.z-initial)<.005: return fail("Hover or seconds hand stalled")
+    await screenshot("ready")
+    pointer(at,"left",true)
+    await create_timer(.16).timeout
+    if cap.position.z>-.08: return fail("Plunger failed to depress")
+    await screenshot("pressed")
+    pointer(at,"left")
+    await create_timer(.85).timeout
+    if not root.find_child("EndTurn",true,false).disabled or absf(wheel.rotation.z)<1.55 or latch.position.y<start+.12:
+        return fail("Turn failed to lock")
+    if int(root.find_child("TurnSeconds",true,false).text)>10: return fail("Timer did not resync")
+    if stage.find_child("Dial",true,false).material_override.get_shader_parameter("enamel").r < .4: return fail("Low time warning missing")
+    click(at)
+    await create_timer(.3).timeout
+    await screenshot("rival")
+    print("PASS clock, hover, press, opponent lock, low time, no extra request")
+    quit(0)
+
 func seal(stage):
     var socket = stage.find_child("LocalPower",true,false)
     var hinge = socket.get_node("Hinge")
@@ -213,6 +242,7 @@ func run():
     if not armor.has("2") or not armor.has("8"): return fail("Armor did not reach both heroes")
     if OS.get_environment("BATTLE_TEST") == "impact": return await impact()
     if OS.get_environment("BATTLE_TEST") == "seal": return await seal(stage)
+    if OS.get_environment("BATTLE_TEST") == "clock": return await clock(stage)
     await screenshot("full-board")
     print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
         " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

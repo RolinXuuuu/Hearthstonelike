@@ -9,6 +9,9 @@ internal sealed class BattleStage3D(UiSkin ui)
 {
     readonly Dictionary<int,BattlePiece> actors=[];
     readonly Dictionary<int,PowerSeal> seals=[];
+    TurnClock? clock;
+    public void TimeLeft(double seconds)=>clock?.TimeLeft(seconds);
+    public void BindClock(Button button,Label label)=>clock!.Bind(button,label);
     public void BindPower(int side,Button hit)=>seals[side].Bind(hit);
     public SubViewport World {get;private set;}=null!;
     static Vector3 Point(V p,float z)=>new((p.X-800)*.01f,(450-p.Y)*.01f,z);
@@ -46,6 +49,7 @@ internal sealed class BattleStage3D(UiSkin ui)
         if(GodotObject.IsInstanceValid(a.Root)){a.Root.Hide();a.Root.QueueFree();}
     }
     public void Reset() {
+        clock?.Remove();clock=null;
         foreach(var seal in seals.Values)seal.Remove();
         seals.Clear();
         foreach(int id in actors.Keys.ToArray())Remove(id);
@@ -73,6 +77,7 @@ internal sealed class BattleStage3D(UiSkin ui)
     }
     public void Sync(View v,bool cancel=false) {
         Open();
+        (clock??=new TurnClock(World)).Sync(v,cancel);
         if(cancel)foreach(var a in actors.Values)a.Reset();
         var live=new HashSet<int>{1,2};
         for(int side=0;side<2;side++) {

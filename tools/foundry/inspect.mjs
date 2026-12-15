@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals']) {
+  for(const mode of ['wardens','seals','TurnEngine']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -30,20 +30,28 @@ try {
     const rim=new T.DirectionalLight(0x66cfff,3);rim.position.set(4,-1,-2);
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
-    for(let i=0;i<11;i++) {
+    const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial']};
+    const device=parts[mode];
+    for(let i=0;i<(device?1:11);i++) {
       const seal=mode==='seals';
-      const {scene:obj}=await loader.loadAsync(`${seal?'Seal':'Warden'}${i+1}.glb`);
+      const {scene:obj}=await loader.loadAsync(device?`${mode}.glb`:`${seal?'Seal':'Warden'}${i+1}.glb`);
       if(seal){obj.add((await loader.loadAsync('PowerSocket.glb')).scene);obj.scale.setScalar(2.85);}
-      const required=seal?['Insignia','Enamel','Housing','Escapement','Interlock']:['Raiment','Mask','Gaze','Crest'];
+      const required=device??(seal?['Insignia','Enamel','Housing','Escapement','Interlock']:['Raiment','Mask','Gaze','Crest']);
       for(const name of required)if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
-      const size=new T.Box3().setFromObject(obj).getSize(new T.Vector3());
+      const box=new T.Box3().setFromObject(obj),size=box.getSize(new T.Vector3());
+      if(device) {
+        if(size.z<.29||size.y>2||size.x>3.8)throw Error(`${mode}: ${size.toArray()}`);
+        obj.position.sub(box.getCenter(new T.Vector3()));
+        const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/size.x);
+        scene.add(mount);poses.push(mount);continue;
+      }
       if(size.z<(seal?.92:1.2)||size.y>4.1||size.x>4)throw Error(`model ${i+1}: ${size.toArray()}`);
       scene.add(obj);poses.push(obj);
     }
     let angle=0;
     onpointermove=e=>angle=(e.clientX/innerWidth-.5)*1.08;
     window.draw=()=>{
-      const n=innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
+      const n=device?1:innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
       const span=Math.min(innerWidth/n,innerHeight/rows)/4.35;
       camera.top=innerHeight/(2*span);camera.bottom=-camera.top;
       camera.right=innerWidth/(2*span);camera.left=-camera.right;camera.updateProjectionMatrix();
@@ -52,7 +60,11 @@ try {
         const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
         obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
         obj.rotation.y=angle;
-        if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
+        if(mode==='TurnEngine') {
+          obj.getObjectByName('Ratchet').rotation.z=angle*4.;
+          obj.getObjectByName('Needle').rotation.z=angle*3.;
+          obj.getObjectByName('Plunger').position.z=angle*.18;
+        } else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
         else obj.getObjectByName('Mask').rotation.y=angle*.35;
       });
       renderer.render(scene,camera);
@@ -73,7 +85,8 @@ try {
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
     await page.screenshot({path:`${folder}/${mode}-${width}.png`});
     console.log(mode,width,result);
-    assert(result.lit>width*height*.13&&result.delta>width*height*.06&&result.edge===0);
+    const area=width*height,device=mode==='TurnEngine';
+    assert(result.lit>area*(device?.05:.13)&&result.delta>area*(device?.018:.06)&&result.edge===0);
   }
   }
 } finally {await browser.close();}
