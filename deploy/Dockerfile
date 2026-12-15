@@ -7,7 +7,7 @@ RUN sed -i 's|http://deb|https://deb|g' /etc/apt/sources.list.d/debian.sources &
 WORKDIR /src
 FROM deps AS build
 COPY . .
-RUN cmake -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMBER_SYSTEM=ON && cmake --build /build -j 3
+RUN cmake -S server -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMBER_SYSTEM=ON && cmake --build /build -j 3
 RUN ctest --test-dir /build --output-on-failure
 RUN mkdir /runtime /replays && ldd /build/ember_server | awk '/=> \// {print $3}' | xargs -I '{}' cp -L '{}' /runtime/ && \
     cp -L /lib64/ld-linux-x86-64.so.2 /loader

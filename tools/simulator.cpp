@@ -1,4 +1,5 @@
 #include "ai/search.hpp"
+#include "battle/content/paths.hpp"
 #include "replay/record.hpp"
 #include <atomic>
 #include <chrono>
@@ -47,7 +48,8 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
 int main(int argc,char** argv) try {
     if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
     std::string mode=argv[1];
-    const auto bundle=Bundle::load(mode=="replay" && argc>=6?argv[5]:".");
+    const auto root=contentRoot(mode=="replay" && argc>=6 ? argv[5] : ".");
+    const auto bundle=Bundle::load(root);
     const auto& b=*bundle;
     if(mode=="replay") {
         auto s=Record::load(argv[2]).play(b,argc>=4?std::stoi(argv[3]):-1,true);
@@ -55,7 +57,7 @@ int main(int argc,char** argv) try {
         std::cout<<"verified steps="<<s.version<<" winner="<<s.winner<<" hash="<<hash(s)<<'\n';
         return 0;
     }
-    const auto weights=ai::Weights::load("config/ai.json");
+    const auto weights=ai::Weights::load(root/"config/ai.json");
     if(mode=="record") {game(b,weights,argc>=4?std::stoull(argv[3]):42,-1,argv[2]);return 0;}
     const bool pairs=mode=="pairs";
     if(!pairs && mode!="fuzz") throw std::invalid_argument("unknown mode");

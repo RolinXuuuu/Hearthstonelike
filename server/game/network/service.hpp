@@ -14,6 +14,12 @@ struct Peer {
     virtual void close()=0;
     std::string room;
 };
+using Link=std::shared_ptr<Peer>;
+inline void reject(const Link& peer,const std::string& error) {
+    wire::Reply msg;
+    msg.set_error(error);
+    peer->send(msg.SerializeAsString());
+}
 struct Service {
     virtual ~Service()=default;
     virtual void receive(std::shared_ptr<Peer>,wire::Request)=0;
@@ -25,6 +31,5 @@ struct Options {
     std::string bind="127.0.0.1",cert,key,versions="content.current",replays="replays";
     int port=9071,metrics=9072,threads=4,ai=2,turn=75,grace=90;
 };
-std::shared_ptr<Service> rooms(net::io_context&,const Options&);
 void serve(net::io_context&,std::shared_ptr<Service>,const Options&);
 }

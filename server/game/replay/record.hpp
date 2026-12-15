@@ -1,5 +1,5 @@
 #pragma once
-#include "battle/game.hpp"
+#include "battle/core/game.hpp"
 namespace ember {
 struct Step {int side; Command cmd; std::string origin, after;};
 struct Record {

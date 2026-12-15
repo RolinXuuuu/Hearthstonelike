@@ -1,9 +1,10 @@
 #include <benchmark/benchmark.h>
-#include "battle/game.hpp"
+#include "battle/core/game.hpp"
+#include "battle/content/paths.hpp"
 #include "ai/search.hpp"
 using namespace ember;
 namespace {
-const auto b=Bundle::load(".");
+const auto b=Bundle::load(contentRoot());
 State field(int scenario) {
     auto s=create(*b,84,{1,2},b->presets);
     for(int side:{0,1}) apply(s,*b,side,{Move::Keep});

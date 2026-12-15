@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include "battle/core/game.hpp"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <set>

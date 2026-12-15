@@ -1,4 +1,5 @@
 #include "network/service.hpp"
+#include "lobby/lobby.hpp"
 #include <spdlog/spdlog.h>
 #include <thread>
 using namespace ember;
@@ -27,7 +28,7 @@ int main(int argc,char** argv) try {
     net::io_context io;
     net::signal_set shutdown(io,SIGINT,SIGTERM);
     shutdown.async_wait([&](auto,int){io.stop();});
-    auto service=rooms(io,opt);
+    auto service=makeLobby(io,opt);
     serve(io,service,opt);
     spdlog::info("{}://{}:{} threads={} ai={}",opt.cert.empty()?"ws":"wss",opt.bind,opt.port,opt.threads,opt.ai);
     std::vector<std::jthread> pool;

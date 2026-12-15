@@ -1,5 +1,5 @@
 #pragma once
-#include "battle/game.hpp"
+#include "battle/core/game.hpp"
 namespace ember::ai {
 struct Weights {
     int leader=6, attack=7, life=4, guard=6, shield=10, hand=8, relic=13, mana=1;

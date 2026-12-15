@@ -1,4 +1,4 @@
-#include "battle/game.hpp"
+#include "battle/core/game.hpp"
 #include <sol/sol.hpp>
 #include <algorithm>
 #include <cstdlib>

@@ -5,6 +5,9 @@
 /build/
 /vcpkg_installed/
 /CMakeUserPresets.json
+/server/build/
+/server/vcpkg_installed/
+/server/CMakeUserPresets.json
 .godot/
 bin/
 obj/

@@ -1,11 +1,12 @@
-#include "battle/game.hpp"
+#include "battle/core/game.hpp"
+#include "battle/content/paths.hpp"
 #include "ai/search.hpp"
-#include "room/projection.hpp"
+#include "projection/projection.hpp"
 #include "replay/record.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
 using namespace ember;
-static const auto dataSet=Bundle::load(".");
+static const auto dataSet=Bundle::load(contentRoot());
 static const Bundle& rules=*dataSet;
 static State start(uint64_t seed=42) {
     State s=create(rules,seed,{1,2},rules.presets);
