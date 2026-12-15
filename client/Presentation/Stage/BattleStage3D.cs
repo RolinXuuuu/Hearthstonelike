@@ -8,6 +8,8 @@ namespace Ember.Presentation;
 internal sealed class BattleStage3D(UiSkin ui)
 {
     readonly Dictionary<int,BattlePiece> actors=[];
+    readonly Dictionary<int,PowerSeal> seals=[];
+    public void BindPower(int side,Button hit)=>seals[side].Bind(hit);
     public SubViewport World {get;private set;}=null!;
     static Vector3 Point(V p,float z)=>new((p.X-800)*.01f,(450-p.Y)*.01f,z);
     public static V Pixel(Vector3 p)=>new(800+p.X*100,450-p.Y*100);
@@ -44,6 +46,8 @@ internal sealed class BattleStage3D(UiSkin ui)
         if(GodotObject.IsInstanceValid(a.Root)){a.Root.Hide();a.Root.QueueFree();}
     }
     public void Reset() {
+        foreach(var seal in seals.Values)seal.Remove();
+        seals.Clear();
         foreach(int id in actors.Keys.ToArray())Remove(id);
         lastPosition.Clear();
     }
@@ -74,6 +78,11 @@ internal sealed class BattleStage3D(UiSkin ui)
         for(int side=0;side<2;side++) {
             var p=v.Players[side];
             Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?8:0);
+            bool fresh=!seals.TryGetValue(side,out var seal) || seal.Faction!=p.Faction;
+            if(fresh) {
+                seal?.Remove();seals[side]=seal=new PowerSeal(World,p.Faction,v.Side==side);
+            }
+            seal!.Sync(p.PowerUsed,side==v.Side && v.Legal.Any(c=>c.Kind==Wire.Kind.Power),cancel||fresh);
             for(int i=0;i<p.Board.Count;i++) {
                 var u=p.Board[i];
                 if(u.Location)continue;

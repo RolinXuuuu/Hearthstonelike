@@ -84,6 +84,27 @@ async def battle(socket, scenario):
         other.board[5].flags &= ~1
         v.legal.add(kind=p.ATTACK, source=16, target=2)
     await socket.send(p.Reply(view=v, token='fixture', training=True).SerializeToString())
+    if scenario == 'seal':
+        for seq, kind in enumerate([p.POWER, p.END], 1):
+            req = p.Request.FromString(await socket.recv())
+            assert req.op == p.ACT and req.seq == seq and req.command == p.Command(kind=kind), req
+            v.version += 1
+            del v.events[:]
+            del v.legal[:]
+            v.legal.add(kind=p.END)
+            player.power_used = kind == p.POWER
+            if player.power_used:
+                player.attack += 1
+                player.mana -= 1
+                v.events.add(type='cast', source=1, value=9110)
+                v.events.add(type='power_delta', target=1, value=1)
+            else:
+                v.turn += 2
+                player.attack -= 1
+                player.mana = 10
+                v.events.add(type='turn', source=1)
+                v.legal.add(kind=p.POWER)
+            await socket.send(p.Reply(view=v, ack=seq, training=True).SerializeToString())
     if scenario == 'impact':
         action = p.Request.FromString(await socket.recv())
         assert action.op == p.ACT and action.command == p.Command(kind=p.ATTACK, source=16, target=2), action
@@ -139,6 +160,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

@@ -36,6 +36,33 @@ func click(point):
     pointer(point, "left", true)
     pointer(point, "left")
 
+func seal(stage):
+    var socket = stage.find_child("LocalPower",true,false)
+    var hinge = socket.get_node("Hinge")
+    var ring = socket.find_child("Escapement",true,false)
+    var rest = socket.position.z
+    if hinge.find_child("Insignia",true,false) == null or absf(hinge.rotation.y) > .01: return fail("Missing face")
+    var point = Vector2(964,664)
+    pointer(point,"move")
+    await create_timer(.17).timeout
+    if socket.position.z <= rest: return fail("Seal did not lift")
+    click(point)
+    pointer(Vector2(330,687),"move")
+    var raised = false
+    for i in 130:
+        await create_timer(.012).timeout
+        if hinge.position.z > .16: raised = true
+        if raised and absf(hinge.rotation.y) > 3.12: break
+    await create_timer(.21).timeout
+    if not raised or absf(ring.rotation.z) < .69 or absf(hinge.rotation.y)<3.12: return fail("Seal did not flip")
+    await screenshot("locked")
+    click(Vector2(1468,399))
+    await create_timer(.85).timeout
+    if absf(hinge.rotation.y) > .01 or absf(ring.rotation.z) > .01: return fail("Power failed to refresh")
+    await screenshot("refreshed")
+    print("PASS seal, raised, locked, refreshed")
+    quit(0)
+
 func positions(stage):
     var xs = []
     for node in stage.find_children("Piece*", "Node3D", true, false):
@@ -133,6 +160,7 @@ func run():
     var armor = root.find_children("Armor", "Label", true, false).map(func(label): return label.text)
     if not armor.has("2") or not armor.has("8"): return fail("Armor did not reach both heroes")
     if OS.get_environment("BATTLE_TEST") == "impact": return await impact()
+    if OS.get_environment("BATTLE_TEST") == "seal": return await seal(stage)
     await screenshot("full-board")
     print("display=",root.size," vsync=",DisplayServer.window_get_vsync_mode()," refresh=",DisplayServer.screen_get_refresh_rate()," cap=",Engine.max_fps,
         " draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

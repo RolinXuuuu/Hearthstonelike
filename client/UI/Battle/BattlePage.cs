@@ -117,16 +117,13 @@ internal sealed partial class BattlePage
         HeroHud(p,hero,y,BattleChecks.Highlight(v,side+1));
         var power=cards[p.PowerId];
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
-        var skill=ui.Hit(906,y+24,95,95);ui.Hover(skill,power);
-        ui.Shadow(0,0,95,95,skill,true,moves.Count>0?Jade:null,10);
-        ui.Plate(0,0,95,95,Ink,skill,0,8,true,Gold,$"Art/{power.Id}",moves.Count>0);
-        ui.Stat("energy",power.Cost,47,4,37,skill);
-        if(p.PowerUsed) {
-            ui.Plate(59,55,35,35,Ink,skill,0,3,true,Brass);
-            ui.Icon("check",64,60,25,skill,Gold);
-        }
-        if(moves.Count==0)skill.Modulate=p.PowerUsed?new Color(.53f,.54f,.57f):new Color(.84f,.84f,.86f);
-        else skill.ButtonDown+=()=>input.Select(moves,skill,power);
+        var skill=ui.Hit(908,y+15,112,112);ui.Hover(skill,power);
+        animation.Stage.BindPower(side,skill);
+        if(!p.PowerUsed)ui.Stat("energy",power.Cost,56,6,37,skill);
+        if(moves.Count>0) {
+            Ward(skill,0,true);
+            skill.ButtonDown+=()=>input.Select(moves,skill,power);
+        } else skill.MouseDefaultCursorShape=Control.CursorShape.Arrow;
         if(p.Relic!=0) {
             var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,cards[p.Relic]);
         }

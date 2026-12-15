@@ -17,7 +17,10 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  await page.evaluate(async()=>{
+  for(const mode of ['wardens','seals']) {
+  await page.evaluate(async mode=>{
+    document.querySelector('canvas')?.remove();
+    window.last=null;
     const T=await import('three'),{GLTFLoader}=await import('/examples/jsm/loaders/GLTFLoader.js');
     const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
     document.body.append(renderer.domElement);
@@ -28,10 +31,13 @@ try {
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
     for(let i=0;i<11;i++) {
-      const {scene:obj}=await loader.loadAsync(`Warden${i+1}.glb`);
-      for(const name of ['Raiment','Mask','Gaze','Crest'])if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
+      const seal=mode==='seals';
+      const {scene:obj}=await loader.loadAsync(`${seal?'Seal':'Warden'}${i+1}.glb`);
+      if(seal){obj.add((await loader.loadAsync('PowerSocket.glb')).scene);obj.scale.setScalar(2.85);}
+      const required=seal?['Insignia','Enamel','Housing','Escapement','Interlock']:['Raiment','Mask','Gaze','Crest'];
+      for(const name of required)if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
       const size=new T.Box3().setFromObject(obj).getSize(new T.Vector3());
-      if(size.z<1.2||size.y>4.1||size.x>4)throw Error(`model ${i+1}: ${size.toArray()}`);
+      if(size.z<(seal?.92:1.2)||size.y>4.1||size.x>4)throw Error(`model ${i+1}: ${size.toArray()}`);
       scene.add(obj);poses.push(obj);
     }
     let angle=0;
@@ -45,7 +51,9 @@ try {
       poses.forEach((obj,i)=>{
         const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
         obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
-        obj.rotation.y=angle;obj.getObjectByName('Mask').rotation.y=angle*.35;
+        obj.rotation.y=angle;
+        if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
+        else obj.getObjectByName('Mask').rotation.y=angle*.35;
       });
       renderer.render(scene,camera);
       const ctx=document.createElement('canvas').getContext('2d');
@@ -58,13 +66,14 @@ try {
       }
       window.last=buf;return {lit,edge,delta};
     };
-  });
+  },mode);
   for(const [width,height] of [[1600,1050],[412,915]]) {
     await page.setViewportSize({width,height});
     await page.mouse.move(width*.17,100);await page.evaluate(()=>draw());
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
-    await page.screenshot({path:`${folder}/wardens-${width}.png`});
-    console.log(width,result);
+    await page.screenshot({path:`${folder}/${mode}-${width}.png`});
+    console.log(mode,width,result);
     assert(result.lit>width*height*.13&&result.delta>width*height*.06&&result.edge===0);
+  }
   }
 } finally {await browser.close();}
