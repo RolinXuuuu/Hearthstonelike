@@ -36,6 +36,7 @@ public partial class Main : Control
         }
         if(launch.Second) book.Cycle(1);
         ui=new UiSkin(this,launch.Autoplay);
+        ui.Illustrations.Configure(source.Cards);
         settings=new SettingsDialog(ui,launch.Server,launch.PlayerServer,()=>book.Account!=null);
         player=new PlayerHub(ui,book,settings,()=>home.Show());
         lobby=new LobbyPage(ui,Join,Back);

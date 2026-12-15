@@ -11,6 +11,7 @@ internal sealed partial class UiSkin
         Gold=new("ffce71"), Brass=new("ca9652"), Ivory=new("fff3d5"), Dim=new("d5c2a8"),
         Aqua=new("78e7ff"), Jade=new("a6fa8c"), Coral=new("ff9873"), Parchment=new("f8d8a0");
     readonly Dictionary<string,Texture2D> textures=[];
+    internal readonly CardIllustrations Illustrations=new();
     readonly Dictionary<(V,Color,Color,float,float,bool,bool,bool),ShaderMaterial> metals=[];
     public static readonly Dictionary<int,string> Factions=new() { [0]="中立" };
     public static readonly Dictionary<int,string> Leaders=[];
@@ -72,6 +73,8 @@ internal sealed partial class UiSkin
         Btn(label,281,109,193,63,()=>{CloseModal();confirm();},true,parent:frame);
     }
     Texture2D Texture(string key) {
+        if(key.StartsWith("Art/",StringComparison.Ordinal) && int.TryParse(key.AsSpan(4),out int id) &&
+           Illustrations.Get(id) is {} art) return art;
         if(!textures.TryGetValue(key,out var pic)) {
             var suffix=key.StartsWith("Icons/")?"png":"webp";
             var path=$"res://Media/{key}.{suffix}";

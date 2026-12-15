@@ -48,6 +48,14 @@ func run():
         await click(398 + (i % 4) * 268, 278 + floori(i / 4.0) * 187)
         if not expect(hero.name + "   ·   " + hero.hero) or not expect("待调整     0 / 30"): return
         await click(307, 125)
+        var art = {}
+        for rect in root.find_children("*", "TextureRect", true, false):
+            if rect.is_visible_in_tree() and rect.texture is ImageTexture and rect.size.y > 90:
+                art[rect.texture.get_rid()] = true
+        if art.size() < 8:
+            push_error("Missing distinct portraits for " + hero.name)
+            quit(1)
+            return
         await click(124, 287)
         if not expect("待调整     1 / 30"): return
         print("PASS ", hero.name, " ", hero.power.name)

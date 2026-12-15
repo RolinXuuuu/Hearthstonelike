@@ -52,15 +52,21 @@ internal sealed partial class UiSkin
         var isUnit=c.Kind=="unit";
         Plate(w*(isUnit?.085f:.055f),h*.03f,w*(isUnit?.83f:.89f),h*.558f,Ink,root,unit*19,unit*7,isUnit,trim,$"Art/{c.Id}");
         Plate(-.016f*w,h*.481f,w*1.032f,h*.149f,ground,root,w*.071f,unit*4.5f,false,Gold);
-        Text(c.Name,0,h*.48f,w,h*.146f,(int)(unit*24),Ivory,root,face:bold,outline:(int)(unit*3.9f));
+        int nameSize=(int)(unit*24);
+        while(nameSize>10 && bold.GetStringSize(c.Name,fontSize:nameSize).X>w*.86f) nameSize--;
+        Text(c.Name,0,h*.48f,w,h*.146f,nameSize,Ivory,root,face:bold,outline:(int)(unit*3.9f));
         int font=(int)(unit*18.4f);
+        while(font>9 && bold.GetMultilineStringSize(c.Text,HorizontalAlignment.Center,w*.81f,font,
+            -1,TextServer.LineBreakFlag.Mandatory|TextServer.LineBreakFlag.GraphemeBound).Y>h*.217f) font--;
         var desc=Text(Lines(c.Text,font,w*.81f),w*.092f,h*.635f,w*.816f,h*.22f,font,new Color("281819"),root,face:bold);
         desc.AutowrapMode=TextServer.AutowrapMode.Arbitrary;desc.AddThemeConstantOverride("line_spacing",0);
         Plate(w*.268f,h*.864f,w*.464f,h*.105f,ground,root,unit*10,unit*3,false,Brass);
         Text(Role(c),w*.265f,h*.863f,w*.47f,h*.104f,(int)(unit*17),Ivory,root,face:bold);
         Stat("energy",c.Cost,w*.084f,w*.105f,w*.258f,root);
-        if(isUnit) {
+        if(isUnit || c.Kind=="weapon") {
             Stat("attack",c.Attack,.095f*w,h*.928f,w*.23f,root);
+        }
+        if(isUnit || c.Kind is "weapon" or "location") {
             Stat("heart",c.Health,.905f*w,h*.928f,w*.23f,root);
         }
         if(count>0) {
