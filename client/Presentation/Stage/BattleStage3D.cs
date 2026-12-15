@@ -15,6 +15,16 @@ internal sealed class BattleStage3D(UiSkin ui)
     public void TimeLeft(double seconds)=>clock?.TimeLeft(seconds);
     public void BindClock(Button button,Label label)=>clock!.Bind(button,label);
     public void BindPower(int side,Button hit)=>seals[side].Bind(hit);
+    public void ClearCasts() {foreach(var seal in seals.Values)seal.ClearCast();}
+    public void PowerUsed(View last,View next,bool simple=false) {
+        if(next.Version!=last.Version+1 || last.Side!=next.Side || last.Actor is not (0 or 1))return;
+        int side=last.Actor;
+        var before=last.Players[side];var after=next.Players[side];
+        if(before.PowerUsed || !after.PowerUsed || before.PowerId!=after.PowerId || before.Faction!=after.Faction)return;
+        if(!seals.TryGetValue(side,out var seal) || seal.Faction!=after.Faction)return;
+        Get(side+1)?.Play("Cast");
+        seal.Ignite(ui,simple);
+    }
     public SubViewport World {get;private set;}=null!;
     static Vector3 Point(V p,float z)=>new((p.X-800)*.01f,(450-p.Y)*.01f,z);
     public static V Pixel(Vector3 p)=>new(800+p.X*100,450-p.Y*100);

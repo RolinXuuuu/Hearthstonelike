@@ -62,6 +62,7 @@ internal sealed partial class BattlePage
             incoming=null;Render(next,skip,true);
         }
         countdown=Math.Max(0,countdown-delta);
+        if(skip)animation.Stage.ClearCasts();
         if(GodotObject.IsInstanceValid(clock)) {
             animation.Stage.TimeLeft(countdown);
             clock!.Text=$"{(int)Math.Ceiling(countdown)}";
@@ -77,7 +78,10 @@ internal sealed partial class BattlePage
 
     public void Show(View v,bool skip) {
         if(skip)motion.Clear();
-        else if(previous!=null && v.Version>previous.Version)motion.Play(previous,v,hand);
+        else if(previous!=null && v.Version>previous.Version) {
+            motion.Play(previous,v,hand);
+            animation.Stage.PowerUsed(previous,v);
+        }
         incoming=null;
         if(!skip && previous!=null && v.Version>previous.Version && (flight=animation.Launch(previous,v))>0) {
             input.ClearFocus();ui.HidePreview();incoming=v;return;

@@ -91,6 +91,52 @@ async def placement(socket, v, cards):
     await socket.wait_closed()
 
 
+async def powers(socket, v):
+    roster = json.loads((ROOT / 'client/cards.json').read_text('utf-8'))['classes']
+    me, foe = v.players
+    del me.hand[4:]
+    me.hand_count = len(me.hand)
+    del me.board[3:]
+    del foe.board[3:]
+    me.weapon = me.weapon_attack = me.durability = me.attack = me.armor = foe.armor = 0
+    for hero in roster:
+        key, power = hero['id'], hero['power']
+        target = {2: 2, 5: 1}.get(key, 0)
+        me.faction, me.power_id, me.power_used, me.mana = key, power['id'], False, 10
+        del v.legal[:]
+        del v.events[:]
+        v.legal.add(kind=p.POWER, target=target)
+        v.legal.add(kind=p.END)
+        await socket.send(p.Reply(view=v, ack=v.version, token='fixture' if key == 1 else '', training=True).SerializeToString())
+        act = p.Request.FromString(await socket.recv())
+        assert act.seq == v.version+1 and act.command == p.Command(kind=p.POWER, target=target), act
+        me.power_used = True
+        me.mana -= power['cost']
+        v.version += 1
+        v.events.add(type='cast', source=1, value=power['id'], target=target)
+        if key in (2, 3):
+            foe.hp -= key-1
+            v.events.add(type='damage', target=2, value=key-1)
+        if key in (1, 9):
+            me.armor += 2 if key == 1 else 1
+            v.events.add(type='armor', target=1, value=2 if key == 1 else 1)
+        if key == 5:
+            me.hp += 2
+            v.events.add(type='heal', target=1, value=2)
+        if key in (9, 10):
+            me.attack += 1
+            v.events.add(type='power_delta', target=1, value=1)
+        del v.legal[0]
+        await socket.send(p.Reply(view=v, ack=act.seq, training=True).SerializeToString())
+        advance = p.Request.FromString(await socket.recv())
+        assert advance.seq == v.version+1 and advance.command == p.Command(kind=p.END), advance
+        v.version += 1
+        v.turn += 2
+    # A restored view may include the last batch, but its presentation is already spent.
+    await socket.send(p.Reply(view=v, ack=v.version, token='recovered', training=True).SerializeToString())
+    await socket.wait_closed()
+
+
 async def battle(socket, scenario):
     req = p.Request.FromString(await socket.recv())
     assert req.op == p.BOT and len(req.deck) == 30
@@ -118,6 +164,8 @@ async def battle(socket, scenario):
          [0, 256, 32, 8, 1024, 8193, 34])
     if scenario == 'placement':
         return await placement(socket, v, cards)
+    if scenario == 'powers':
+        return await powers(socket, v)
     if scenario == 'inspect':
         player.hand[9].cost = 0
         player.board[4].hp = 2
@@ -251,6 +299,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

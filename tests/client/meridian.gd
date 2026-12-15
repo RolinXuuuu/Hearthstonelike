@@ -150,6 +150,51 @@ func clock(stage):
     print("PASS clock, hover, press, opponent lock, low time, no extra request")
     quit(0)
 
+func powers(stage):
+    for id in range(1,12):
+        await create_timer(.28).timeout
+        var at=Vector2(964,664)
+        var socket=stage.find_child("LocalPower",true,false)
+        if not socket or absf(socket.get_node("Hinge").rotation.y)>.01: return fail("Missing fresh seal: "+str(id))
+        if id==2 or id==5:
+            var target=Vector2(800,131 if id==2 else 664)
+            await drag(at,target)
+            pointer(target,"left")
+        else: click(at)
+        pointer(Vector2(272,674),"move")
+        var cue=null
+        for i in 120:
+            await process_frame
+            cue=socket.get_node_or_null("Invocation"+str(id))
+            if cue and cue.get_node("Corona").material_override.get_shader_parameter("phase")>=.34: break
+        if not cue or cue.get_node("RaisedInlay").scale.x<1.9: return fail("Missing inlay: "+str(id))
+        var players=root.find_children("*","AudioStreamPlayer",true,false).filter(func(c):
+            return c.playing and c.stream.resource_path.ends_with("sfx_f1_power_"+str(id)+".ogg"))
+        if players.size()!=1: return fail("Missing or doubled class cue: "+str(id))
+        await screenshot("power-"+str(id))
+        if id==10:
+            var key=InputEventKey.new()
+            key.keycode=KEY_SPACE
+            key.pressed=true
+            Input.parse_input_event(key)
+            await create_timer(.075).timeout
+            if is_instance_valid(cue): return fail("Fast-forward left a raised inlay")
+            key=key.duplicate()
+            key.pressed=false
+            Input.parse_input_event(key)
+        await create_timer(.69).timeout
+        if is_instance_valid(cue) or absf(socket.get_node("Hinge").rotation.y)<3.12: return fail("Did not settle: "+str(id))
+        var cost="9/10" if id==10 else "8/10"
+        if not root.find_children("*","Label",true,false).any(func(l):return l.text==cost): return fail("Mana mismatch")
+        print("PASS power ",id," raised, audio, cost, lock, disposal")
+        click(Vector2(1468,398))
+        pointer(Vector2(272,674),"move")
+    for i in 32:
+        await process_frame
+        if stage.find_child("Invocation*",true,false): return fail("Replayed power on recovery")
+    print("PASS powers 11/11, recovery")
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+
 func seal(stage):
     var socket = stage.find_child("LocalPower",true,false)
     var hinge = socket.get_node("Hinge")
@@ -371,6 +416,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "powers": return await powers(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
