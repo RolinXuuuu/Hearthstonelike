@@ -31,6 +31,15 @@ public static class DeckChecks
         return true;
     }
 
-    public static bool Playable(this Deck deck,DeckBook book) =>
-        book.Roster.Valid(deck.Faction, deck.Cards, true) && deck.Cards.GroupBy(x=>x).All(g=>g.Count()<=book.Owned(g.Key));
+    public static string? EntryIssue(this Deck deck,DeckBook book) {
+        if(!book.Roster.Valid(deck.Faction,deck.Cards,true)) return "套牌不完整，请先编辑";
+        foreach(var group in deck.Cards.GroupBy(x=>x)) {
+            if(group.Count()>book.Owned(group.Key)) return "持有张数不足";
+            var card=book.Cards[group.Key];
+            if(!card.Implemented) return $"「{card.Name}」暂未开放实战";
+        }
+        return null;
+    }
+
+    public static bool Playable(this Deck deck,DeckBook book) => deck.EntryIssue(book)==null;
 }

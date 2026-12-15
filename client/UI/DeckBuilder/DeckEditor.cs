@@ -12,9 +12,9 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
     string term="";
     Control? grid;
     ScrollContainer? library;
-    bool creating;
+    bool creating,allCards;
     public void Edit() {
-        draft=book.Current.Copy();creating=false;term="";group=-1;filter=-1;offset=0;Editor();
+        draft=book.Current.Copy();creating=false;allCards=false;term="";group=-1;filter=-1;offset=0;Editor();
     }
     void Editor() {
         ui.Screen("builder");grid=null;library=null;
@@ -22,7 +22,6 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         ui.Plate(1122,-24,495,950,Ink,cut:28,lip:10);
         ui.Tool("arrow-left","返回",34,21,61,Home);
         ui.Text("套牌构筑",115,15,260,70,40,Gold,align:HorizontalAlignment.Left,face:ui.titleFont,outline:4);
-        if(book.Account!=null)ui.Text("我的收藏",426,23,228,56,21,Dim,face:ui.bold,outline:4);
         var search=ui.Field(term,"搜索卡牌",723,25,349,53,24);
         search.TextChanged+=s=>{term=s.Trim();offset=0;Grid();};
         var name=ui.Field(draft.Name,"套牌名称",1157,24,274,54,12);
@@ -70,7 +69,9 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         ui.HidePreview();int scroll=GodotObject.IsInstanceValid(library)?library!.ScrollVertical:0;
         if(grid!=null) {grid.Hide();grid.QueueFree();}
         grid=ui.Group(0,0,1600,900);
-        var result=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0 && (group<0||c.ClassIds.Contains(group)) && (filter<0||Math.Min(7,c.Cost)==filter) &&
+        ui.Btn("实战牌",396,25,138,53,()=>{allCards=false;offset=0;Grid();},!allCards,19,grid);
+        ui.Btn("全卡池",537,25,138,53,()=>{allCards=true;offset=0;Grid();},allCards,19,grid);
+        var result=book.Cards.Values.Where(c=>(allCards || c.Implemented) && draft.Allowed(c) && book.Owned(c.Id)>0 && (group<0||c.ClassIds.Contains(group)) && (filter<0||Math.Min(7,c.Cost)==filter) &&
             (c.Name.Contains(term)||c.Text.Contains(term))).OrderBy(c=>c.Cost).ThenBy(c=>c.Id).ToList();
         foreach(var (label,f,k) in new[]{("全部",-1,0),("中立",0,1),(Factions[draft.Faction],draft.Faction,2)})
             ui.Btn(label,43+108*k,106,104,47,()=>{group=f;offset=0;Grid();},group==f,18,grid);
@@ -92,6 +93,10 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 else ui.Notify(draft.AddError(c,book)!);
             },grid);
             ui.Face(c,0,0,183,b,count);ui.Hover(b,c);
+            if(!c.Implemented) {
+                ui.Plate(40,78,103,32,Ink,b,5,2,false,Brass);
+                ui.Text("仅供构筑",40,78,103,32,17,Gold,b,face:ui.bold);
+            }
             if(book.Account!=null)ui.Text($"已用 {count} / {book.Owned(c.Id)}",0,258,183,30,16,Dim,b,face:ui.bold,outline:3);
         }
         if(result.Count==0)ui.Text("未找到卡牌",40,331,1030,100,30,Dim,grid,face:ui.bold,outline:3);
@@ -115,13 +120,14 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             ui.Plate(0,0,398,44,Suit(c?.Faction??0),row,6,2);
             if(c!=null) {ui.Art($"Art/{c.Id}",48,2,40,40,row);ui.Hover(row,c);}
             ui.Stat("energy",c?.Cost??0,22,22,38,row);
-            ui.Text(c?.Name??$"失效卡牌 {g.Key}",102,0,184,43,18,c!=null&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
+            ui.Text(c?.Name??$"失效卡牌 {g.Key}",102,0,184,43,18,c!=null&&c.Implemented&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
             ui.Text($"× {g.Count()}",291,0,52,44,18,Gold,row,face:ui.digits);ui.Icon("minus",357,11,22,row);
             row.MouseEntered+=()=>row.Modulate=new Color(1.28f,1.23f,1.17f);row.MouseExited+=()=>row.Modulate=Colors.White;
         }
         library.SetDeferred(ScrollContainer.PropertyName.ScrollVertical,scroll);
         bool valid=draft.Playable(book);
-        ui.Note=ui.Text($"{(valid?"可用":"待调整")}     {draft.Cards.Count} / 30",1150,738,410,45,22,valid?Jade:Gold,grid,face:ui.bold);
+        var status=draft.Cards.Count==30 && !valid?draft.EntryIssue(book)!:$"{(valid?"可用":"待调整")}     {draft.Cards.Count} / 30";
+        ui.Note=ui.Text(status,1150,738,410,45,status.Length>18?17:22,valid?Jade:Gold,grid,face:ui.bold);
         ui.Btn("保存套牌",1156,798,332,69,SaveDeck,true,23,grid,"check");
         var delete=ui.Tool("trash-2","删除套牌",1506,804,57,()=>ui.Confirm("删除当前套牌？","删除",()=>Store(book.Current,null)),grid);
         Disable(delete,creating||book.Decks.Count<=1);

@@ -50,6 +50,11 @@ func run():
         await click(800 - (cols - 1) * 134 + (i % 4) * 268, 272 + row * 187)
         if not expect(hero.name + "   ·   " + hero.hero) or not expect("待调整     0 / 30"): return
         await click(307, 125)
+        if not expect("实战牌") or not expect("全卡池"): return
+        await click(124, 287)
+        if not expect("待调整     1 / 30"): return
+        await click(604, 52)
+        if not expect("仅供构筑"): return
         var art = {}
         for rect in root.find_children("*", "TextureRect", true, false):
             if rect.is_visible_in_tree() and rect.texture is ImageTexture and rect.size.y > 90:
@@ -58,8 +63,7 @@ func run():
             push_error("Missing distinct portraits for " + hero.name)
             quit(1)
             return
-        await click(124, 287)
-        if not expect("待调整     1 / 30"): return
+        await click(468, 52)
         print("PASS ", hero.name, " ", hero.power.name)
     await shot("death-knight-builder")
     quit(0)

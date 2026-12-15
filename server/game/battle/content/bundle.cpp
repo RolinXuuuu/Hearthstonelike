@@ -16,7 +16,7 @@ std::string read(const std::filesystem::path& file) {
 }
 }
 bool Bundle::valid(int f,const Deck& d) const {
-    return roster.valid(f,d);
+    return roster.valid(f,d) && std::ranges::all_of(d,[&](Id id){return cards.at(id).script!="pending";});
 }
 std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     auto b=std::make_shared<Bundle>();

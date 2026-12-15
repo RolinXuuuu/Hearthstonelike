@@ -45,7 +45,7 @@ internal sealed class HomePage(UiSkin ui, DeckBook book, Action Edit, Action Roo
         ui.Btn("挑战陪练",933,497,446,92,startBot,true,32,icon:"swords");
         ui.Btn("好友对战",933,610,446,78,RoomOptions,false,27,icon:"users");
         ui.Btn("套牌构筑",933,706,446,78,Edit,false,27,icon:"book-open");
-        ui.Note=ui.Text(deck.Playable(book)?"":"套牌不完整，请先编辑",833,803,646,47,21,Coral,face:ui.bold,outline:4);
+        ui.Note=ui.Text(deck.EntryIssue(book)??"",833,803,646,47,21,Coral,face:ui.bold,outline:4);
         ui.Art(sun?"UI/solar":"UI/lunar",0,748,158,123);
         ui.Text(Leaders[deck.Faction],176,745,235,83,52,Ivory,align:HorizontalAlignment.Left,face:ui.titleFont,outline:8);
         ui.Text(Factions[deck.Faction],181,812,235,43,22,Gold,align:HorizontalAlignment.Left,face:ui.bold,outline:5);

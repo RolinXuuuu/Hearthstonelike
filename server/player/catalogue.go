@@ -23,6 +23,7 @@ type deck struct {
 type catalogue struct {
 	*roster
 	prices   map[int]int
+	playable map[int]bool
 	starters []deck
 }
 
@@ -39,7 +40,24 @@ func loadCatalogue(dir string) (*catalogue, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &catalogue{roster: r, prices: map[int]int{}}
+	var rows []struct {
+		ID     int
+		Script string
+	}
+	if err := readJSON(filepath.Join(dir, "cards.json"), &rows); err != nil {
+		return nil, err
+	}
+	c := &catalogue{roster: r, prices: map[int]int{}, playable: map[int]bool{}}
+	for _, row := range rows {
+		_, known := r.rules[row.ID]
+		if _, duplicate := c.playable[row.ID]; !known || duplicate || row.Script == "" {
+			return nil, fmt.Errorf("invalid battle card %d", row.ID)
+		}
+		c.playable[row.ID] = row.Script != "pending"
+	}
+	if len(c.playable) != len(r.rules) {
+		return nil, fmt.Errorf("incomplete battle catalogue")
+	}
 	for id := range r.rules {
 		c.prices[id] = 0
 	}
@@ -84,6 +102,9 @@ func (c *catalogue) validate(d deck, owned map[int]int, play bool) error {
 	}
 	used := map[int]int{}
 	for _, id := range d.Cards {
+		if play && !c.playable[id] {
+			return invalidDeck
+		}
 		used[id]++
 		if used[id] > owned[id] {
 			return missingCards

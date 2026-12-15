@@ -392,3 +392,11 @@ TEST(Starters, EveryPresetCardIsPlayable) {
     }
     EXPECT_EQ(distinct.size(),116);
 }
+TEST(Starters, DraftOnlyCardCannotEnterTheMatch) {
+    auto data=library();
+    auto decks=data.presets(1,2);
+    data.cards.at(decks[0][0]).script="pending";
+    EXPECT_TRUE(data.roster.valid(1,decks[0]));
+    EXPECT_FALSE(data.valid(1,decks[0]));
+    EXPECT_THROW(create(data,1,{1,2},decks),std::invalid_argument);
+}

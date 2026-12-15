@@ -2,6 +2,19 @@ package main
 
 import "testing"
 
+func TestDraftWithPendingEffectCannotRequestMatch(t *testing.T) {
+	c, err := loadCatalogue("../../content/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.newPlayer("draft")
+	d := p.Decks[0]
+	c.playable[d.Cards[0]] = false
+	if c.validate(d, p.Owned, false) != nil || c.validate(d, p.Owned, true) != invalidDeck {
+		t.Fatal("pending effect must be draft-only")
+	}
+}
+
 func TestSharedConstructionContract(t *testing.T) {
 	r, err := readRoster("../../content/config/roster.json")
 	if err != nil {
