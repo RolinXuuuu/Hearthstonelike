@@ -87,6 +87,29 @@ func spell():
     print("PASS spell, fire, armor, frost, delayed damage, fast-forward, cleanup")
     quit(0)
 
+func mana(stage):
+    var rail = stage.find_child("LocalMana",true,false)
+    var foe = stage.find_child("RivalMana",true,false)
+    for tray in [rail,foe]:
+        if not tray or tray.find_children("Prism*","MeshInstance3D",true,false).size()!=10: return fail("Missing physical sockets")
+    var locks = func(): return rail.find_children("Lock*","MeshInstance3D",true,false).filter(func(n): return n.visible).size()
+    if locks.call()!=2 or not rail.find_child("Lock5",true,false).visible: return fail("Missing overload locks")
+    var bonus = rail.find_child("Prism7",true,false)
+    if bonus.material_override.get_shader_parameter("bright").r < .9 or not bonus.visible: return fail("Bonus mana hidden by overload")
+    if rail.find_child("Prism8",true,false).visible or foe.find_child("Prism9",true,false).visible: return fail("Unearned mana")
+    if foe.find_child("Prism2",true,false).position.z>=foe.find_child("Prism0",true,false).position.z: return fail("Spent gem not recessed")
+    await screenshot("bonus")
+    click(Vector2(1468,398))
+    var moved=false
+    for i in 40:
+        await create_timer(.017).timeout
+        if absf(rail.find_child("Prism5",true,false).rotation.y)>.1: moved=true
+    if not moved or locks.call()!=1 or not rail.find_child("Lock7",true,false).visible: return fail("Refill failed")
+    if rail.find_child("Prism5",true,false).position.z<.19: return fail("Old lock did not recharge")
+    await screenshot("refill")
+    print("PASS mana, rival, temporary charge, overload, animated refill")
+    quit(0)
+
 func clock(stage):
     var cap = stage.find_child("Plunger",true,false)
     var wheel = stage.find_child("Ratchet",true,false)
@@ -229,6 +252,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
     if stage == null or stage.find_children("Piece*", "Node3D", true, false).size() != 14:

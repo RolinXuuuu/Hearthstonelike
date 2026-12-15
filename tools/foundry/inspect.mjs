@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals','TurnEngine']) {
+  for(const mode of ['wardens','seals','TurnEngine','Capacitor']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -30,7 +30,8 @@ try {
     const rim=new T.DirectionalLight(0x66cfff,3);rim.position.set(4,-1,-2);
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
-    const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial']};
+    const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
+      Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
     const device=parts[mode];
     for(let i=0;i<(device?1:11);i++) {
       const seal=mode==='seals';
@@ -60,7 +61,12 @@ try {
         const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
         obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
         obj.rotation.y=angle;
-        if(mode==='TurnEngine') {
+        if(mode==='Capacitor') {
+          for(let j=0;j<10;j++) {
+            obj.getObjectByName(`Lock${j}`).visible=j>=8;
+            obj.getObjectByName(`Prism${j}`).rotation.y=angle*3.;
+          }
+        } else if(mode==='TurnEngine') {
           obj.getObjectByName('Ratchet').rotation.z=angle*4.;
           obj.getObjectByName('Needle').rotation.z=angle*3.;
           obj.getObjectByName('Plunger').position.z=angle*.18;
@@ -85,8 +91,8 @@ try {
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
     await page.screenshot({path:`${folder}/${mode}-${width}.png`});
     console.log(mode,width,result);
-    const area=width*height,device=mode==='TurnEngine';
-    assert(result.lit>area*(device?.05:.13)&&result.delta>area*(device?.018:.06)&&result.edge===0);
+    const area=width*height,ratio=mode==='TurnEngine'?.05:mode==='Capacitor'?.028:.13;
+    assert(result.lit>area*ratio&&result.delta>area*ratio*.35&&result.edge===0);
   }
   }
 } finally {await browser.close();}

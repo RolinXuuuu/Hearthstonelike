@@ -10,6 +10,7 @@ internal sealed class BattleStage3D(UiSkin ui)
     readonly Dictionary<int,BattlePiece> actors=[];
     readonly Dictionary<int,PowerSeal> seals=[];
     TurnClock? clock;
+    readonly Dictionary<int,ManaRail> mana=[];
     public void TimeLeft(double seconds)=>clock?.TimeLeft(seconds);
     public void BindClock(Button button,Label label)=>clock!.Bind(button,label);
     public void BindPower(int side,Button hit)=>seals[side].Bind(hit);
@@ -50,6 +51,8 @@ internal sealed class BattleStage3D(UiSkin ui)
     }
     public void Reset() {
         clock?.Remove();clock=null;
+        foreach(var rail in mana.Values)rail.Remove();
+        mana.Clear();
         foreach(var seal in seals.Values)seal.Remove();
         seals.Clear();
         foreach(int id in actors.Keys.ToArray())Remove(id);
@@ -82,6 +85,8 @@ internal sealed class BattleStage3D(UiSkin ui)
         var live=new HashSet<int>{1,2};
         for(int side=0;side<2;side++) {
             var p=v.Players[side];
+            if(!mana.TryGetValue(side,out var rack))mana[side]=rack=new ManaRail(World,v.Side==side);
+            rack.Sync(p,cancel);
             Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?8:0);
             bool fresh=!seals.TryGetValue(side,out var seal) || seal.Faction!=p.Faction;
             if(fresh) {

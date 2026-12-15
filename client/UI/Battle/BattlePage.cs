@@ -130,7 +130,7 @@ internal sealed partial class BattlePage
     }
     void DrawSide(View v,int side){
         var p=v.Players[side];bool ours=side==v.Side;
-        int y=ours?593:60;var color=Accent(p.Faction);
+        int y=ours?593:60;
         var hero=ui.Hit(724,y,152,142);targets[side+1]=hero;hero.ButtonDown+=()=>input.Entity(side+1,hero,v);
         HeroHud(p,hero,y,BattleChecks.Highlight(v,side+1));
         var power=cards[p.PowerId];
@@ -152,16 +152,15 @@ internal sealed partial class BattlePage
             if(ours)ui.Hover(secret,cards[p.Secrets[i]]);else secret.TooltipText="奥秘";
         }
         int energyY=ours?801:39,energyX=ours?1213:1139;
-        ui.Plate(energyX,energyY,359,62,Ink,cut:16,lip:5);
-        ui.Text($"{p.Mana}/{p.Crystals}",energyX+2,energyY,78,60,22,Ivory,face:ui.digits);
-        for(int i=0;i<10;i++) {
-            var tint=i<p.Mana?Colors.White:i<p.Crystals?new Color("727981"):new Color("303541");
-            ui.Art("UI/energy",energyX+76+i*27,energyY+16,28,30,tint:tint);
-            if(i<p.Crystals && i>=p.Crystals-p.Locked)ui.Icon("lock",energyX+80+i*27,energyY+20,20,color:Coral);
-        }
-        if(p.Overload>0 || p.Locked>0) {
+        int bonus=Math.Max(0,p.Mana-p.Crystals+p.Locked);
+        ui.Text($"{p.Mana}/{p.Crystals}",energyX+5,energyY,76,60,20,bonus>0?Gold:Ivory,face:ui.digits,outline:3);
+        if(p.Overload>0 || p.Locked>0 || bonus>0) {
             int top=ours?energyY-33:energyY+61;
-            ui.Text($"已锁 {p.Locked}   下回合过载 {p.Overload}",energyX+12,top,335,31,17,Coral,face:ui.bold,outline:4);
+            var states=new List<string>();
+            if(p.Locked>0)states.Add($"已锁 {p.Locked}");
+            if(p.Overload>0)states.Add($"下回合过载 {p.Overload}");
+            if(bonus>0)states.Add($"临时 +{bonus}");
+            ui.Text(string.Join("   ",states),energyX+5,top,340,31,17,states.Count==1 && bonus>0?Gold:Coral,face:ui.bold,outline:4);
         }
         int dy=ours?514:136;
         ui.Shadow(1450,dy,99,132);

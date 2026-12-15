@@ -120,6 +120,22 @@ async def battle(socket, scenario):
         return await placement(socket, v, cards)
     if scenario == 'spell':
         return await spell(socket, v, cards)
+    if scenario == 'mana':
+        player.faction, player.power_id = 7, 9107
+        player.crystals, player.locked, player.mana, player.overload = 7, 2, 6, 1
+        del player.hand[:]
+        player.hand_count = 0
+        v.legal.add(kind=p.END)
+        await socket.send(p.Reply(view=v, token='mana', training=True).SerializeToString())
+        req = p.Request.FromString(await socket.recv())
+        assert req.command == p.Command(kind=p.END) and req.seq == 1, req
+        v.version = 1
+        v.turn += 2
+        player.crystals, player.locked, player.mana, player.overload = 8, 1, 7, 0
+        v.events.add(type='turn', source=1)
+        await socket.send(p.Reply(view=v, ack=1, training=True).SerializeToString())
+        await socket.wait_closed()
+        return
     v.legal.extend([p.Command(kind=p.ATTACK, source=i, target=26) for i in [1, 11, 13, 14, 16, 17]])
     v.legal.add(kind=p.POWER)
     v.legal.add(kind=p.END)
@@ -216,6 +232,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))
