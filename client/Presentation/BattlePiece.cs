@@ -11,13 +11,15 @@ internal sealed class BattlePiece
     public readonly int Card;
     readonly Node3D figure,head;
     readonly bool hero;
+    readonly string frame;
     int currentFlags;
     Tween? pose;
     public static string Setting(int flags)=>(flags&1)!=0?"Sentinel":(flags&1024)!=0?"Spire":"Soldier";
     public BattlePiece(UiSkin ui,Node host,int card,int flags,bool leader) {
         Card=card;hero=leader;
         Root.Name=leader?$"Hero{card}":$"Piece{card}";host.AddChild(Root);
-        figure=Foundry.Mount(Root,leader?$"Warden{card}":Setting(flags),Surface);
+        frame=leader?$"Warden{card}":Setting(flags);
+        figure=Foundry.Mount(Root,frame,Surface);
         if(hero) {
             head=figure.FindChild("Mask",true,false) as Node3D ?? throw new InvalidDataException($"英雄 {card} 缺少面甲节点");
             figure.Scale=Vector3.One*.395f;
@@ -52,7 +54,7 @@ internal sealed class BattlePiece
         }
         return geo.Commit();
     }
-    public bool NeedsFrame(int flags)=>!hero && Setting(flags)!=Setting(currentFlags);
+    public bool NeedsFrame(int flags)=>!hero && Setting(flags)!=frame;
     public void UpdateFlags(int mask,bool active)=>Flags(active?currentFlags|mask:currentFlags&~mask);
     public void Flags(int flags) {
         currentFlags=flags;
