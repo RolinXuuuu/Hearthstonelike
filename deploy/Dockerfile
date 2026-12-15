@@ -17,8 +17,8 @@ COPY --from=build /loader /lib64/ld-linux-x86-64.so.2
 COPY --from=build /runtime/ /game/lib/
 ENV LD_LIBRARY_PATH=/game/lib
 COPY --from=build /build/ember_server .
-COPY config/*.json ./config/
-COPY scripts ./scripts
+COPY content/config/*.json ./config/
+COPY content/scripts ./scripts
 COPY --from=build --chown=65534:65534 /replays/ ./replays/
 USER 65534:65534
 EXPOSE 9071 9072

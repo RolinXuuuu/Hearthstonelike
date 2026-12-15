@@ -17,9 +17,9 @@ if(!$SkipExport) {
 }
 New-Item -Type Directory "$dest/config","$dest/licenses" | Out-Null
 Copy-Item out/game/* $dest -Recurse
-Copy-Item out/win/ember_server.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs/Play.md $dest
-Copy-Item config/*.json "$dest/config"
-Copy-Item scripts $dest -Recurse
+Copy-Item out/win/ember_server.exe,out/win/ember_sim.exe,deploy/Play.cmd,docs_agent/Play.md $dest
+Copy-Item content/config/*.json "$dest/config"
+Copy-Item content/scripts $dest -Recurse
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -latest -property installationPath
 $crt=Get-Item "$vs/VC/Redist/MSVC/14.44*/x64/Microsoft.VC143.CRT" | Sort-Object FullName | Select-Object -Last 1
 if(!$crt) {throw 'VC143 redistributable not found'}

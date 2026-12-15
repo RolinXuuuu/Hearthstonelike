@@ -23,7 +23,7 @@ jobs:
       - run: pip install -r tools/requirements.txt
       - run: mkdir -p out
       - run: docker run --rm -v "$PWD/out:/out" ember-build protoc -Iprotocol --python_out=/out game.proto
-      - run: python tools/network.py
+      - run: python tests/integration/network.py
   windows:
     needs: linux
     runs-on: windows-2022
@@ -41,12 +41,12 @@ jobs:
           . ./tools/env.ps1
           python tools/export.py
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
-          git diff --exit-code -- config/cards.json client/cards.json
+          git diff --exit-code -- content/config/cards.json client/cards.json
       - run: ./tools/build.ps1 -Jobs 3
-      - run: ./out/win/ember_sim.exe replay out/linux.json
+      - run: ./out/win/ember_sim.exe replay out/linux.json -1 out/linux.bin .
       - run: ./.tools/dotnet/dotnet.exe test tests/client/ClientTests.csproj --no-restore
       - run: ./.tools/dotnet/dotnet.exe build client/Emberfall.csproj --no-restore
       - run: pip install -r tools/requirements.txt
       - run: ./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
-      - run: python tools/rollout.py
+      - run: python tests/integration/rollout.py
       - run: ./tools/package.ps1

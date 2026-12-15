@@ -9,11 +9,11 @@ import time
 from pathlib import Path
 from websockets.asyncio.client import connect
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'out'))
 import game_pb2 as p
 
-PRESETS = json.loads((ROOT / 'config/rules.json').read_text(encoding='utf8'))['presets']
+PRESETS = json.loads((ROOT / 'content/config/rules.json').read_text(encoding='utf8'))['presets']
 
 async def open_socket(url):
     return await connect(url, proxy=None, compression=None, open_timeout=20, close_timeout=2)

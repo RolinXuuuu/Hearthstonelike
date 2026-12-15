@@ -13,8 +13,8 @@ from network import ROOT, open_socket, p, join, read, send
 
 def prepare(run):
     for name in ('config', 'scripts'):
-        shutil.copytree(ROOT / name, run / name)
-        shutil.copytree(ROOT / name, run / 'next' / name)
+        shutil.copytree(ROOT / 'content' / name, run / name)
+        shutil.copytree(ROOT / 'content' / name, run / 'next' / name)
     path = run / 'next/config/rules.json'
     data = json.loads(path.read_text(encoding='utf8'))
     power = next(c for c in data['extras'] if c['id'] == 9101)
