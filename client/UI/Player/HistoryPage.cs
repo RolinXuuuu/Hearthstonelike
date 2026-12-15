@@ -25,9 +25,9 @@ internal sealed class HistoryPage(UiSkin ui,Action home,Action<string,int> load)
             var (result,tint)=row.Outcome switch {"win"=>("胜利",Jade),"draw"=>("平局",Dim),_=>("落败",Coral)};
             ui.Plate(85,y,1430,69,Ink,cut:11,lip:2);
             ui.Text(result,x[0],y,162,69,26,tint,face:ui.bold);
-            ui.Art(row.Faction==1?"UI/sun":"UI/moon",x[1]+10,y+8,53,53);
+            ui.Cameo(row.Faction,x[1]+10,y+8,53);
             ui.Text(row.Deck,x[1]+75,y,270,69,20,Ivory,align:HorizontalAlignment.Left);
-            ui.Art(row.OpponentFaction==1?"UI/sun":"UI/moon",x[2]+5,y+8,53,53);
+            ui.Cameo(row.OpponentFaction,x[2]+5,y+8,53);
             ui.Text(row.Opponent==""?"陪练 · "+Leaders[row.OpponentFaction]:row.Opponent,x[2]+72,y,317,69,19,Ivory,align:HorizontalAlignment.Left);
             ui.Text($"{row.Turns}",x[3],y,123,69,23,Gold,face:ui.digits);
             ui.Text(row.Reason switch {"disconnect"=>"断线","concede"=>"认输",_=>"正常结束"},x[4],y,172,69,20,Dim);

@@ -44,7 +44,21 @@ func run():
         var hero = data.classes[i]
         await click(1474, 49)
         if not expect("新建套牌") or not expect(hero.power.name): return
-        if i == 0: await shot("class-picker")
+        if i == 0:
+            var atlas = root.find_child("Cameos",true,false)
+            if not atlas or atlas.find_children("Mask", "MeshInstance3D", true, false).size()!=11:
+                push_error("Expected 11 individual portrait models")
+                quit(1)
+                return
+            var texture=atlas.get_texture().get_image()
+            for slot in 11:
+                var tile=texture.get_region(Rect2i((slot%4)*208,floori(slot/4.)*208,208,208))
+                var bounds=tile.get_used_rect()
+                if bounds.size.x<140 or bounds.size.y<130 or not Rect2i(2,2,204,204).encloses(bounds):
+                    push_error("Blank or clipped portrait "+str(slot)+": "+str(bounds))
+                    quit(1)
+                    return
+            await shot("class-picker")
         var row = floori(i / 4.0)
         var cols = mini(4, data.classes.size() - 4 * row)
         await click(800 - (cols - 1) * 134 + (i % 4) * 268, 272 + row * 187)

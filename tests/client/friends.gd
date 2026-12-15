@@ -129,6 +129,10 @@ func run():
     await click(1424,55)
     if not await expect("对局记录"): return
     if not await expect(names[1-seat]) or not await expect(result) or not await expect("认输"): return
+    if root.find_child("Portrait1",true,false)==null or root.find_child("Portrait2",true,false)==null:
+        push_error("Wrong class portraits on match history")
+        quit(1)
+        return
     if labels().count(result)!=1:
         push_error("Duplicate settlement")
         quit(1)
