@@ -19,9 +19,25 @@ def wind():
     return .91 * np.tanh(wave)
 
 
+def latch():
+    t = np.arange(round(.265 * RATE)) / RATE
+    alloy = haze(t, 2700, 1500)
+    sound = np.zeros_like(t)
+    for delay, frequency, strength in [(0, 1040, .68), (.043, 696, 1.)]:
+        x = np.maximum(0, t-delay)
+        edge = (1-np.exp(-2400*x)) * strength
+        click = (.29*alloy + .64*np.sin(2*np.pi*frequency*.39*x))*np.exp(-x*86)
+        ring = .29 * np.sin(2*np.pi*frequency*x) + .16 * np.sin(2*np.pi*frequency*2.02*x)
+        sound += edge * (click + ring * np.exp(-x*23))
+    sound[-960:] *= np.linspace(1, 0, 960)
+    return .94 * np.tanh(1.55 * sound)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--ffmpeg', default='ffmpeg')
-    subprocess.run([parser.parse_args().ffmpeg, '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1',
-                    '-i', '-', '-c:a', 'libvorbis', '-q:a', '7', str(DEST/'sfx_f1_wind.ogg')],
-                   input=wind().astype('<f4').tobytes(), check=True)
+    encoder = parser.parse_args().ffmpeg
+    for name, sound in [('wind', wind()), ('latch', latch())]:
+        subprocess.run([encoder, '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1',
+                        '-i', '-', '-c:a', 'libvorbis', '-q:a', '7', str(DEST/f'sfx_f1_{name}.ogg')],
+                       input=sound.astype('<f4').tobytes(), check=True)

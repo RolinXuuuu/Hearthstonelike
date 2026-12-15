@@ -79,6 +79,17 @@ func check_display():
         return true
     return false
 
+func check_audio():
+    for tip in ["静音", "开启音效"]:
+        var keys=root.find_children("*","Button",true,false).filter(func(b): return b.is_visible_in_tree() and b.tooltip_text==tip)
+        if keys.size()!=1: return false
+        var p=keys[0].get_global_rect().get_center()
+        await click(p.x,p.y)
+        var active=root.find_children("*","AudioStreamPlayer",true,false).filter(func(c): return c.stream!=null)
+        if (tip=="静音")!=active.is_empty(): return false
+    print("PASS mute stops channels and unmute restores playback")
+    return true
+
 func run():
     var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
     root.add_child(load("res://Main.tscn").instantiate())
@@ -139,6 +150,10 @@ func run():
         if not expect(entry[2]): return
         if entry[2] == "设置" and not await check_display():
             push_error("Failed to switch vsync or persist the display setting")
+            quit(1)
+            return
+        if entry[2] == "设置" and not await check_audio():
+            push_error("Could not stop or restart sound channels")
             quit(1)
             return
         if entry[2] == "保存套牌" and not expect("战士   ·   铸锋"): return
