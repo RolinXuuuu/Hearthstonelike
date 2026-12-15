@@ -82,6 +82,8 @@ async def smoke(url):
         if v.phase=='over':break
         side=v.actor
         r=states[side]
+        # Keep automated play below the socket's 50 requests/s limit even on loopback.
+        await asyncio.sleep(.025)
         await send((a,b)[side],op=p.ACT,seq=r.ack+1,version=v.version,command=r.view.legal[0])
         states=[await read(a),await read(b)]
         assert states[0].view.version==states[1].view.version==v.version+1
@@ -95,6 +97,7 @@ async def smoke(url):
     for _ in range(600):
         if r.view.phase=='over':break
         if r.view.legal:
+            await asyncio.sleep(.025)
             await send(a,op=p.ACT,seq=r.ack+1,version=r.view.version,command=r.view.legal[0])
         r=await read(a)
     assert r.view.phase=='over'
