@@ -10,6 +10,7 @@ internal sealed class LaunchOptions
     static readonly string[] Args=OS.GetCmdlineUserArgs();
     static string? Arg(string name)=>Args.FirstOrDefault(x=>x.StartsWith(name+"="))?[(name.Length+1)..];
     public string Server {get;}=Arg("--server")??"ws://127.0.0.1:9071";
+    public string PlayerServer {get;}=Arg("--player")??"http://127.0.0.1:9073";
     public string? Scene {get;}=Arg("--scene");
     public bool Second {get;}=Args.Contains("--second");
     public bool Autoplay {get;}=Args.Contains("--autoplay");

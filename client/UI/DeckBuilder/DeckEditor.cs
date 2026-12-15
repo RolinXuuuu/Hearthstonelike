@@ -5,7 +5,7 @@ using static Ember.UI.UiSkin;
 
 namespace Ember.UI;
 
-internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<List<Deck>,int> Store)
+internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck?,Deck?> Store)
 {
     Deck draft=null!;
     int filter=-1,group=-1,offset;
@@ -22,6 +22,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<List
         ui.Plate(1122,-24,495,950,Ink,cut:28,lip:10);
         ui.Tool("arrow-left","返回",34,21,61,Home);
         ui.Text("套牌构筑",115,15,260,70,40,Gold,align:HorizontalAlignment.Left,face:ui.titleFont,outline:4);
+        if(book.Account!=null)ui.Text("我的收藏",426,23,228,56,21,Dim,face:ui.bold,outline:4);
         var search=ui.Field(term,"搜索卡牌",723,25,349,53,24);
         search.TextChanged+=s=>{term=s.Trim();offset=0;Grid();};
         var name=ui.Field(draft.Name,"套牌名称",1157,24,274,54,12);
@@ -43,7 +44,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<List
         ui.HidePreview();int scroll=GodotObject.IsInstanceValid(library)?library!.ScrollVertical:0;
         if(grid!=null) {grid.Hide();grid.QueueFree();}
         grid=ui.Group(0,0,1600,900);
-        var result=book.Cards.Values.Where(c=>draft.Allowed(c) && (group<0||c.Faction==group) && (filter<0||Math.Min(7,c.Cost)==filter) &&
+        var result=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0 && (group<0||c.Faction==group) && (filter<0||Math.Min(7,c.Cost)==filter) &&
             (c.Name.Contains(term)||c.Text.Contains(term))).OrderBy(c=>c.Cost).ThenBy(c=>c.Id).ToList();
         foreach(var (label,f,k) in new[]{("全部",-1,0),("中立",0,1),(Factions[draft.Faction],draft.Faction,2)})
             ui.Btn(label,43+108*k,106,104,47,()=>{group=f;offset=0;Grid();},group==f,18,grid);
@@ -61,9 +62,11 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<List
         foreach(var (c,k) in result.Skip(offset).Take(size).Select((c,k)=>(c,k))) {
             int count=draft.Cards.Count(id=>id==c.Id);
             var b=ui.Hit(52+211*(k%5),188+292*(k/5),183,259,()=>{
-                if(draft.Add(c)){ui.Sound("select");Grid();}else ui.Notify(count>=2?"同名牌最多两张":"套牌已满");
+                if(draft.Add(c,book.Owned(c.Id))){ui.Sound("select");Grid();}
+                else ui.Notify(count>=2?"同名牌最多两张":count>=book.Owned(c.Id)?"持有张数不足":"套牌已满");
             },grid);
             ui.Face(c,0,0,183,b,count);ui.Hover(b,c);
+            if(book.Account!=null)ui.Text($"已用 {count} / {book.Owned(c.Id)}",0,258,183,30,16,Dim,b,face:ui.bold,outline:3);
         }
         if(result.Count==0)ui.Text("未找到卡牌",40,331,1030,100,30,Dim,grid,face:ui.bold,outline:3);
         var prev=ui.Tool("chevron-left","上一页",412,800,59,()=>{offset-=size;ui.Sound("nextpage");Grid();},grid);
@@ -91,18 +94,14 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<List
             row.MouseEntered+=()=>row.Modulate=new Color(1.28f,1.23f,1.17f);row.MouseExited+=()=>row.Modulate=Colors.White;
         }
         library.SetDeferred(ScrollContainer.PropertyName.ScrollVertical,scroll);
-        bool valid=draft.Valid(book.Cards);
+        bool valid=draft.Playable(book);
         ui.Note=ui.Text($"{(valid?"可用":"待调整")}     {draft.Cards.Count} / 30",1150,738,410,45,22,valid?Jade:Gold,grid,face:ui.bold);
         ui.Btn("保存套牌",1156,798,332,69,SaveDeck,true,23,grid,"check");
-        var delete=ui.Tool("trash-2","删除套牌",1506,804,57,()=>ui.Confirm("删除当前套牌？","删除",()=>{
-            var copy=book.Decks.ToList();copy.RemoveAt(book.Selected);Store(copy,0);
-        }),grid);
+        var delete=ui.Tool("trash-2","删除套牌",1506,804,57,()=>ui.Confirm("删除当前套牌？","删除",()=>Store(book.Current,null)),grid);
         Disable(delete,creating||book.Decks.Count<=1);
     }
     void SaveDeck(){
         if(string.IsNullOrWhiteSpace(draft.Name)){ui.Notify("请填写名称");return;}
-        var copy=book.Decks.ToList();int index=creating?copy.Count:book.Selected;
-        if(creating)copy.Add(draft);else copy[index]=draft;
-        Store(copy,index);
+        Store(creating?null:book.Current,draft);
     }
 }

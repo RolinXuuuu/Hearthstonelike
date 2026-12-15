@@ -10,7 +10,7 @@ using View=Ember.Wire.View;
 
 namespace Ember.Controls;
 
-internal sealed class BattleInput(UiSkin ui, DeckBook book, Dictionary<int,Button> targets,
+internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
                                   Func<bool> ready, Action<Cmd> submit)
 {
     List<Cmd>? focus;
@@ -18,7 +18,7 @@ internal sealed class BattleInput(UiSkin ui, DeckBook book, Dictionary<int,Butto
     V origin;
     AimCue? aim;
     Control? ghost,selectedSource;
-    int ghostCard;
+    Card? ghostCard;
     static readonly Rect2 PlayArea=new(188,173,1172,541);
 
     public void Submit(Cmd cmd) {
@@ -26,14 +26,14 @@ internal sealed class BattleInput(UiSkin ui, DeckBook book, Dictionary<int,Butto
         ClearFocus();ui.HidePreview();submit(cmd);
     }
     public void ClearFocus() {
-        focus=null;ui.Selecting=false;dragging=false;ghostCard=0;
+        focus=null;ui.Selecting=false;dragging=false;ghostCard=null;
         if(IsInstanceValid(aim))aim!.QueueFree();aim=null;
         if(IsInstanceValid(ghost))ghost!.QueueFree();ghost=null;
         foreach(var b in targets.Values)if(IsInstanceValid(b))b.Modulate=Colors.White;
         if(IsInstanceValid(selectedSource))selectedSource!.Modulate=Colors.White;
         selectedSource=null;
     }
-    public void Select(List<Cmd> moves,Control source,int card=0) {
+    public void Select(List<Cmd> moves,Control source,Card? card=null) {
         if(moves.Count==0 || !ready())return;
         ClearFocus();ui.HidePreview();focus=moves;ui.Selecting=true;ghostCard=card;
         ui.Sound("tab_in",-16);
@@ -53,8 +53,8 @@ internal sealed class BattleInput(UiSkin ui, DeckBook book, Dictionary<int,Butto
         if(mouse is InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true}) {ClearFocus();return;}
         if(mouse is InputEventMouseMotion motion && (motion.ButtonMask&MouseButtonMask.Left)!=0 && (here-origin).Length()>11) {
             dragging=true;
-            if(focus[0].Target==0 && ghostCard>0) {
-                if(ghost==null) {ghost=ui.Face(book.Cards[ghostCard],0,0,168,ui.Stage);ghost.ZIndex=42;}
+            if(focus[0].Target==0 && ghostCard!=null) {
+                if(ghost==null) {ghost=ui.Face(ghostCard,0,0,168,ui.Stage);ghost.ZIndex=42;}
                 ghost.Position=here-new V(84,118);ghost.Modulate=new Color(1,1,1,PlayArea.HasPoint(here)?.96f:.54f);
             } else {
                 if(aim==null) {aim=new AimCue{ZIndex=42};ui.Stage.AddChild(aim);}

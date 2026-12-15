@@ -68,6 +68,21 @@ public class FlowTests
         Assert.False(d.Add(source.Cards.First(c=>c.Faction==2)));
         d.Copy().Cards.Clear(); Assert.Equal(2,d.Cards.Count);
     }
+    [Fact] public void AccountDecksRespectOwnedCopiesAndLocalPlayIsSeparate() {
+        var local=source.Defaults();
+        var book=new DeckBook(source,local);
+        var cloud=source.Defaults();
+        var owned=cloud[0].Cards.Distinct().ToDictionary(id=>id,_=>2);
+        book.ApplyProfile(new Profile("test",0,owned,[],cloud));
+        var card=book.Cards[cloud[0].Cards[0]];
+        owned[card.Id]=1;
+        Assert.NotNull(LobbyChecks.EntryError(book,Op.Bot,""));
+        cloud[0].Cards.Remove(card.Id);
+        Assert.False(cloud[0].Add(card,book.Owned(card.Id)));
+        book.UseLocal();
+        Assert.Null(LobbyChecks.EntryError(book,Op.Bot,""));
+        Assert.Equal(2,book.Owned(card.Id));
+    }
     [Fact] public void MissingCardRemainsInDraft() {
         string path=Path.GetTempFileName();
         try {

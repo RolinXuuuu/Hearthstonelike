@@ -12,17 +12,19 @@ public sealed class Session
     Request? opening;
     readonly InFlight inFlight=new();
     ulong ack;
+    uint protocol;
     double retryAt, timeout, resumeUntil;
     public View? Latest { get; private set; }
     public bool Busy { get; private set; }
     public event Action<Reply>? Received;
     public event Action<string>? Status;
-    public void Start(string url, Op mode, Deck deck, string code)
+    public void Start(string url, Op mode, Deck deck, string code,string ticket="")
     {
         Reset();
         endpoint=url;
-        opening=new Request{Protocol=1, Op=mode, Faction=deck.Faction, Room=code};
-        opening.Deck.AddRange(deck.Cards);
+        protocol=ticket==""?1u:2u;
+        opening=new Request{Protocol=protocol, Op=mode, Room=code,Ticket=ticket};
+        if(protocol==1){opening.Faction=deck.Faction;opening.Deck.AddRange(deck.Cards);}
         Connect();
     }
     static double Now => Time.GetTicksMsec()/1000.0;
@@ -53,7 +55,7 @@ public sealed class Session
             if(token=="") { Fail("连接失败，请检查独立服地址"); return; }
             if(resumeUntil==0) resumeUntil=Now+90;
             socket.Dispose(); socket=null; Busy=true; retryAt=Now+1.2;
-            opening=new Request{Protocol=1,Op=Op.Resume,Room=room,Token=token};
+            opening=new Request{Protocol=protocol,Op=Op.Resume,Room=room,Token=token};
             Status?.Invoke("连接中断，正在重连"); return;
         }
         if(socket.GetReadyState()!=WebSocketPeer.State.Open) return;
@@ -68,6 +70,8 @@ public sealed class Session
             resumeUntil=0;
             if(msg.Error!="" && msg.View==null) {
                 Fail(msg.Error switch {"NO_ROOM"=>"未找到房间", "ROOM_BUSY"=>"该房间已有对手", "DECK"=>"套牌已失效，请重新构筑",
+                    "TICKET"=>"入场凭证失效，请检查服务器设置", "SELF_JOIN"=>"请使用另一个账号加入房间",
+                    "ROOM_MODE"=>"房主和访客须使用相同的登录模式", "ACCOUNT_REQUIRED"=>"请先登录账号",
                     "SESSION"=>"座位已失效", "ROOM_EXPIRED"=>"等待已超时", _=>"对局中断："+msg.Error});return;
             }
             if(msg.Token!="") token=msg.Token;
@@ -79,7 +83,7 @@ public sealed class Session
     public void Submit(Command c)
     {
         if(Busy || Latest==null || socket==null || socket.GetReadyState()!=WebSocketPeer.State.Open) return;
-        var packet=new Request {Protocol=1,Op=Op.Act,Seq=ack+1,Version=Latest.Version,Command=c};
+        var packet=new Request {Protocol=protocol,Op=Op.Act,Seq=ack+1,Version=Latest.Version,Command=c};
         if(socket.PutPacket(packet.ToByteArray())==Error.Ok) { inFlight.Sent(packet);Busy=true;timeout=Now+8; }
     }
 }

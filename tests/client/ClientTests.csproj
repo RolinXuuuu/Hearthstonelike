@@ -13,11 +13,12 @@
     <PackageReference Include="Grpc.Tools" Version="2.70.0" PrivateAssets="All" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <Protobuf Include="../../protocol/game.proto" GrpcServices="None" ProtoRoot="../../protocol" />
-    <Compile Include="../../client/Model/Decks.cs" />
+    <Compile Include="../../client/Model/**/*.cs" />
     <Compile Include="../../client/Precheck/**/*.cs" />
     <Compile Include="../../client/Storage/DeckStore.cs" />
     <Compile Include="../../client/Network/InFlight.cs" />
     <Compile Include="../../client/Presentation/Animation/Timeline.cs" />
+    <Compile Include="../../client/Presentation/BattleCards.cs" />
     <None Include="../../client/cards.json" Link="cards.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

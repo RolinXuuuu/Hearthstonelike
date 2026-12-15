@@ -13,7 +13,7 @@ namespace Ember.UI;
 internal sealed partial class BattlePage
 {
     readonly UiSkin ui;
-    readonly DeckBook book;
+    readonly BattleCards cards;
     readonly BattleInput input;
     readonly BattleAnimation animation;
     readonly Action backToHome;
@@ -27,21 +27,23 @@ internal sealed partial class BattlePage
     bool training;
     string code="";
 
-    public BattlePage(UiSkin ui,DeckBook book,Func<bool> ready,Action<Cmd> submit,Action back) {
+    public BattlePage(UiSkin ui,IReadOnlyDictionary<int,Card> defaults,Func<bool> ready,Action<Cmd> submit,Action back) {
         this.ui=ui;
-        this.book=book;
-        input=new BattleInput(ui,book,targets,ready,submit);
+        cards=new BattleCards(defaults);
+        input=new BattleInput(ui,targets,ready,submit);
         animation=new BattleAnimation(ui);
         backToHome=back;
     }
     public void Reset() {
+        cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();history.Clear();
         previous=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {
         if(reply.Token!="") Reset();
+        cards.Accept(reply);
         code=reply.Room;training=reply.Training;
-        countdown=reply.View.RemainingMs/1000.0;
+        countdown=(reply.View?.RemainingMs??0)/1000.0;
     }
     public void Tick(double delta) {
         countdown=Math.Max(0,countdown-delta);
@@ -90,14 +92,14 @@ internal sealed partial class BattlePage
         if(history.Count>0)ui.Plate(33,153,95,history.Count*78+21,Ink,cut:25,lip:5);
         for(int i=0;i<history.Count;i++) {
             var id=history[history.Count-i-1];var box=ui.Hit(48,170+78*i,64,64);
-            ui.Plate(0,0,64,64,Ink,box,10,4,true,Accent(book.Cards[id].Faction),$"Art/{id}");ui.Hover(box,book.Cards[id]);
+            ui.Plate(0,0,64,64,Ink,box,10,4,true,Accent(cards[id].Faction),$"Art/{id}");ui.Hover(box,cards[id]);
         }
         if(keep && !mine.Kept)Mulligan(v);
         else {
             DrawHand(v);
             if(keep)ui.Notify("等待对手确认起手");
             if(v.Phase is "option" or "discover")Choice(v);
-            if(v.Phase=="target")ui.Notify(book.Cards[v.Skill].Name+" · 选择目标");
+            if(v.Phase=="target")ui.Notify(cards[v.Skill].Name+" · 选择目标");
         }
         previous=v;
         if(fresh && !skip) animation.PlayEvents(v,before,positions,targets,hand,Token);
@@ -117,21 +119,21 @@ internal sealed partial class BattlePage
         ui.Plate(0,0,152,142,Ink,hero,0,10,true,color,$"Art/{p.Faction}");
         ui.Stat("heart",p.Hp,131,118,55,hero);
         hero.TooltipText=$"{Factions[p.Faction]} · {Leaders[p.Faction]}";
-        var power=book.Cards[9100+p.Faction];
+        var power=cards[9100+p.Faction];
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
         var skill=ui.Hit(906,y+24,95,95);ui.Hover(skill,power);
         ui.Shadow(0,0,95,95,skill,true,moves.Count>0?Jade:null,10);
         ui.Plate(0,0,95,95,Ink,skill,0,8,true,Gold,$"Art/{power.Id}",moves.Count>0);
         ui.Stat("energy",power.Cost,47,4,37,skill);
         if(moves.Count==0)skill.Modulate=new Color(.75f,.74f,.73f);
-        else skill.ButtonDown+=()=>input.Select(moves,skill,power.Id);
+        else skill.ButtonDown+=()=>input.Select(moves,skill,power);
         if(p.Relic!=0) {
-            var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,book.Cards[p.Relic]);
+            var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,cards[p.Relic]);
         }
         if(p.Concealed) {
             var secret=ui.Hit(662,y+3,61,61);ui.Plate(0,0,61,61,Wine,secret,0,4,true,Gold);
             ui.Text("?",0,0,61,61,36,Gold,secret,face:ui.digits);
-            if(p.Secret!=0)ui.Hover(secret,book.Cards[p.Secret]);else secret.TooltipText="伏线";
+            if(p.Secret!=0)ui.Hover(secret,cards[p.Secret]);else secret.TooltipText="伏线";
         }
         int energyY=ours?801:39,energyX=ours?1213:1139;
         ui.Plate(energyX,energyY,359,62,Ink,cut:16,lip:5);
@@ -145,7 +147,7 @@ internal sealed partial class BattlePage
         for(int n=3;n>=0;n--) ui.Art(CardBack(p.Faction),1450+n*2,dy+n*3,90,118);
         ui.Plate(1473,dy+85,60,46,Ink,cut:9,lip:4);ui.Text(p.DeckSize.ToString(),1473,dy+83,60,46,24,Gold,face:ui.digits);
         for(int i=0;i<p.Board.Count;i++) {
-            var u=p.Board[i];var card=book.Cards[u.Card];
+            var u=p.Board[i];var card=cards[u.Card];
             var unit=ui.Hit(735+157*(i-(p.Board.Count-1)/2f),ours?417:223,130,154);
             unit.ButtonDown+=()=>input.Entity(u.Id,unit,v);targets[u.Id]=unit;
             var active=BattleChecks.Highlight(v,u.Id);
@@ -153,7 +155,7 @@ internal sealed partial class BattlePage
         }
     }
     void Token(Unit u,Control parent,bool active){
-        var card=book.Cards[u.Card];bool guarded=(u.Flags&1)!=0;
+        var card=cards[u.Card];bool guarded=(u.Flags&1)!=0;
         ui.Shadow(0,0,130,150,parent,true,active?new Color("7cff5c"):null,active?18:10);
         if(guarded)ui.Plate(-4,-4,138,159,Naval,parent,34,7,false,new Color("e4ecf2"));
         ui.Plate(0,0,130,150,Ink,parent,0,8,true,active?Jade:Accent(card.Faction),$"Art/{u.Card}",active);
@@ -172,12 +174,12 @@ internal sealed partial class BattlePage
         var p=v.Players[v.Side];int n=p.Hand.Count;
         float stride=Math.Min(146,585f/Math.Max(n-1,1));
         for(int i=0;i<n;i++) {
-            var slot=i;var card=book.Cards[p.Hand[i]];float offset=i-(n-1)*.5f;
+            var slot=i;var card=cards[p.Hand[i]];float offset=i-(n-1)*.5f;
             var moves=BattleChecks.Moves(v,Kind.Play,slot);
             var b=ui.Hit(704+stride*offset,735+offset*offset*1.65f,159,224);
             hand.Add(i,b);b.RotationDegrees=offset*3.2f;
             ui.Face(card,0,0,159,b,playable:moves.Count>0);ui.Hover(b,card,true);
-            if(moves.Count>0)b.ButtonDown+=()=>input.Select(moves,b,card.Id);
+            if(moves.Count>0)b.ButtonDown+=()=>input.Select(moves,b,card);
             else b.Modulate=new Color(.86f,.86f,.88f);
         }
     }

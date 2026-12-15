@@ -20,7 +20,7 @@ internal sealed partial class BattlePage
     Button Offer(Control layer,int id,int slot,int count,bool animate) {
         float x=668+(slot-(count-1)*.5f)*310;
         var b=ui.Hit(x,272,264,374,parent:layer);
-        ui.Face(book.Cards[id],0,0,264,b);
+        ui.Face(cards[id],0,0,264,b);
         if(animate) {
             var entry=b.CreateTween().SetParallel().SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
             entry.TweenProperty(b,"position:y",272,.29).From(425f).SetDelay(.06*slot);
@@ -53,7 +53,7 @@ internal sealed partial class BattlePage
     }
     void Choice(View v) {
         bool discover=v.Phase=="discover";
-        var layer=PromptLayer(book.Cards[v.Skill].Name,discover?"选择一张牌":"选择一项效果");
+        var layer=PromptLayer(cards[v.Skill].Name,discover?"选择一张牌":"选择一项效果");
         var options=BattleChecks.Moves(v,Kind.Choose);
         for(int i=0;i<options.Count;i++) {
             var c=options[i];
