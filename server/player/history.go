@@ -15,7 +15,7 @@ func (s *service) importResult(m result) error {
 		return errors.New("invalid match")
 	}
 	for _, f := range m.Factions {
-		if f != 1 && f != 2 {
+		if _, ok := s.heroes[f]; !ok {
 			return errors.New("invalid faction")
 		}
 	}

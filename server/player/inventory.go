@@ -22,12 +22,13 @@ func (s *service) purchase(token string, in purchaseRequest) (snapshot, error) {
 				return badInput
 			}
 			for id, price := range s.prices {
+				copies := s.rules[id].Limit
 				if price == 0 && p.Owned[id] < copies {
 					added[id] = copies - p.Owned[id]
 				}
 			}
 		} else {
-			if _, ok := s.prices[in.CardID]; !ok || in.Target < 1 || in.Target > copies {
+			if _, ok := s.prices[in.CardID]; !ok || in.Target < 1 || in.Target > s.rules[in.CardID].Limit {
 				return badInput
 			}
 			if n := in.Target - p.Owned[in.CardID]; n > 0 {

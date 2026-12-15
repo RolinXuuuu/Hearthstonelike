@@ -3,14 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
-
-const copies = 2
 
 type deck struct {
 	ID       string `json:"id"`
@@ -21,7 +21,7 @@ type deck struct {
 }
 
 type catalogue struct {
-	factions map[int]int
+	*roster
 	prices   map[int]int
 	starters []deck
 }
@@ -35,32 +35,17 @@ func readJSON(path string, dst any) error {
 }
 
 func loadCatalogue(dir string) (*catalogue, error) {
-	var rows []struct{ ID, Faction int }
-	var rules struct{ Presets [][]int }
-	if err := readJSON(filepath.Join(dir, "cards.json"), &rows); err != nil {
+	r, err := readRoster(filepath.Join(dir, "roster.json"))
+	if err != nil {
 		return nil, err
 	}
-	if err := readJSON(filepath.Join(dir, "rules.json"), &rules); err != nil {
-		return nil, err
+	c := &catalogue{roster: r, prices: map[int]int{}}
+	for id := range r.rules {
+		c.prices[id] = 0
 	}
-	c := &catalogue{factions: map[int]int{}, prices: map[int]int{}}
-	// Only collectible rows from the workbook are for sale. Powers and tokens live in rules.extras.
-	for _, row := range rows {
-		if _, exists := c.factions[row.ID]; exists || row.ID < 10001 || row.Faction < 0 || row.Faction > 2 {
-			return nil, fmt.Errorf("bad card %d", row.ID)
-		}
-		c.factions[row.ID], c.prices[row.ID] = row.Faction, 0
-	}
-	names := []string{"逐日之火", "深潮回响"}
-	if len(rules.Presets) != len(names) {
-		return nil, fmt.Errorf("expected two presets")
-	}
-	for i, ids := range rules.Presets {
-		d := deck{Name: names[i], Faction: i + 1, Revision: 1}
-		for _, id := range ids {
-			d.Cards = append(d.Cards, id, id)
-		}
-		c.starters = append(c.starters, d)
+	for _, id := range slices.Sorted(maps.Keys(r.heroes)) {
+		h := r.heroes[id]
+		c.starters = append(c.starters, deck{Name: h.Preset, Faction: id, Revision: 1, Cards: h.Deck})
 	}
 	starter := c.newPlayer("test")
 	for _, d := range starter.Decks {
@@ -81,28 +66,25 @@ type player struct {
 
 func (c *catalogue) newPlayer(name string) player {
 	p := player{ID: randomID(), Username: name, Owned: map[int]int{}}
+	for id, rule := range c.rules {
+		p.Owned[id] = rule.Limit
+	}
 	for _, d := range c.starters {
 		d.ID = randomID()
+		d.Cards = slices.Clone(d.Cards)
 		p.Decks = append(p.Decks, d)
-		for _, id := range d.Cards {
-			p.Owned[id] = copies
-		}
 	}
 	return p
 }
 
 func (c *catalogue) validate(d deck, owned map[int]int, play bool) error {
 	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 12 || strings.IndexFunc(d.Name, unicode.IsControl) >= 0 ||
-		(d.Faction != 1 && d.Faction != 2) || d.Cards == nil || len(d.Cards) > 30 || (play && len(d.Cards) != 30) {
+		!c.valid(d.Faction, d.Cards, play) {
 		return invalidDeck
 	}
 	used := map[int]int{}
 	for _, id := range d.Cards {
-		f, exists := c.factions[id]
 		used[id]++
-		if !exists || (f != 0 && f != d.Faction) || used[id] > copies {
-			return invalidDeck
-		}
 		if used[id] > owned[id] {
 			return missingCards
 		}

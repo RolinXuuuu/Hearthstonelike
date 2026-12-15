@@ -33,13 +33,16 @@ const (
 	insufficientGold problem = "GOLD"
 )
 
+// Old accounts and their card IDs stay together in the original buckets.
+const schema = "hearthstonelike:v2:"
+
 var (
-	players  = []byte("players")
-	accounts = []byte("accounts")
-	sessions = []byte("sessions")
-	orders   = []byte("orders")
-	results  = []byte("results")
-	history  = []byte("history")
+	players  = []byte(schema + "players")
+	accounts = []byte(schema + "accounts")
+	sessions = []byte(schema + "sessions")
+	orders   = []byte(schema + "orders")
+	results  = []byte(schema + "results")
+	history  = []byte(schema + "history")
 )
 
 type service struct {
