@@ -34,8 +34,15 @@ public partial class Main : Control
             issue="套牌文件损坏，已切换到预组";
             deckPath+=".recovered";
         }
-        if(launch.Second) book.Cycle(1);
-        ui=new UiSkin(this,launch.Autoplay);
+        if(launch.Hero is {} key) {
+            int index=int.TryParse(key,out var id)?book.Decks.ToList().FindIndex(d=>d.Faction==id && d.Playable(book)):-1;
+            if(index<0) {
+                GD.PushError($"找不到可用的职业套牌：{key}");
+                SetProcess(false);SetProcessInput(false);GetTree().Quit(2);return;
+            }
+            book.Cycle(index);
+        } else if(launch.Second)book.Cycle(1);
+        ui=new UiSkin(this,launch.FastForward);
         ui.Illustrations.Configure(source.Cards);
         settings=new SettingsDialog(ui,launch.Server,launch.PlayerServer,()=>book.Account!=null);
         settings.LoadDisplay();
@@ -82,7 +89,7 @@ public partial class Main : Control
     public override void _ExitTree(){net.Reset();player?.Dispose();}
     public override void _Process(double delta) {
         net.Tick();
-        bool skip=Input.IsKeyPressed(Key.Space)||launch.Autoplay;
+        bool skip=Input.IsKeyPressed(Key.Space)||launch.FastForward;
         var frame=timeline.Next(delta,skip);
         if(frame!=null) battle.Show(frame,skip);
         battle.Tick(delta);
