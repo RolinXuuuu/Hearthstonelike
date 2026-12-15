@@ -81,19 +81,19 @@ public partial class Main : Control
             net.Start(settings.Endpoint,op,book.Current,room,ticket);
         });
     }
-    bool ReadyForInput()=>BattleChecks.Ready(timeline.Shown,net.Latest,timeline.Waiting,net.Busy);
+    bool ReadyForInput()=>BattleChecks.Ready(timeline.Shown,net.Latest,timeline.Waiting||battle.Busy,net.Busy);
     void Submit(Command cmd) {
-        if(BattleChecks.CanSubmit(timeline.Shown,net.Latest,timeline.Waiting,net.Busy,cmd)) net.Submit(cmd);
+        if(BattleChecks.CanSubmit(timeline.Shown,net.Latest,timeline.Waiting||battle.Busy,net.Busy,cmd)) net.Submit(cmd);
     }
     void Back() {net.Reset();timeline.Reset();battle.Reset();home.Show();}
     public override void _ExitTree(){net.Reset();player?.Dispose();}
     public override void _Process(double delta) {
         net.Tick();
         bool skip=Input.IsKeyPressed(Key.Space)||launch.FastForward;
-        var frame=timeline.Next(delta,skip);
+        var frame=battle.Busy && !skip?null:timeline.Next(delta,skip);
         if(frame!=null) battle.Show(frame,skip);
-        battle.Tick(delta);
-        launch.Tick(this,delta,timeline,frame!=null,net.Busy,ui.Page,Submit);
+        battle.Tick(delta,skip);
+        launch.Tick(this,delta,timeline,frame!=null,net.Busy||battle.Busy,ui.Page,Submit);
     }
     public override void _Input(InputEvent e) {
         if(player.Busy || (net.Busy && ui.Page=="home")) {GetViewport().SetInputAsHandled();return;}

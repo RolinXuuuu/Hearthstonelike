@@ -62,6 +62,10 @@ public static class CardProfiles
         };
         if(path==Delivery.Aura)style=Motif.Heal;
         float strength=Math.Clamp(.73f+card.Cost*.1f,.73f,1.7f);
-        return new(style,color,path,strength,path==Delivery.Rain?.48f:.29f);
+        float flight=path switch {
+            Delivery.Rain=>.48f, Delivery.Bolt when style==Motif.Fire=>.42f,
+            Delivery.Bolt when style==Motif.Frost=>.35f, _=>.29f
+        };
+        return new(style,color,path,strength,flight);
     }
 }

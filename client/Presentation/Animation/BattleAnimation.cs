@@ -12,11 +12,27 @@ internal sealed class BattleAnimation(UiSkin ui)
     readonly BattleStage3D stage=new(ui);
     public BattleStage3D Stage=>stage;
     readonly HitFeedback hits=new(ui);
-    public void Reset(){hits.Clear();stage.Reset();}
-    public void Sync(View v,bool skip){if(skip)hits.Clear();stage.Sync(v,skip);}
+    readonly SpellArc bolts=new(ui);
+    public void Reset(){bolts.Clear();hits.Clear();stage.Reset();}
+    public void Sync(View v,bool skip){if(skip){bolts.Clear();hits.Clear();}stage.Sync(v,skip);}
+    public void Tick(double dt)=>bolts.Advance(dt);
+    public double Launch(View before,View v) {
+        var cast=v.Events.FirstOrDefault(e=>e.Type is "play" or "cast" && e.Target!=0);
+        if(cast==null && before.Actor is 0 or 1 && !before.Players[before.Actor].PowerUsed && v.Players[before.Actor].PowerUsed &&
+           v.Events.FirstOrDefault(e=>e.Type is "damage" or "block" or "armor") is {} hit)
+            cast=new Event{Source=before.Actor+1,Target=hit.Target,Value=v.Players[before.Actor].PowerId};
+        if(cast==null || !CardProfiles.BuiltIn.TryGetValue(cast.Value,out var fx) || cast.Target==cast.Source ||
+            !bolts.Launch(fx,stage.Socket(cast.Source,"Cast"),stage.At(cast.Target)))return 0;
+        if(stage.Get(cast.Source) is {} actor) {
+            actor.Play("Cast");
+            var release=actor.Root.CreateTween();release.TweenInterval(fx.Flight);
+            release.TweenCallback(Callable.From(()=>actor.Play("Idle")));
+        }
+        return fx.Flight;
+    }
     public void PlayEvents(View v,View? before,Dictionary<int,V> positions,
                            Dictionary<int,Button> targets,Dictionary<int,Control> hand,
-                           Action<Unit,Control,bool> Token) {
+                           Action<Unit,Control,bool> Token,bool landed) {
         if(v.Events.Count==0)return;
         // 退场单位只保留表现节点，不进入当前快照的交互列表。
         var pieces=targets.ToDictionary(p=>p.Key,p=>(Control)p.Value);
@@ -64,7 +80,7 @@ internal sealed class BattleAnimation(UiSkin ui)
                 case "damage" or "block" or "heal" or "armor" or "power_delta" or "life_delta" when target!=null:
                     var center=target.Position+target.Size*.5f;
                     hits.Show(ev,center,delay:attacking?.135:.025);
-                    if(!attacking && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))
+                    if(!attacking && !landed && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))
                         ui.Sound("f1_general_attack_impact",-17);
                     break;
                 case "summon" or "transform" when target!=null:

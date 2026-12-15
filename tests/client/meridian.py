@@ -14,6 +14,47 @@ sys.path.insert(0, str(ROOT / 'out'))
 import game_pb2 as p
 
 
+async def spell(socket, v, cards):
+    me, enemy = v.players
+    me.faction, me.power_id, me.mana = 2, 9102, 10
+    me.weapon = me.weapon_attack = me.durability = me.attack = me.armor = 0
+    del me.hand[:]
+    del me.board[3:]
+    del enemy.board[3:]
+    for i, name in enumerate(['火球术', '寒冰箭', '火球术']):
+        c = cards[name]
+        me.hand.add(instance=400+i, card=c['id'], cost=c['cost'])
+    for seq, damage in enumerate([6, 3, 6], 1):
+        me.hand_count = len(me.hand)
+        del v.legal[:]
+        for i, slot in enumerate(me.hand):
+            v.legal.add(kind=p.PLAY, source=i, instance=slot.instance, target=2)
+        v.legal.add(kind=p.END)
+        await socket.send(p.Reply(view=v, ack=seq-1, token='spell' if seq == 1 else '', training=True).SerializeToString())
+        req = p.Request.FromString(await socket.recv())
+        assert req.op == p.ACT and req.seq == seq and req.version == seq-1, req
+        assert req.command == p.Command(kind=p.PLAY, instance=399+seq, target=2), req
+        v.version += 1
+        played = me.hand.pop(0)
+        me.mana -= played.cost
+        del v.events[:]
+        v.events.add(type='play', source=1, target=2, value=played.card)
+        v.events.add(type='cast', source=1, target=2, value=played.card)
+        if enemy.armor:
+            v.events.add(type='armor', target=2, value=-enemy.armor)
+        enemy.hp -= damage-enemy.armor
+        enemy.armor = 0
+        v.events.add(type='damage', target=2, value=damage)
+        if seq == 2:
+            enemy.frozen = True
+            v.events.add(type='status_add', target=2, value=8)
+    me.hand_count = 0
+    del v.legal[:]
+    v.legal.add(kind=p.END)
+    await socket.send(p.Reply(view=v, ack=3, training=True).SerializeToString())
+    await socket.wait_closed()
+
+
 async def placement(socket, v, cards):
     me, enemy = v.players
     del me.board[4:]
@@ -77,6 +118,8 @@ async def battle(socket, scenario):
          [0, 256, 32, 8, 1024, 8193, 34])
     if scenario == 'placement':
         return await placement(socket, v, cards)
+    if scenario == 'spell':
+        return await spell(socket, v, cards)
     v.legal.extend([p.Command(kind=p.ATTACK, source=i, target=26) for i in [1, 11, 13, 14, 16, 17]])
     v.legal.add(kind=p.POWER)
     v.legal.add(kind=p.END)
@@ -160,6 +203,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

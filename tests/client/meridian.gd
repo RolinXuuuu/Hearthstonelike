@@ -36,6 +36,57 @@ func click(point):
     pointer(point, "left", true)
     pointer(point, "left")
 
+func leader_health():
+    var hp = root.find_children("Hp", "Label", true, false).filter(func(n): return n.global_position.y < 200 and n.is_visible_in_tree())
+    return int(hp[0].text) if hp.size() == 1 else -1
+
+func spell():
+    var aim = Vector2(800,131)
+    for seq in 3:
+        var key = ["fire", "ice", "skip"][seq]
+        await drag(Vector2(638+seq*73,815),aim)
+        pointer(aim,"left")
+        pointer(Vector2(268,654),"move")
+        var found = false
+        for i in 120:
+            await process_frame
+            var flight = root.find_child("SpellFlight",true,false)
+            if flight == null or flight.material.get_shader_parameter("progress") < .60: continue
+            if flight.material.get_shader_parameter("cryo") != (seq==1): return fail("Incorrect school")
+            if leader_health() != [19,15,12][seq] or root.find_child("StatDelta",true,false) != null: return fail("Premature hit")
+            if root.find_children("SpellFlight*", "ColorRect",true,false).size()!=1: return fail("Duplicate launch")
+            found = true
+            if seq != 2: await screenshot(key+"-flight")
+            break
+        if not found: return fail("Missing bolt: "+key)
+        if seq == 2:
+            var event = InputEventKey.new()
+            event.keycode = KEY_SPACE
+            event.pressed = true
+            Input.parse_input_event(event)
+            await create_timer(.16).timeout
+            event = event.duplicate()
+            event.pressed = false
+            Input.parse_input_event(event)
+        else:
+            for i in 120:
+                if root.find_child("SpellContact",true,false)!=null: break
+                await process_frame
+            await create_timer(.097).timeout
+            var amount = root.find_child("StatDelta",true,false)
+            if amount == null or amount.text != ["−4","−3"][seq]: return fail("Spell damage incorrect")
+            await screenshot(key+"-hit")
+        if leader_health() != [15,12,6][seq]: return fail("Failed to settle damage: "+key)
+        if seq == 2 and root.find_child("StatDelta",true,false)!=null: return fail("Skip still played damage")
+        await create_timer(.70 if seq!=2 else .12).timeout
+        if root.find_child("SpellFlight",true,false)!=null or root.find_child("SpellContact",true,false)!=null:
+            return fail("Spell leaked after "+key)
+        if seq == 1:
+            var hero = root.find_child("Hero11",true,false)
+            if not hero or hero.find_child("Mask",true,false).material_override.get_shader_parameter("ice") != 1.: return fail("Missing freeze")
+    print("PASS spell, fire, armor, frost, delayed damage, fast-forward, cleanup")
+    quit(0)
+
 func seal(stage):
     var socket = stage.find_child("LocalPower",true,false)
     var hinge = socket.get_node("Hinge")
@@ -149,6 +200,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
     if stage == null or stage.find_children("Piece*", "Node3D", true, false).size() != 14:
         return fail("Expected 14 units on the board")

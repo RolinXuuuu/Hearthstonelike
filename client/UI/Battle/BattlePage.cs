@@ -21,6 +21,9 @@ internal sealed partial class BattlePage
     readonly Dictionary<int,Control> hand=[];
     readonly List<int> history=[];
     View? previous;
+    View? incoming;
+    double flight;
+    public bool Busy=>incoming!=null;
     Label? clock;
     int mulligan;
     double countdown;
@@ -38,7 +41,7 @@ internal sealed partial class BattlePage
         animation.Reset();
         cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();history.Clear();
-        previous=null;clock=null;mulligan=0;
+        previous=null;incoming=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {
         if(reply.Token!="") Reset();
@@ -46,7 +49,11 @@ internal sealed partial class BattlePage
         code=reply.Room;training=reply.Training;
         countdown=(reply.View?.RemainingMs??0)/1000.0;
     }
-    public void Tick(double delta) {
+    public void Tick(double delta,bool skip) {
+        animation.Tick(delta);
+        if(incoming is {} next && (skip || (flight-=delta)<=0)) {
+            incoming=null;Render(next,skip,true);
+        }
         countdown=Math.Max(0,countdown-delta);
         if(GodotObject.IsInstanceValid(clock)) {
             clock!.Text=$"{(int)Math.Ceiling(countdown)}";
@@ -61,6 +68,13 @@ internal sealed partial class BattlePage
     }
 
     public void Show(View v,bool skip) {
+        incoming=null;
+        if(!skip && previous!=null && v.Version>previous.Version && (flight=animation.Launch(previous,v))>0) {
+            input.ClearFocus();ui.HidePreview();incoming=v;return;
+        }
+        Render(v,skip,false);
+    }
+    void Render(View v,bool skip,bool landed) {
         var before=previous;
         var positions=targets.ToDictionary(pair=>pair.Key,pair=>pair.Value.Position);
         input.ClearFocus();targets.Clear();hand.Clear();ui.Screen("board");
@@ -101,7 +115,7 @@ internal sealed partial class BattlePage
             if(v.Phase=="target")ui.Notify(cards[v.Skill].Name+" · 选择目标");
         }
         previous=v;
-        if(fresh && !skip) animation.PlayEvents(v,before,positions,targets,hand,Token);
+        if(fresh && !skip)animation.PlayEvents(v,before,positions,targets,hand,Token,landed);
         if(over) {
             var shade=ui.RectAt(0,0,1600,900,new Color("0e0c1cd6"));shade.MouseFilter=Control.MouseFilterEnum.Stop;shade.ZIndex=61;
             ui.Art(mine.Faction==1?"UI/sun":"UI/moon",688,110,224,224,shade);
