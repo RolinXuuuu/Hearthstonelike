@@ -6,13 +6,13 @@ using namespace ember;
 namespace {
 const auto b=Bundle::load(contentRoot());
 State field(int scenario) {
-    auto s=create(*b,84,{1,2},b->presets);
+    auto s=create(*b,84,{1,2},b->presets(1,2));
     for(int side:{0,1}) apply(s,*b,side,{Move::Keep});
     s.active=0;
     s.players[0].mana=10;
-    s.players[0].hand={10037,10015,10024,10012};
+    s.players[0].hand={1076302,1076304,1000401,1000045};
     for(int i=0;i<(scenario==0?2:6);i++) for(auto& p:s.players) {
-        int card=scenario==2?10012:scenario==3?10008:10002;
+        int card=scenario==2?1069668:scenario==3?1069665:1000090;
         p.board.push_back({s.nextId++,card,2,scenario==3?1:3,3,0,scenario==2?1:0,true});
     }
     return s;
@@ -24,14 +24,14 @@ void copyState(benchmark::State& timer) {
 void atomicDamage(benchmark::State& timer) {
     auto s=field(0); Events events;
     for(auto _:timer) {
-        s.players[0].hp=28; s.steps=0; events.clear();
+        s.players[0].hp=hpCap; s.steps=0; events.clear();
         s.queue.push_back({Damage{{{1,2}}},0});resolve(s,*b,events);
         benchmark::DoNotOptimize(s);
     }
 }
 void luaSkill(benchmark::State& timer) {
     auto s=field(0);std::vector<Action> out;
-    for(auto _:timer) { out.clear();cast(s,*b,{0,10001},out);benchmark::DoNotOptimize(out); }
+    for(auto _:timer) { out.clear();cast(s,*b,{0,b->power(1).id,1},out);benchmark::DoNotOptimize(out); }
 }
 void simulation(benchmark::State& timer) {
     auto s=field(int(timer.range(0)));

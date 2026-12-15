@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import urllib.request
 
-from network import ROOT, open_socket, read, p, smoke, expect_denied
+from network import ROOT, ROSTER, open_socket, read, p, smoke, expect_denied
 
 
 def port():
@@ -27,17 +27,18 @@ async def exercise(url, call, stop, restart, directory):
     alice, bob, third = map(register, ['PlayerOne', 'PlayerTwo', 'PlayerThree'])
     a, b = alice['token'], bob['token']
     profile = alice['profile']
-    assert len(profile['prices']) == 60 and set(profile['prices'].values()) == {0}
-    assert len(profile['owned']) == 28 and profile['gold'] == 0
-    order = {'cardId':10005, 'target':1}
+    assert len(profile['prices']) == 673 and set(profile['prices'].values()) == {0}
+    assert profile['owned'] == {str(c['id']):c['limit'] for c in ROSTER['cards']} and profile['gold'] == 0
+    assert [d['cards'] for d in profile['decks']] == [h['deck'] for h in ROSTER['classes']]
+    order = {'cardId':1001147, 'target':1}
     for _ in range(2):
         updated = call('/shop/purchases', order, a)
-        assert updated['owned']['10005'] == 1 and updated['gold'] == 0
-    assert '10005' not in call('/me', token=b)['owned']
+        assert updated['owned']['1001147'] == 1 and updated['gold'] == 0
+    assert call('/me', token=b)['owned'] == profile['owned']
     cards = call('/shop/purchases', {'allFree':True}, a)['owned']
-    assert len(cards) == 60 and sum(cards.values()) == 120
+    assert len(cards) == 673 and sum(cards.values()) == 1262
     custom = profile['decks'][0]
-    custom['cards'][0] = 10005
+    custom['cards'][0] = 1000216
     custom['name'] = '远航'
     deck = call('/me/decks', custom, a)['decks'][-1]
 

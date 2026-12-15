@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'out'))
 import game_pb2 as p
 
-PRESETS = json.loads((ROOT / 'content/config/rules.json').read_text(encoding='utf8'))['presets']
+ROSTER = json.loads((ROOT / 'content/config/roster.json').read_text(encoding='utf8'))
+PRESETS = {c['id']: c['deck'] for c in ROSTER['classes']}
 
 async def open_socket(url):
     return await connect(url, proxy=None, compression=None, open_timeout=20, close_timeout=2)
@@ -31,7 +32,7 @@ async def read(ws, error=''):
     return r
 
 async def join(ws, op, faction=1, room=''):
-    await send(ws, op=op, room=room, faction=faction, deck=PRESETS[faction-1]*2)
+    await send(ws, op=op, room=room, faction=faction, deck=PRESETS[faction])
     return await read(ws)
 
 async def expect_denied(url, error, **request):
@@ -55,7 +56,7 @@ async def smoke(url):
     await join(b,p.JOIN,2,host.room)
     first=await read(a)
     assert first.view.version==0
-    await expect_denied(url,'ROOM_BUSY',op=p.JOIN,room=host.room,faction=1,deck=PRESETS[0]*2)
+    await expect_denied(url,'ROOM_BUSY',op=p.JOIN,room=host.room,faction=1,deck=PRESETS[1])
     await send(a,op=p.ACT,seq=1,command=p.Command(kind=p.PLAY))
     await read(a,'ILLEGAL')
     req=dict(op=p.ACT,seq=1,command=p.Command(kind=p.KEEP))

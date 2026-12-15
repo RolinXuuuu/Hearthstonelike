@@ -61,6 +61,10 @@ const Unit* State::find(Id id) const {
     return nullptr;
 }
 int State::power(Id id) const {
+    if(id==1 || id==2) {
+        const auto& p=players[id-1];
+        return p.bonusAttack + (id==leader(active) ? p.weaponAttack : 0);
+    }
     for (auto& p:players) {
         int aura=0;
         const Unit* self=nullptr;
@@ -72,12 +76,20 @@ int State::power(Id id) const {
     }
     return 0;
 }
+Deck availableTotems(const Player& p) {
+    Deck free;
+    for(auto id:basicTotems)
+        if(std::ranges::find(p.board,id,&Unit::card)==p.board.end()) free.push_back(id);
+    return free;
+}
 void check(const State& s,const Bundle& b) {
     std::set<Id> ids;
     if (s.content!=b.hash || s.active<0 || s.active>1 || (!s.queue.empty() && !s.prompt()))
         throw std::logic_error("invalid match state");
     for(auto& p:s.players) {
-        if (p.board.size()>fieldCap || p.hand.size()>handCap || p.mana<0 || p.mana>10 || p.hp>hpCap)
+        if (p.board.size()>fieldCap || p.hand.size()>handCap || p.mana<0 || p.mana>manaCap || p.hp>hpCap ||
+            p.crystals<0 || p.crystals>manaCap || p.armor<0 || p.corpses<0 || p.durability<0 ||
+            (p.weapon!=0)!=(p.durability>0) || (p.weapon && b.cards.at(p.weapon).kind!="weapon"))
             throw std::logic_error("player invariant");
         for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card))
             throw std::logic_error("entity invariant");

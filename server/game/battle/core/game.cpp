@@ -30,6 +30,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
     for(int side:{s.active,1-s.active}) {
         auto& board=s.players[side].board;
         for(auto& u:board) if(u.hp<=0) {
+            if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
             if (!(u.flags&Muted) && b.cards.at(u.card).trigger=="death")
                 out.emplace_back(Skill{side,u.card,u.id});
@@ -51,6 +52,7 @@ void keep(State& s,int side,int mask) {
     if (!returned.empty()) shuffle(s,p.deck);
     p.kept=true;
     if(s.players[0].kept && s.players[1].kept) {
+        s.players[1-s.active].hand.push_back(bonusMana);
         s.pending={};
         push(s,Advance{Phase::TurnStart});
     }
@@ -70,6 +72,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
             if(card.kind=="unit") push(s,Summon{side,card.id,c.target,true});
+            else if(card.kind=="weapon") push(s,Gain{side,Resource::Equip,card.id});
             else if(card.kind=="relic") p.relic=card.id;
             else push(s,Skill{side,card.id,0,c.target});
         }
@@ -77,18 +80,24 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     }
     case Move::Attack: {
         auto* attacker=unit(s,c.source);
-        attacker->ready=false;
-        attacker->flags &= ~Hidden;
+        if(attacker) {
+            attacker->ready=false;
+            attacker->flags &= ~Hidden;
+        } else p.attacked=true;
         ev.push_back({"attack",c.source,c.target});
         Damage batch{{{c.target,s.power(c.source)}}};
         if(c.target>2) batch.hits.emplace_back(c.source,s.power(c.target));
+        if(!attacker && p.weapon && --p.durability==0) {
+            ev.push_back({"unequip",c.source,0,p.weapon});
+            p.weapon=p.weaponAttack=0;
+        }
         push(s,std::move(batch));
         break;
     }
     case Move::Power:
-        p.mana-=2;
+        p.mana-=b.power(p.faction).cost;
         p.usedPower=true;
-        push(s,Skill{side,9100+p.faction,leader(side),c.target});
+        push(s,Skill{side,b.power(p.faction).id,leader(side),c.target});
         break;
     case Move::Choose: {
         auto resume=s.prompt()->resume;
@@ -114,7 +123,7 @@ State create(const Bundle& b,uint64_t seed,const std::array<int,2>& factions,con
         p.faction=factions[side];
         p.deck=decks[side];
         shuffle(s,p.deck);
-        for(int i=0;i<4;++i) take(p);
+        for(int i=0;i<(side==s.active?3:4);++i) take(p);
     }
     s.phase=Phase::Mulligan;
     s.pending=MulliganRequest{};
@@ -138,23 +147,32 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     if(s.phase!=Phase::Main) return out;
     auto targets=[&](Move m,int from,const std::string& rule) {
         if(rule=="none" || (rule=="requiresAlly" && !p.board.empty())) out.push_back({m,from});
-        if(rule=="enemy") out.push_back({m,from,leader(1-side)});
-        if(rule=="unit" || rule=="ally") for(auto& u:p.board) out.push_back({m,from,u.id});
-        if(rule=="enemy" || rule=="unit" || rule=="foeUnit")
-            for(auto& u:enemy.board) if(!(u.flags&Hidden)) out.push_back({m,from,u.id});
+        if(rule=="enemy" || rule=="character") out.push_back({m,from,leader(1-side)});
+        if(rule=="friendly" || rule=="character") out.push_back({m,from,leader(side)});
+        if(rule=="unit" || rule=="ally" || rule=="friendly" || rule=="character" || rule=="unhurtUnit")
+            for(auto& u:p.board) if(rule!="unhurtUnit" || u.hp==u.maxHp) out.push_back({m,from,u.id});
+        if(rule=="enemy" || rule=="unit" || rule=="foeUnit" || rule=="character" || rule=="woundedFoe" || rule=="unhurtUnit")
+            for(auto& u:enemy.board) if(!(u.flags&Hidden) && (rule!="woundedFoe" || u.hp<u.maxHp) &&
+                (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
     };
     for(int i=0;i<int(p.hand.size());++i) {
         const auto& card=b.cards.at(p.hand[i]);
-        if(card.cost>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
+        if(card.script=="pending" || card.cost>p.mana || (card.kind=="unit" && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && p.secret) || (card.script=="copy" && p.board.size()>=fieldCap)) continue;
         targets(Move::Play,i,card.target);
     }
-    if(!p.usedPower && p.mana>=2) targets(Move::Power,0,b.cards.at(9100+p.faction).target);
+    const auto& power=b.power(p.faction);
+    const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit";
+    if(!p.usedPower && p.mana>=power.cost && (!summons || p.board.size()<fieldCap) &&
+        (power.effect!="totem" || !availableTotems(p).empty())) targets(Move::Power,0,power.target);
     const bool blocked=std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&Hidden);});
-    for(auto& u:p.board) if(u.ready && !(u.flags&Frozen) && s.power(u.id)>0) {
-        if(!blocked) out.push_back({Move::Attack,u.id,leader(1-side)});
-        for(auto& v:enemy.board) if(!(v.flags&Hidden) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,u.id,v.id});
-    }
+    auto attack=[&](Id id) {
+        if(s.power(id)<=0) return;
+        if(!blocked) out.push_back({Move::Attack,id,leader(1-side)});
+        for(auto& v:enemy.board) if(!(v.flags&Hidden) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
+    };
+    for(auto& u:p.board) if(u.ready && !(u.flags&Frozen)) attack(u.id);
+    if(!p.attacked && !p.frozen) attack(leader(side));
     out.push_back({Move::End});
     return out;
 }
@@ -183,7 +201,13 @@ void resolve(State& s,const Bundle& b,Events& ev) {
             if constexpr(std::is_same_v<T,Damage>) {
                 for(auto [id,n]:op.hits) {
                     if(n<=0) continue;
-                    if(id==1 || id==2) s.players[id-1].hp-=n;
+                    if(id==1 || id==2) {
+                        auto& victim=s.players[id-1];
+                        const int absorb=std::min(n,victim.armor);
+                        victim.armor-=absorb;
+                        victim.hp-=n-absorb;
+                        if(absorb) ev.push_back({"armor",0,id,-absorb});
+                    }
                     else if(auto u=unit(s,id)) {
                         if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
                         u->hp-=n;
@@ -192,10 +216,36 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
                 deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Heal>) {
-                auto& p=s.players.at(op.target-1);
-                int n=std::min(hpCap-p.hp,op.n);
-                p.hp+=n;
-                ev.push_back({"heal",0,op.target,n});
+                auto heal=[&](int& hp,int cap){
+                    int n=std::min(cap-hp,op.n);
+                    hp+=n;
+                    if(n>0) ev.push_back({"heal",0,op.target,n});
+                };
+                if(op.target==1 || op.target==2) heal(s.players[op.target-1].hp,hpCap);
+                else if(auto u=unit(s,op.target)) heal(u->hp,u->maxHp);
+            } else if constexpr(std::is_same_v<T,Gain>) {
+                auto& p=s.players.at(op.side);
+                const auto hero=leader(op.side);
+                switch(op.type) {
+                case Resource::Armor: p.armor+=op.n; ev.push_back({"armor",0,hero,op.n}); break;
+                case Resource::Attack: p.bonusAttack+=op.n; ev.push_back({"power_delta",0,hero,op.n}); break;
+                case Resource::Equip: {
+                    const auto& item=b.cards.at(op.n);
+                    if(item.kind!="weapon" || item.health<1) throw std::logic_error("invalid equipment");
+                    p.weapon=item.id; p.durability=item.health; p.weaponAttack=item.attack;
+                    ev.push_back({"equip",hero,0,item.id});
+                    break;
+                }
+                case Resource::Mana: p.mana=std::min(manaCap,p.mana+op.n); break;
+                case Resource::Growth: p.crystals=std::min(manaCap,p.crystals+op.n); break;
+                case Resource::Corpses: p.corpses+=op.n; break;
+                }
+            } else if constexpr(std::is_same_v<T,Expire>) {
+                auto& p=s.players.at(op.side);
+                p.bonusAttack=0;
+                p.frozen=false;
+                for(auto& u:p.board) if(u.flags&Ephemeral) u.hp=0;
+                deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Draw>) {
                 auto& p=s.players.at(op.side);
                 if(p.deck.empty()) children.emplace_back(Damage{{{leader(op.side),++p.fatigue}}});
@@ -206,7 +256,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(++s.births>64) throw std::runtime_error("summon budget exceeded");
                 auto& card=b.cards.at(op.card);
                 const Id id=s.nextId++;
-                p.board.push_back(Unit{id,op.card,card.attack,card.health,card.health});
+                p.board.push_back(Unit{id,op.card,card.attack,card.health,card.health,card.flags,0,bool(card.flags&Charge)});
                 ev.push_back({"summon",leader(op.side),id,op.card});
                 if(card.trigger=="enter" && (op.enter || card.target=="none"))
                     children.emplace_back(Skill{op.side,op.card,id,op.target});
@@ -243,12 +293,13 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(op.phase==Phase::TurnEnd) {
                     triggers(s,b,s.active,"end",children);
                     for(auto& u:s.players[s.active].board) u.flags&=~Frozen;
+                    children.emplace_back(Expire{s.active});
                     children.emplace_back(Advance{Phase::TurnStart});
                 } else if(op.phase==Phase::TurnStart) {
                     if(s.turn++) s.active=1-s.active;
                     auto& p=s.players[s.active];
-                    p.mana=p.crystals=std::min(p.crystals+1,10);
-                    if(s.turn==2) ++p.mana;
+                    p.mana=p.crystals=std::min(p.crystals+1,manaCap);
+                    p.attacked=false;
                     p.usedPower=false;
                     for(auto& u:p.board) u.ready=true;
                     ev.push_back({"turn",leader(s.active),0,s.turn});

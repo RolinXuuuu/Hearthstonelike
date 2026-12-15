@@ -41,6 +41,19 @@ struct Invocation {
         int side=skill.side;
         if(op=="damage") result.emplace_back(Damage{{{id,n}}});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
+        else if(op=="restore") result.emplace_back(Heal{id,n});
+        else if(op=="armor") result.emplace_back(Gain{side,Resource::Armor,n});
+        else if(op=="hero_attack") result.emplace_back(Gain{side,Resource::Attack,n});
+        else if(op=="mana") result.emplace_back(Gain{side,Resource::Mana,n});
+        else if(op=="growth") result.emplace_back(Gain{side,Resource::Growth,n});
+        else if(op=="corpse") result.emplace_back(Gain{side,Resource::Corpses,n});
+        else if(op=="equip") {
+            if(b.cards.at(n).kind!="weapon") throw std::runtime_error("invalid weapon");
+            result.emplace_back(Gain{side,Resource::Equip,n});
+        } else if(op=="totem") {
+            auto free=availableTotems(state.players[side]);
+            if(!free.empty()) result.emplace_back(Summon{side,free[state.random(uint32_t(free.size()))],0,false});
+        }
         else if(op=="draw") {
             if(n>32) throw std::runtime_error("draw budget");
             for(int i=0;i<n;i++) result.emplace_back(Draw{side});
@@ -61,7 +74,7 @@ struct Invocation {
         } else if(op=="target") ask<ChooseTarget>(n,id,allies());
         else if(op=="discover") {
             Deck pool;
-            for(auto& [cid,c]:b.cards) if(cid>=10001 && (!c.faction || c.faction==state.players[side].faction)) pool.push_back(cid);
+            for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction)) pool.push_back(cid);
             Deck options;
             while(options.size()<3 && !pool.empty()) {
                 int k=state.random(uint32_t(pool.size()));
@@ -78,9 +91,17 @@ struct Invocation {
 // All capabilities cross this boundary as primitives. The script cannot access
 // libraries, global tables, the engine object or the RNG implementation.
 constexpr auto prelude=R"lua(
-return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose)
+return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect)
     local _ENV <const> = nil
-    local ctx = {source=source,target=target,foe=foe,step=step,answer=answer,carry=carry}
+    local ctx = {source=source,target=target,foe=foe,self=3-foe,step=step,answer=answer,carry=carry}
+    function ctx:restore(id,n) emit('restore',id,n) end
+    function ctx:armor(n) emit('armor',0,n) end
+    function ctx:hero_attack(n) emit('hero_attack',0,n) end
+    function ctx:mana(n) emit('mana',0,n) end
+    function ctx:growth(n) emit('growth',0,n) end
+    function ctx:corpse(n) emit('corpse',0,n) end
+    function ctx:equip(id) emit('equip',0,id) end
+    function ctx:totem() emit('totem',0,0) end
     function ctx:friendly_units() return allies() end
     function ctx:prototype(id) return prototype(id) end
     function ctx:sample(list, n)
@@ -122,7 +143,7 @@ struct VM {
         lua.open_libraries(sol::lib::base);
         for(auto& [name,src]:b.scripts) {
             if(src.size()>32768) throw std::runtime_error("skill too large: "+name);
-            auto chunk=lua.load(std::string(prelude)+src+"\n end)()\n module.resolve(ctx,{value=value,count=count})\n end", "@"+name+".lua", sol::load_mode::text);
+            auto chunk=lua.load(std::string(prelude)+src+"\n end)()\n module.resolve(ctx,{value=value,count=count,effect=effect})\n end", "@"+name+".lua", sol::load_mode::text);
             if(!chunk.valid()) throw chunk.get<sol::error>();
             sol::protected_function make=chunk;
             sol::environment empty(lua,sol::create);
@@ -152,7 +173,7 @@ struct VM {
             [&call](int step,std::string a,std::string b){
                 if(a.size()>80 || b.size()>80 || call.result.size()>128) throw std::runtime_error("choice limit");
                 call.ask<ChooseOption>(step,0,{1,2},{std::move(a),std::move(b)});
-            });
+            },c.effect);
         if(!res.valid()) {
             sol::error e=res;
             throw std::runtime_error("card="+std::to_string(c.id)+" bundle="+hash+" "+e.what());
@@ -163,6 +184,7 @@ struct VM {
 void validate_scripts(const Bundle& b) {
     VM vm(b);
     for(const auto& [id,c]:b.cards) {
+        if(c.script=="pending") continue;
         State s;
         s.players[0].board.push_back({3,9001,1,1,1});
         s.players[1].board.push_back({4,9001,1,1,1});

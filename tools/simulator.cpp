@@ -12,8 +12,13 @@
 using namespace ember;
 namespace {
 int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={}) {
-    State s=create(b,seed,{1,2},b.presets);
-    Record record{seed,{1,2},b.presets,b.hash,s.active};
+    const auto& heroes=b.roster.heroes;
+    auto hero=[&](uint64_t k){return std::next(heroes.begin(),k%heroes.size())->first;};
+    const auto pair=seed?seed-1:0;
+    const std::array<int,2> sides{hero(pair/heroes.size()),hero(pair)};
+    auto decks=b.presets(sides[0],sides[1]);
+    State s=create(b,seed,sides,decks);
+    Record record{seed,sides,decks,b.hash,s.active};
     pcg32 rng(seed,72);
     while(s.phase!=Phase::Finished) {
         if(s.version>=1200) throw std::runtime_error("command limit");

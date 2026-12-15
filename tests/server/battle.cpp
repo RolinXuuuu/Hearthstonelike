@@ -6,10 +6,10 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 using namespace ember;
-static const auto dataSet=Bundle::load(contentRoot());
+static const auto dataSet=Bundle::load("tests/server/fixtures");
 static const Bundle& rules=*dataSet;
 static State start(uint64_t seed=42) {
-    State s=create(rules,seed,{1,2},rules.presets);
+    State s=create(rules,seed,{1,2},rules.presets(1,2));
     for(int side:{0,1}) if(!apply(s,rules,side,{Move::Keep})) throw std::logic_error("keep");
     return s;
 }
@@ -200,7 +200,7 @@ TEST(Core, ChoiceResumesBeforeSibling) {
     s.players[0].board={{3,9001,1,1,1}}; s.nextId=4;
     s.queue={{Damage{{{2,2}}},0},{Skill{0,10024},0}};
     Events ev;resolve(s,rules,ev);
-    ASSERT_NE(s.prompt(),nullptr); EXPECT_EQ(s.players[1].hp,28);
+    ASSERT_NE(s.prompt(),nullptr); EXPECT_EQ(s.players[1].hp,hpCap);
     auto q=legal(s,rules,0).at(1);
     s=restore(snapshot(s));
     ASSERT_TRUE(apply(s,rules,0,q));
@@ -208,7 +208,7 @@ TEST(Core, ChoiceResumesBeforeSibling) {
     EXPECT_NE(s.prompt(),nullptr);
     s=restore(snapshot(s));
     ASSERT_TRUE(apply(s,rules,0,legal(s,rules,0).at(0)));
-    EXPECT_EQ(s.find(3)->hp,4);EXPECT_EQ(s.players[1].hp,26);
+    EXPECT_EQ(s.find(3)->hp,4);EXPECT_EQ(s.players[1].hp,hpCap-2);
 }
 TEST(Core, IllegalTargetsGuardAndStealth) {
     auto s=start();s.active=0;
@@ -222,9 +222,9 @@ TEST(Core, IllegalTargetsGuardAndStealth) {
 }
 TEST(Core, CapacityFatigueAndDraw) {
     auto s=start();s.active=0;
-    auto& p=s.players[0];p.hand.resize(9,10002);p.deck={10005};
+    auto& p=s.players[0];p.hand.resize(handCap,10002);p.deck={10005};
     s.queue={{Draw{0},0},{Draw{0},0}};Events ev;resolve(s,rules,ev);
-    EXPECT_EQ(p.hand.size(),9); EXPECT_TRUE(p.deck.empty()); EXPECT_EQ(p.hp,27);
+    EXPECT_EQ(p.hand.size(),handCap); EXPECT_TRUE(p.deck.empty()); EXPECT_EQ(p.hp,hpCap-1);
     s.queue.push_back({Damage{{{1,30},{2,30}}},0}); resolve(s,rules,ev);
     EXPECT_EQ(s.winner,2); EXPECT_TRUE(legal(s,rules,0).empty());
 }
@@ -254,17 +254,17 @@ TEST(Core, BundleIsolationAndReplayMismatch) {
     Command c{Move::Play,0,leader(1-old.active)};
     EXPECT_FALSE(apply(old,b,old.active,c));
     EXPECT_TRUE(apply(old,rules,old.active,c));EXPECT_TRUE(apply(fresh,b,fresh.active,c));
-    EXPECT_EQ(old.players[1-old.active].hp,26);EXPECT_EQ(fresh.players[1-fresh.active].hp,20);
-    auto s=create(rules,1,{1,2},rules.presets);
-    Record r{1,{1,2},rules.presets,rules.hash,s.active};
+    EXPECT_EQ(old.players[1-old.active].hp,hpCap-2);EXPECT_EQ(fresh.players[1-fresh.active].hp,hpCap-8);
+    auto s=create(rules,1,{1,2},rules.presets(1,2));
+    Record r{1,{1,2},rules.presets(1,2),rules.hash,s.active};
     ASSERT_TRUE(apply(s,rules,0,{Move::Keep}));r.append(s,0,{Move::Keep},"human");
     EXPECT_EQ(hash(r.play(rules)),hash(s));r.steps[0].after="bad";
     EXPECT_THROW(r.play(rules),std::runtime_error);
 }
 TEST(Core, LocateFirstDivergenceAfterDeathChain) {
     for(uint64_t seed=1;seed<=64;++seed) {
-        auto s=create(rules,seed,{1,2},rules.presets);
-        Record log{seed,{1,2},rules.presets,rules.hash,s.active};
+        auto s=create(rules,seed,{1,2},rules.presets(1,2));
+        Record log{seed,{1,2},rules.presets(1,2),rules.hash,s.active};
         while(s.phase!=Phase::Finished && s.version<600) {
             int side=s.actor();
             auto cmd=legal(s,rules,side).at(0);

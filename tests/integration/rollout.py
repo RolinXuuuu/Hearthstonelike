@@ -17,8 +17,8 @@ def prepare(run):
         shutil.copytree(ROOT / 'content' / name, run / 'next' / name)
     path = run / 'next/config/rules.json'
     data = json.loads(path.read_text(encoding='utf8'))
-    power = next(c for c in data['extras'] if c['id'] == 9101)
-    power.update(value=2, text='测试版：造成 3 点伤害')
+    power = next(c for c in data['extras'] if c['id'] == 9102)
+    power.update(value=2, text='测试版：造成 3 点伤害', script='hit')
     path.write_text(json.dumps(data), encoding='utf8')
     (run / 'next/scripts/hit.lua').write_text(
         'return {resolve=function(ctx,p) ctx:damage(ctx.target,p.value+1) end}', encoding='utf8')
@@ -27,8 +27,8 @@ def prepare(run):
 async def exercise(url, run, simulator):
     async def match():
         a, b = await open_socket(url), await open_socket(url)
-        host = await join(a, p.CREATE)
-        guest = await join(b, p.JOIN, 1, host.room)
+        host = await join(a, p.CREATE, 2)
+        guest = await join(b, p.JOIN, 2, host.room)
         current = await read(a)
         assert current.content == host.content == guest.content
         return (a, b), [current, guest]
@@ -47,7 +47,7 @@ async def exercise(url, run, simulator):
     assert old == reverted[1][0].content != new
     for (a, b), states in (original, patched, reverted):
         content = states[0].content
-        for move in [p.KEEP, p.KEEP, p.END, p.POWER, p.CONCEDE]:
+        for move in [p.KEEP, p.KEEP, p.END, p.END, p.POWER, p.CONCEDE]:
             side = states[0].view.actor
             r = states[side]
             cmd = p.Command(kind=move)
@@ -57,7 +57,7 @@ async def exercise(url, run, simulator):
             states = [await read(a), await read(b)]
             assert all(s.content == content for s in states)
             if move == p.POWER:
-                damage = 28-states[0].view.players[1-side].hp
+                damage = 30-states[0].view.players[1-side].hp
                 assert damage == (3 if content == new else 1)
         assert states[0].view.phase == 'over'
         await a.close()

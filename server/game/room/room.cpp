@@ -59,8 +59,10 @@ void Room::enter(const Link& peer,const wire::Request& req) {
     }
     if(req.op()==wire::BOT) {
         bot=true;
-        log.factions[1]=3-entry.faction;
-        log.decks[1]=bundle->presets[log.factions[1]-1];
+        const auto& heroes=bundle->roster.heroes;
+        const auto& [id,hero]=*std::next(heroes.begin(),entropy()%heroes.size());
+        log.factions[1]=id;
+        log.decks[1]=hero.deck;
     }
     log.seed=entropy();
     log.content=bundle->hash;

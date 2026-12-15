@@ -16,42 +16,53 @@ std::string read(const std::filesystem::path& file) {
 }
 }
 bool Bundle::valid(int f,const Deck& d) const {
-    if((f!=1 && f!=2) || d.size()!=30) return false;
-    std::map<Id,int> copies;
-    for(auto id:d) {
-        if(id<10001 || !cards.contains(id) || ++copies[id]>2) return false;
-        const auto& c=cards.at(id);
-        if(c.faction!=0 && c.faction!=f) return false;
-    }
-    return true;
+    return roster.valid(f,d);
 }
 std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     auto b=std::make_shared<Bundle>();
+    const auto registry=root/"config/roster.json";
+    b->roster=Roster::load(registry);
     auto rows=Json::parse(read(root/"config/cards.json"));
+    if(rows.size()!=b->roster.cards.size()) throw std::invalid_argument("collectible registry size mismatch");
+    for(const auto& row:rows) {
+        auto id=row.at("id").get<Id>();
+        if(!b->roster.cards.contains(id) || b->roster.cards.at(id).classes.front()!=row.at("faction"))
+            throw std::invalid_argument("collectible registry mismatch: "+std::to_string(id));
+    }
     auto rules=Json::parse(read(root/"config/rules.json"));
     for(const auto& c:rules.at("extras")) rows.push_back(c);
     std::set<std::string> names;
-    const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit"};
+    const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit"};
     const std::set<std::string> triggers{"enter","play","start","end","ambush","death"};
-    const std::set<std::string> kinds{"unit","spell","secret","relic","power"};
+    const std::set<std::string> kinds{"unit","spell","secret","relic","power","weapon","location","hero"};
     for(const auto& row:rows) {
         Card c;
 #define GET(k) row.at(#k).get_to(c.k)
         GET(id); GET(name); GET(faction); GET(kind); GET(cost); GET(attack); GET(health); GET(text);
         GET(trigger); GET(script); GET(target); GET(value); GET(count); GET(art);
 #undef GET
-        if(c.id<=0 || c.faction<0 || c.faction>2 || c.cost<0 || c.cost>10 || c.count<1 || c.count>32 ||
+        c.effect=row.value("effect","");
+        c.overload=row.value("overload",0);
+        static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},
+            {"STEALTH",Hidden},{"CHARGE",Charge},{"EPHEMERAL",Ephemeral},{"WINDFURY",Windfury},
+            {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower}};
+        for(const auto& tag:row.value("keywords",std::vector<std::string>{}))
+            if(flags.contains(tag)) c.flags|=flags.at(tag);
+        for(const auto& race:row.value("races",std::vector<std::string>{})) if(race=="BEAST") c.flags|=Beast;
+        if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
            c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 ||
            (c.kind=="unit" && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
            !triggers.contains(c.trigger) || c.script.empty() || c.script.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789")!=std::string::npos ||
            !names.insert(c.name).second || !b->cards.emplace(c.id,c).second) throw std::invalid_argument("bad card: "+c.name);
-        if(!b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
+        if(c.script!="pending" && !b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
     }
-    for(int i:{0,1}) {
-        for(int id:rules.at("presets").at(i)) b->presets[i].insert(b->presets[i].end(),2,id);
-        if(!b->valid(i+1,b->presets[i]) || !b->cards.contains(9101+i)) throw std::invalid_argument("bad preset");
+    for(const auto& [id,hero]:b->roster.heroes) {
+        const auto& skill=b->power(id);
+        if(skill.kind!="power" || skill.faction!=id || !b->valid(id,hero.deck) ||
+           (skill.script=="hero_power" && hero.effect!=skill.effect))
+            throw std::invalid_argument("bad hero: "+std::to_string(id));
     }
-    b->hash=digest(Json::array({rows,rules,b->scripts}).dump());
+    b->hash=digest(Json::array({rows,rules,b->scripts,Json::parse(read(registry))}).dump());
     validate_scripts(*b);
     return b;
 }

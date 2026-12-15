@@ -26,6 +26,9 @@ message Player {
   int32 deck_size=5; int32 hand_count=6; repeated int32 hand=7;
   repeated Unit board=8; int32 relic=9; bool concealed=10; int32 secret=11;
   bool kept=12; bool connected=13; int32 fatigue=14;
+  int32 armor=15; int32 attack=16; int32 weapon=17; int32 durability=18;
+  int32 weapon_attack=19; int32 corpses=20; int32 power_id=21; bool power_used=22;
+  bool hero_attacked=23; bool frozen=24;
 }
 message Event { string type=1; int32 source=2; int32 target=3; int32 value=4; }
 message View {

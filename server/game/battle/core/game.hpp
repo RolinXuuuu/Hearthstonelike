@@ -1,4 +1,5 @@
 #pragma once
+#include "battle/content/roster.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -14,10 +15,13 @@ namespace ember {
 using Id = int32_t;
 using Deck = std::vector<Id>;
 constexpr Id leader(int side) { return side + 1; }
-constexpr int hpCap = 28, fieldCap = 6, handCap = 9;
+constexpr int hpCap = 30, fieldCap = 7, handCap = 10, manaCap = 10;
+constexpr Id bonusMana = 9008;
+constexpr std::array<Id,4> basicTotems{9003,9004,9005,9006};
 enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede };
-enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16 };
+enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
+                  Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -28,12 +32,18 @@ struct Card {
     Id id{};
     std::string name, kind, text, trigger, script, target, art;
     int faction{}, cost{}, attack{}, health{}, value{}, count{};
+    std::string effect;
+    int flags{}, overload{};
 };
 struct Bundle {
     std::map<Id,Card> cards;
     std::map<std::string,std::string> scripts;
     std::string hash;
-    std::array<Deck,2> presets;
+    Roster roster;
+    const Card& power(int hero) const {return cards.at(roster.heroes.at(hero).power);}
+    std::array<Deck,2> presets(int left,int right) const {
+        return {roster.heroes.at(left).deck,roster.heroes.at(right).deck};
+    }
     static std::shared_ptr<const Bundle> load(const std::filesystem::path& root);
     bool valid(int faction, const Deck& deck) const;
 };
@@ -51,7 +61,11 @@ struct Player {
     Deck deck, hand;
     std::vector<Unit> board;
     Id relic{}, secret{};
-    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,board,relic,secret)
+    int armor{}, bonusAttack{}, durability{}, weaponAttack{}, corpses{};
+    Id weapon{};
+    bool attacked{}, frozen{};
+    FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,board,relic,secret,
+           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen)
 };
 struct Skill {
     int side{};
@@ -82,7 +96,10 @@ struct Transform { Id target, card; FIELDS(target,card) };
 struct AddCard { int side; Id card; FIELDS(side,card) };
 struct Ask { Pending request; FIELDS(request) };
 struct Advance { Phase phase; FIELDS(phase) };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance>;
+enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
+struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
+struct Expire { int side; FIELDS(side) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -108,6 +125,7 @@ State restore(const std::string& bytes);
 std::string digest(const std::string& data);
 std::string hash(const State&);
 void check(const State&, const Bundle&);
+Deck availableTotems(const Player&);
 State create(const Bundle&, uint64_t seed, const std::array<int,2>& factions, const std::array<Deck,2>& decks);
 std::vector<Command> legal(const State&, const Bundle&, int side);
 // Invalid input has no effect. A script failure discards the working copy and throws.
