@@ -155,6 +155,54 @@ async def powers(socket, v):
     await socket.wait_closed()
 
 
+async def melee(socket, v, cards):
+    me, foe = v.players
+    del me.hand[3:]
+    me.hand_count = len(me.hand)
+    del me.board[:]
+    del foe.board[:]
+    for i, name in enumerate(['石牙野猪', '恐狼前锋', '冰风雪人', '森金持盾卫士']):
+        card = cards[name]
+        me.board.add(id=11+i, card=card['id'], attack=card['attack'], hp=card['health'],
+                     max_hp=card['health'], flags=[32, 4096, 0, 1][i], ready=True)
+    guard = cards['森金持盾卫士']
+    foe.board.add(id=21, card=guard['id'], attack=1, flags=2, hp=5, max_hp=5)
+    for i, target in enumerate([2, 21, 21, 2]):
+        actor = me.board[i]
+        del v.legal[:]
+        v.legal.add(kind=p.ATTACK, source=actor.id, target=target)
+        v.legal.add(kind=p.END)
+        await socket.send(p.Reply(view=v, ack=i, token='melee' if i == 0 else '', training=True).SerializeToString())
+        req = p.Request.FromString(await socket.recv())
+        assert req.op == p.ACT and req.version == i and req.seq == i+1 and req.command == v.legal[0], req
+        del v.events[:]
+        v.version += 1
+        actor.ready = False
+        v.events.add(type='attack', source=actor.id, target=target)
+        if target == 2:
+            loss = min(foe.armor, actor.attack)
+            foe.hp -= actor.attack-loss
+            foe.armor -= loss
+            if loss:
+                v.events.add(type='armor', target=2, value=-loss)
+            v.events.add(type='damage', target=2, value=actor.attack)
+        else:
+            victim = foe.board[0]
+            if victim.flags & 2:
+                victim.flags &= ~2
+                v.events.add(type='block', target=21)
+                v.events.add(type='status_remove', target=21, value=2)
+            else:
+                victim.hp -= actor.attack
+                v.events.add(type='damage', target=21, value=actor.attack)
+            actor.hp -= victim.attack
+            v.events.add(type='damage', target=actor.id, value=victim.attack)
+    del v.legal[:]
+    v.legal.add(kind=p.END)
+    await socket.send(p.Reply(view=v, ack=v.version, training=True).SerializeToString())
+    await socket.wait_closed()
+
+
 async def battle(socket, scenario):
     req = p.Request.FromString(await socket.recv())
     assert req.op == p.BOT and len(req.deck) == 30
@@ -182,6 +230,8 @@ async def battle(socket, scenario):
          [0, 256, 32, 8, 1024, 8193, 34])
     if scenario == 'placement':
         return await placement(socket, v, cards)
+    if scenario == 'melee':
+        return await melee(socket, v, cards)
     if scenario == 'powers':
         return await powers(socket, v)
     if scenario == 'rival':
@@ -319,6 +369,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

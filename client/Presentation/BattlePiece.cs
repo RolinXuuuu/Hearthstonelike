@@ -11,6 +11,7 @@ internal sealed class BattlePiece
     public readonly int Card;
     readonly Node3D figure;
     readonly WardenMotion? warden;
+    readonly CarvingMotion? joints;
     readonly bool hero;
     readonly string frame;
     int currentFlags;
@@ -27,18 +28,7 @@ internal sealed class BattlePiece
         } else if(card is 1000648 or 1069668 or 1000090 or 1069542) {
             var carving=Foundry.Mount(figure,$"Carving{card}",Surface);
             carving.Name=$"Sculpt{card}";
-            var face=carving.FindChild("Face",true,false) as Node3D ?? throw new InvalidDataException($"随从 {card} 缺少头部关节");
-            var detail=face.GetNode<Node3D>("Detail");
-            var (swing,lift,beat)=card switch {
-                1000648=>(.07f,.043f,1.13),1069668=>(.18f,.023f,1.65),
-                1000090=>(.09f,.051f,2.16),_=>(.15f,.019f,1.78)
-            };
-            var breath=face.CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-            foreach(int sign in new[]{1,-1}) {
-                breath.TweenProperty(face,"rotation:y",sign*swing,beat).From(-sign*swing);
-                breath.Parallel().TweenProperty(face,"position:y",sign*lift*.5f,beat);
-                breath.Parallel().TweenProperty(detail,"rotation:z",sign*swing*.24f,beat*.88);
-            }
+            joints=CarvingMotion.Attach(carving,card);
         } else {
             if(ui.Illustrations.Get(card) is {} art) {
                 Surface.SetShaderParameter("portrait",true);
@@ -73,16 +63,19 @@ internal sealed class BattlePiece
     public void UpdateFlags(int mask,bool active)=>Flags(active?currentFlags|mask:currentFlags&~mask);
     public void Flags(int flags) {
         currentFlags=flags;
+        joints?.Freeze((flags&8)!=0);
         Surface.SetShaderParameter("ice",(flags&8)!=0?1f:0f);
         Surface.SetShaderParameter("ink",(flags&4)!=0?1f:0f);
     }
+    public void Brace(bool held,Vector2 heading)=>joints?.Brace(held,heading);
     public Vector3 Socket(string name)=>Root.ToGlobal(name=="Cast"?new(.28f,.25f,.25f):new(0,0,.22f));
     public void Reset() {
         foreach(var uniform in new[]{"ash","flash","ice","ink"})Surface.SetShaderParameter(uniform,0f);
-        Root.Transform=Transform3D.Identity;warden?.Rest();Play("Idle");
+        Root.Transform=Transform3D.Identity;warden?.Rest();joints?.Rest();Play("Idle");
     }
     public void Play(string motion,float speed=1) {
         if(warden!=null){warden.Play(motion,speed);return;}
+        if(joints!=null){joints.Play(motion,speed);return;}
         pose?.Kill();pose=null;
         if(motion=="Idle"){figure.Rotation=Vector3.Zero;return;}
         pose=figure.CreateTween().SetSpeedScale(speed).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);

@@ -315,6 +315,88 @@ func placement(stage):
     print("PASS placement, right-click, invalid row, Escape, locked position, battlecry, click")
     quit(0)
 
+func carving_poses(stage):
+    var actions=["Spawn","Idle","Attack","Hit","Block","Death"]
+    var sheet=Image.create_empty(6*202,4*202,false,Image.FORMAT_RGB8)
+    var ids=[1000648,1069668,1000090,1069542]
+    var unique=[]
+    for row in ids.size():
+        var model=stage.find_child("Sculpt"+str(ids[row]),true,false)
+        var rig=model.get_node("CarvingMotion")
+        var face=model.find_child("Face",true,false)
+        var torso=model.find_child("Torso",true,false)
+        var trim=face.get_node("Detail")
+        var center=stage.get_camera_3d().unproject_position(model.global_position)
+        rig.set_process(false)
+        rig.call("Freeze",true)
+        rig.call("Rest")
+        var resting=face.transform
+        rig.call("_Process",.7)
+        if face.transform!=resting: return fail("Idle moved under ice")
+        rig.call("Freeze",false)
+        for i in actions.size():
+            rig.call("Rest")
+            var initial=[face.transform,torso.transform,trim.transform]
+            rig.call("Play",actions[i],1.)
+            rig.call("_Process",[.07,.64,.23,.033,.044,.24][i])
+            if face.transform==initial[0] or torso.transform==initial[1] or trim.transform==initial[2]:
+                return fail("Stuck joint %d %s" % [ids[row],actions[i]])
+            if i==2:
+                var strike=Vector3i(face.rotation_degrees.round())
+                if unique.has(strike): return fail("Duplicate attack pose")
+                unique.append(strike)
+            await RenderingServer.frame_post_draw
+            var frame=stage.get_texture().get_image().get_region(Rect2i(Vector2i(center)-Vector2i(101,101),Vector2i(202,202)))
+            frame.convert(Image.FORMAT_RGB8)
+            sheet.blit_rect(frame,Rect2i(0,0,202,202),Vector2i(i*202,row*202))
+        rig.call("Rest")
+        if absf(face.rotation_degrees.x)>3 or absf(face.position.y)>.06: return fail("Did not reset death")
+    if sheet.save_png(OS.get_environment("BATTLE_SHOTS").path_join("poses.png"))!=OK: return fail("Pose export")
+    print("PASS poses, 4 sculptures, 24 postures, freeze, thaw, rest")
+    quit(0)
+
+func melee(stage):
+    var units=stage.find_children("Piece*","Node3D",true,false).filter(func(n): return n.position.y<0)
+    units.sort_custom(func(a,b):return a.position.x<b.position.x)
+    if units.size()!=4: return fail("Expected four allied carvings")
+    for i in 4:
+        var piece=units[i]
+        var source=Vector2(800+157*(i-1.5),494)
+        var dest=Vector2(800,131 if i in [0,3] else 300)
+        var face=piece.find_child("Face",true,false)
+        var home=piece.position
+        if i==0:
+            await drag(source,Vector2(1154,359))
+            await create_timer(.1).timeout
+            if face.rotation_degrees.y<9 or face.position.z<.05: return fail("No aiming movement")
+            pointer(dest,"right",true)
+            pointer(dest,"right")
+            pointer(dest,"left")
+            await create_timer(.31).timeout
+            if absf(face.rotation_degrees.y)>5 or absf(face.position.z)>.025: return fail("Aim survived cancellation")
+        await drag(source,dest)
+        await create_timer(.10).timeout
+        await screenshot("aim-"+str(i))
+        pointer(dest,"left")
+        pointer(Vector2(288,654),"move")
+        var travel=0.
+        var hit=false
+        for frame in 150:
+            await process_frame
+            var dist=piece.position.distance_to(home)
+            travel=maxf(dist,travel)
+            if dist>1. and not hit:
+                hit=true
+                await screenshot("strike-"+str(i))
+            if hit and dist<.01: break
+        if travel<1. or piece.position.distance_to(home)>.02: return fail("Did not lunge and return: "+str(i))
+        await create_timer(.38).timeout
+        if absf(face.position.z)>.028: return fail("Pose stuck after strike")
+    if leader_health()!=17: return fail("Final armor or health mismatch: "+str(leader_health()))
+    await screenshot("settled")
+    print("PASS melee, drag cancel, four aimed attacks, block, retaliation, armor, return")
+    quit(0)
+
 func impact():
     var aim = Vector2(800,131)
     await drag(Vector2(1114,494), aim)
@@ -457,6 +539,7 @@ func run():
     if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "melee": return await melee(stage)
     if stage == null or stage.find_children("Piece*", "Node3D", true, false).size() != 14:
         return fail("Expected 14 units on the board")
     if stage.find_children("Mask", "MeshInstance3D", true, false).size() != 2:
@@ -470,7 +553,8 @@ func run():
             return fail("Missing sculpted unit: "+str(id))
         var bounds=face.mesh.get_aabb().merge(torso.mesh.get_aabb())
         if bounds.size.z<.4 or bounds.size.x>1.26 or bounds.size.y>1.34: return fail("Unit bounds: "+str(bounds))
-        sculptures[face]=face.transform
+        sculptures[face]=[face.transform,id==1000090]
+    if OS.get_environment("BATTLE_TEST")=="poses": return await carving_poses(stage)
     var text = root.find_children("*", "Label", true, false).map(func(label): return label.text)
     if text.count("流放") != 2 or not text.has("残骸  7"):
         return fail("Edge cards or class resource mismatch")
@@ -493,6 +577,6 @@ func run():
         spans.append((Time.get_ticks_usec() - start) * .001)
     spans.sort()
     for face in sculptures:
-        if face.transform.is_equal_approx(sculptures[face]): return fail("Frozen sculpt animation: "+str(face))
+        if face.transform.is_equal_approx(sculptures[face][0])!=sculptures[face][1]: return fail("Incorrect idle under ice: "+str(face))
     print("PASS full board, frames=",spans.size()," fps=",1000./spans.reduce(func(a,b): return a+b)*spans.size()," p95_ms=",spans[170])
     quit(0)

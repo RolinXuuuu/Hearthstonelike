@@ -32,6 +32,7 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
         ClearFocus();ui.HidePreview();submit(cmd);
     }
     public void ClearFocus() {
+        if(focus?[0] is {Kind:Kind.Attack} attack)stage.Get(attack.Source)?.Brace(false,V.Zero);
         placement?.Close(false);placement=null;carrying=pinned=false;
         focus=null;ui.Selecting=false;dragging=false;ghostCard=null;
         if(IsInstanceValid(aim))aim!.QueueFree();aim=null;
@@ -43,6 +44,7 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
     public void Select(List<Cmd> moves,Control source,Card? card=null,IEnumerable<Unit>? row=null,int instance=0) {
         if(moves.Count==0 || !ready())return;
         ClearFocus();ui.HidePreview();focus=moves;ui.Selecting=true;ghostCard=card;
+        if(moves[0].Kind==Kind.Attack)stage.Get(moves[0].Source)?.Brace(true,V.Zero);
         ui.Sound("tab_in",-16);
         selectedSource=source;source.Modulate=new Color(1.27f,1.23f,1.08f);
         if(card is { Kind:"unit" or "location" } && row!=null) {
@@ -97,6 +99,8 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
         if(focus==null)return;
         if(mouse is InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true}) {ClearFocus();return;}
         if(placement!=null){Place(mouse,here,placement);return;}
+        if(mouse is InputEventMouseMotion && focus[0].Kind==Kind.Attack)
+            stage.Get(focus[0].Source)?.Brace(true,here-stage.At(focus[0].Source));
         if(mouse is InputEventMouseMotion motion && (motion.ButtonMask&MouseButtonMask.Left)!=0 && (here-origin).Length()>11) {
             dragging=true;
             if(focus[0].Target==0 && ghostCard!=null) {
