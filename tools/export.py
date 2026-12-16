@@ -19,6 +19,44 @@ def passive_only(card):
             and (card['kind'] == 'unit' or tags in ([], ['吸血'])))
 
 
+def related(row):
+    """Public, fixed outputs of the rule. A crop source is never a rule link."""
+    script, effect = row['script'], row.get('effect', '')
+    base = row['value']
+    if script == 'hero_power':
+        outputs = {'recruit': [9001], 'dagger': [9002], 'totem': [9003, 9004, 9005, 9006], 'ghoul': [9007]}
+        return [('equip' if effect == 'dagger' else 'summon', target) for target in outputs.get(effect, [])]
+    if script == 'hero_buff' and effect == 'growth':
+        return [('gain', 9009)]
+    if script == 'piles' and effect in ('add', 'fill_hand'):
+        return [('gain', base)]
+    if script == 'lasting' and effect in ('grove', 'mount'):
+        return [('legacy', base)]
+    if script == 'conjure' or (script == 'branches' and base):
+        variants = row['count'] if effect == 'sequence' else 2 if effect in ('otters', 'upgrade', 'shapeshift') else 1
+        kind = 'transform' if effect in ('transform', 'shapeshift') else 'enemy' if effect == 'enemy' else 'summon'
+        return [(kind, base + offset) for offset in range(variants)]
+    return []
+
+
+def add_links(battle, public):
+    by_id = {row['id']: row for row in battle}
+    received = set()
+    for row, face in zip(battle, public, strict=True):
+        for kind, target in related(row):
+            card = by_id.get(target)
+            if not card or card['script'] == 'pending' or card['kind'] == 'power' or (
+                kind != 'gain' and card['kind'] != ('weapon' if kind == 'equip' else 'unit')):
+                raise ValueError(f"Invalid inspection link: {row['id']} -> {target}")
+            face.setdefault('links', []).append({'card': target, 'kind': kind})
+            received.add(target)
+    # The second player receives 9008 directly. Seedlings are reserved for Living Roots.
+    reserved = {9219} if by_id[1076289]['script'] == 'pending' else set()
+    orphans = {c['id'] for c in battle if 'classIds' not in c and c['kind'] != 'power'} - received
+    if orphans != reserved | {9008}:
+        raise ValueError(f'Unreviewed token origins: {sorted(orphans)}')
+
+
 def compile_cards():
     classes, cards = build()
     extras = read('tokens.json')
@@ -38,8 +76,8 @@ def compile_cards():
             raise ValueError(c['name'])
         ids.add(c['id'])
         names.add(c['name'])
-        c.pop('source', None)
-        c.pop('artist', None)
+        source = c.pop('source', None)
+        artist = c.pop('artist', '')
         c.pop('classes', None)
         if 'SECRET' in c.get('keywords', []):
             c['kind'] = 'secret'
@@ -56,7 +94,10 @@ def compile_cards():
             raise ValueError(f"Missing script: {row['script']}")
         public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect')} |
                       {'implemented': row['script'] != 'pending'})
+        if source:
+            public[-1].update(pack=source['pack'], artist=artist)
         battle.append(row)
+    add_links(battle, public)
     return classes, battle[:len(cards)], battle[len(cards):], public
 
 

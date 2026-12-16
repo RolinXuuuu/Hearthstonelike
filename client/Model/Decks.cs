@@ -12,6 +12,9 @@ public record Card(int Id, string Name, int Faction, string Kind, int Cost, int 
     public string School { get; init; } = "";
     public string[] Races { get; init; } = [];
     public string[] Keywords { get; init; } = [];
+    public CardLink[] Links { get; init; } = [];
+    public string Pack { get; init; } = "";
+    public string Artist { get; init; } = "";
 }
 public record Deck(string Name, int Faction, List<int> Cards)
 {
@@ -30,6 +33,7 @@ public record Catalogue(List<Card> Cards, List<HeroClass> Classes)
         return JsonSerializer.Deserialize<Catalogue>(data, JsonSerializerOptions.Web)!;
     });
     public static Catalogue BuiltIn => bundled.Value;
+    public CardIndex Index { get; } = new(Cards);
     public Roster Roster {get;} = new(Classes, Cards.Where(c => c.Limit != 0)
         .Select(c => new CardRule(c.Id, c.ClassIds, c.Limit, c.Runes)));
     public static Catalogue Parse(string json) => JsonSerializer.Deserialize<Catalogue>(json, JsonSerializerOptions.Web)!;
