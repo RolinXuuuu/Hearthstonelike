@@ -9,14 +9,18 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     const Id hero=leader(side);
     switch(action.op) {
     case ZoneOp::Bounce: {
-        auto it=std::ranges::find(p.board,action.target,&Unit::id);
-        if(it==p.board.end()) return;
-        if(p.hand.size()>=handCap) {it->hp=0; return;}
-        auto slot=p.fresh(it->card);
-        slot.discount=action.amount;
-        p.hand.push_back(slot);
-        ev.push_back({"return",hero,it->id,it->card});
-        p.board.erase(it);
+        for(int owner:{side,1-side}) {
+            auto& dest=s.players[owner];
+            auto it=std::ranges::find(dest.board,action.target,&Unit::id);
+            if(it==dest.board.end() || it->location()) continue;
+            if(dest.hand.size()>=handCap) {it->hp=0; return;}
+            auto slot=dest.fresh(it->card);
+            slot.discount=action.amount;
+            dest.hand.push_back(slot);
+            ev.push_back({"return",leader(owner),it->id,it->card});
+            dest.board.erase(it);
+            break;
+        }
         break;
     }
     case ZoneOp::CopyHand: {
@@ -34,6 +38,10 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         p.hand.erase(it);
         break;
     }
+    case ZoneOp::DiscardAll:
+        for(const auto& slot:p.hand) ev.push_back({"discard",hero,0,slot.card});
+        p.hand.clear();
+        break;
     case ZoneOp::HandBuff:
         for(auto& slot:p.hand) if(b.cards.at(slot.card).kind=="unit") {
             slot.attack+=action.amount;
@@ -84,6 +92,19 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::DestroyAll:
         for(auto& owner:s.players) for(auto& u:owner.board) u.hp=0;
         break;
+    case ZoneOp::DestroyUnits:
+    case ZoneOp::Cull:
+    case ZoneOp::Brawl: {
+        std::vector<Unit*> group;
+        for(auto& owner:s.players) for(auto& u:owner.board) {
+            if(u.location() || u.id==action.target) continue;
+            if(action.op==ZoneOp::Cull && s.power(u.id)<action.amount) continue;
+            group.push_back(&u);
+        }
+        if(action.op==ZoneOp::Brawl && !group.empty()) group.erase(group.begin()+s.random(uint32_t(group.size())));
+        for(auto* u:group) u->hp=0;
+        break;
+    }
     }
 }
 }

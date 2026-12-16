@@ -81,6 +81,15 @@ struct Invocation {
             return n+int(std::ranges::count_if(state.players[side].board,[](const Unit& u){return u.flags&SpellPower;}));
         };
         if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
+        else if(op=="kill_draw" || op=="survive_draw" || op=="kill_copy") {
+            if(result.empty() || !std::holds_alternative<Damage>(result.back())) throw std::runtime_error("missing damage group");
+            auto& batch=std::get<Damage>(result.back());
+            batch.owner=side;
+            batch.outcome=op=="kill_draw"?OnHit::DrawOnKill:op=="survive_draw"?OnHit::DrawOnSurvival:OnHit::CopyOnKill;
+        } else if(op=="resume") {
+            if(n<=skill.step || n>12) throw std::runtime_error("invalid resume step");
+            Skill next=skill; next.step=n; result.emplace_back(next);
+        }
         else if(op=="batch_hit") {
             if(result.empty() || !std::holds_alternative<Damage>(result.back()))
                 result.emplace_back(Damage{{},card.flags&LifeSteal?leader(side):0});
@@ -109,6 +118,10 @@ struct Invocation {
         else if(op=="swap") result.emplace_back(ZoneChange{side,ZoneOp::SwapStats,id});
         else if(op=="destroy_random") result.emplace_back(ZoneChange{side,ZoneOp::DestroyRandom});
         else if(op=="destroy_all") result.emplace_back(ZoneChange{side,ZoneOp::DestroyAll});
+        else if(op=="destroy_units") result.emplace_back(ZoneChange{side,ZoneOp::DestroyUnits,id});
+        else if(op=="cull") result.emplace_back(ZoneChange{side,ZoneOp::Cull,0,n});
+        else if(op=="brawl") result.emplace_back(ZoneChange{side,ZoneOp::Brawl});
+        else if(op=="discard_all") result.emplace_back(ZoneChange{side,ZoneOp::DiscardAll});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
         else if(op=="restore") result.emplace_back(Heal{id,n});
         else if(op=="armor") result.emplace_back(Gain{side,Resource::Armor,n});
@@ -183,6 +196,8 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     function ctx:all_units() return units('all',0) end
     function ctx:adjacent(id) return units('adjacent',id) end
     function ctx:hit(id,n) emit('batch_hit',id,n) end
+    function ctx:after_hit(kind) emit(kind,0,0) end
+    function ctx:resume(step) emit('resume',0,step) end
     function ctx:prototype(id) return prototype(id) end
     function ctx:sample(list, n)
         local out = {}
@@ -218,6 +233,10 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     function ctx:destroy(id) emit('destroy',id,0) end
     function ctx:destroy_random() emit('destroy_random',0,0) end
     function ctx:destroy_all() emit('destroy_all',0,0) end
+    function ctx:destroy_units(except) emit('destroy_units',except,0) end
+    function ctx:cull(n) emit('cull',0,n) end
+    function ctx:brawl() emit('brawl',0,0) end
+    function ctx:discard_all() emit('discard_all',0,0) end
     function ctx:spend(n)
         if query('corpses') < n then return false end
         emit('spend',0,n)

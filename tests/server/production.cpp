@@ -243,3 +243,51 @@ TEST(Production, FormationEffectsIgnoreSitesAndUseRealPositions) {
     Table z; z.me.hp=15; z.add(z.me); z.me.board.front().hp=1;
     z.one(Damage{{{z.add(z.me,1120787),20}}}); EXPECT_EQ(z.me.hp,23); EXPECT_EQ(z.me.board.front().hp,5);
 }
+
+TEST(Production, RewardUsesActualOutcomeNotProjectedDamage) {
+    Table t; auto shield=t.add(t.foe,1000757);
+    ASSERT_TRUE(t.play(1069553,shield)); EXPECT_TRUE(t.me.hand.empty());
+    ASSERT_TRUE(t.play(1069638,shield)); EXPECT_TRUE(t.me.hand.empty());
+    ASSERT_TRUE(t.play(1069638,t.add(t.foe,1000757))); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1069553,t.add(t.foe,1102228))); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1127410)); EXPECT_EQ(t.me.hand.size(),2); EXPECT_TRUE(t.foe.board.empty());
+    ASSERT_TRUE(t.play(1129848,t.add(t.foe))); EXPECT_TRUE(t.me.board.empty());
+    ASSERT_TRUE(t.play(1129848,t.foe.board.front().id)); ASSERT_EQ(t.me.board.size(),1);
+    EXPECT_EQ(t.me.board.front().hp,5); EXPECT_EQ(t.me.board.front().card,1000090);
+    ASSERT_TRUE(t.play(1000767,t.add(t.foe,1000757))); EXPECT_TRUE(t.foe.board.empty());
+    auto mage=t.add(t.me,1000672); ASSERT_TRUE(t.play(1000767,mage)); EXPECT_EQ(t.s.find(mage)->hp,1);
+    auto victim=t.add(t.foe); EXPECT_FALSE(t.play(1000147,victim));
+    ASSERT_TRUE(t.play(1000147,t.me.board.front().id)); EXPECT_EQ(t.s.find(victim)->hp,1);
+}
+
+TEST(Production, GroupRemovalKeepsSitesAndSeparatesCosts) {
+    for(auto card:{1000075,1069616,1076317,1000834,1120579,1069635}) {
+        Table t; auto site=t.add(t.me,1111459); auto small=t.add(t.foe,1069654);
+        t.add(t.me); t.me.board.back().attack=5;
+        ASSERT_TRUE(t.play(card,0,-1,{9001,9001,9001}));
+        if(card==1076317) { ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End})); }
+        EXPECT_EQ(t.s.find(site)!=nullptr,card!=1069635);
+        int survivors=int(t.me.board.size()+t.foe.board.size())-int(card!=1069635);
+        EXPECT_EQ(survivors,card==1076317 || card==1069635?0:1);
+        if(card==1069616) EXPECT_TRUE(t.s.find(small));
+        if(card==1000834 || card==1120579) {
+            EXPECT_EQ(t.me.board.back().card,card); EXPECT_EQ(t.me.hand.size(),card==1000834?0:1);
+        }
+    }
+}
+
+TEST(Production, IndirectSelectionAndEnemyReturn) {
+    Table t; auto large=t.add(t.foe),small=t.add(t.foe,1069654);
+    EXPECT_FALSE(t.play(1000461,small)); ASSERT_TRUE(t.play(1001371)); EXPECT_FALSE(t.s.find(small));
+    t.add(t.foe,1000648); ASSERT_TRUE(t.play(1111317)); EXPECT_FALSE(t.s.find(large));
+    t.foe.board.front().attack=10; ASSERT_TRUE(t.play(1000461,t.foe.board.front().id));
+    EXPECT_TRUE(t.foe.board.empty()); ASSERT_EQ(t.foe.hand.size(),1); EXPECT_EQ(t.foe.hand.front().attack,0);
+    t.add(t.foe,1069654); t.one(Damage{{{t.add(t.me,1129343),30}}});
+    EXPECT_EQ(t.foe.hand.size(),2); EXPECT_TRUE(t.foe.board.empty());
+    for(int i=0;i<3;++i) t.add(t.foe);
+    ASSERT_TRUE(t.play(1000734)); EXPECT_EQ(t.foe.board.size(),3);
+    t.add(t.foe); ASSERT_TRUE(t.play(1000734)); EXPECT_EQ(t.foe.board.size(),3);
+    t.one(Damage{{{t.add(t.me,1001721),30}}}); EXPECT_EQ(t.foe.board.size(),2);
+    while(t.foe.hand.size()<handCap) t.foe.hand.push_back(t.foe.fresh(9001));
+    ASSERT_TRUE(t.play(1000461,t.foe.board.front().id)); EXPECT_EQ(t.count("death"),1); EXPECT_EQ(t.foe.hand.size(),handCap);
+}

@@ -311,7 +311,17 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     hp+=n;
                     if(n) ev.push_back({"heal",0,leader(i),n});
                 }
+                // Inspect the original instances before removing the lethal cohort. A reborn
+                // replacement cannot turn a kill into a surviving hit.
+                std::vector<Action> rewards;
+                if(op.outcome!=OnHit::None) for(const auto& [id,n]:op.hits) if(auto u=s.find(id)) {
+                    if(op.outcome==OnHit::CopyOnKill && u->hp<=0)
+                        rewards.emplace_back(Summon{op.owner,u->card,0,false});
+                    if((op.outcome==OnHit::DrawOnKill && u->hp<=0) || (op.outcome==OnHit::DrawOnSurvival && u->hp>0))
+                        rewards.emplace_back(Draw{op.owner});
+                }
                 deaths(s,b,ev,children);
+                for(auto& reward:rewards) children.push_back(std::move(reward));
             } else if constexpr(std::is_same_v<T,Pulse>) {
                 // Rebuild after each hit: shields, deaths and rebirth can change the next roll.
                 Deck ids;

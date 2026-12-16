@@ -108,11 +108,14 @@ struct ChooseCard : Prompt {};
 struct ChooseTarget : Prompt {};
 struct ChooseOption : Prompt {};
 using Pending = std::variant<std::monostate,MulliganRequest,ChooseCard,ChooseTarget,ChooseOption>;
+enum class OnHit { None, DrawOnKill, DrawOnSurvival, CopyOnKill };
 struct Damage {
     std::vector<std::pair<Id,int>> hits;
     Id drain{}, counterDrain{-1}; // Only combat has a counterattack (second hit).
     Id harvest{};
-    FIELDS(hits,drain,counterDrain,harvest)
+    OnHit outcome{};
+    int owner{};
+    FIELDS(hits,drain,counterDrain,harvest,outcome,owner)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
 enum class Pool { Enemies, FoeUnits, Others, Injured };
@@ -139,7 +142,7 @@ enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
 struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
 struct Expire { int side; FIELDS(side) };
 enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll,
-                    SetAttack, SetHealth, SwapStats };
+                    SetAttack, SetHealth, SwapStats, DestroyUnits, Cull, Brawl, DiscardAll };
 struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
