@@ -28,6 +28,16 @@ void discover(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
     const Card& source=b.cards.at(k.card);
     auto& p=s.players[k.side];
     auto e=source.effect;
+    static const std::array<std::string,6> gifts{"+2/+2","圣盾","吸血","突袭","复生","风怒"};
+    if(e=="dark_beast" && k.step==1) {
+        k.step=2; k.carry=k.answer; k.answer=0;
+        out.emplace_back(Ask{ChooseOption{Prompt{s.nextRequest++,k,{1,2},{"保留 · "+b.cards.at(k.carry).name,"回溯一次"}}}});
+        return;
+    }
+    if(e=="dark_beast" && k.step==2) {
+        if(k.answer==1) k.answer=k.carry;
+        else {k.picked.clear(); k.answer=k.carry=0;}
+    }
     if(e=="idol") {
         if(!k.step && !p.has(1076287)) {
             k.step=1;
@@ -72,7 +82,13 @@ void discover(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
         }
         if(choices.empty()) return;
         ++k.step;
-        out.emplace_back(Ask{ChooseCard{Prompt{s.nextRequest++,k,choices,{}}}});
+        std::vector<std::string> labels;
+        if(e=="dark_beast") for(auto id:choices) {
+            const int bonus=s.random(uint32_t(gifts.size()));
+            k.picked.push_back(id); k.picked.push_back(bonus);
+            labels.push_back(gifts[bonus]+(p.beastLast?" · 费用 -1":""));
+        }
+        out.emplace_back(Ask{ChooseCard{Prompt{s.nextRequest++,k,choices,labels}}});
         return;
     }
     if(fromDeck && e!="deck_beast") {
@@ -93,6 +109,14 @@ void discover(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
     slot.temporary=e=="gift";
     if(e=="buff_offer") {slot.attack=1; slot.health=2;}
     if(e=="cry_offer") slot.discount=1;
+    if(e=="dark_beast") {
+        static constexpr std::array<int,6> flags{0,Shield,LifeSteal,Rush,Reborn,Windfury};
+        for(size_t i=0;i+1<k.picked.size();i+=2) if(k.picked[i]==k.answer) {
+            slot.flags=flags.at(k.picked[i+1]);
+            if(!slot.flags) slot.attack=slot.health=2;
+        }
+        slot.discount=p.beastLast?1:0;
+    }
     p.hand.push_back(slot);
 }
 }

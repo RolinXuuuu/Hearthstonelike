@@ -1,4 +1,5 @@
 {
+  "迅猛龙先锋": {"script":"offers","effect":"dark_beast"},
   "神圣愤怒": {"script":"special","effect":"holy_wrath","target":"unit"},
   "无面操纵者": {"script":"special","effect":"faceless","target":"unit"},
   "虚空恐魔": {"script":"special","effect":"devour"},
