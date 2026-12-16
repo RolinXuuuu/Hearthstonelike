@@ -131,6 +131,8 @@ async def run(godot, lethal):
                         '--log-file', report/f'{seat}.log', '--script', Path(__file__).with_suffix('.gd').resolve(),
                         '--', f'--server=ws://127.0.0.1:{local}', f'--player=http://{addr}', env=env))
                 exits = await asyncio.wait_for(asyncio.gather(*(c.wait() for c in clients)), 150 if lethal else 70)
+                (report/'exits.json').write_text(json.dumps(exits), 'utf-8')
+                print('Client exit codes:', exits, flush=True)
             if match.errors:
                 raise match.errors[0]
             for seat, code in enumerate(exits):
