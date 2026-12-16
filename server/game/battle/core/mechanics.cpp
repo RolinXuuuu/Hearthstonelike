@@ -55,7 +55,18 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
     if(card.script=="legacy") return resolveLegacy(s,b,k,ev,out);
-    if(e=="shield_knight") {
+    if(e=="duel") {
+        if(k.target) out.emplace_back(Combat{side,k.source,k.target,48});
+    } else if(e=="challenge") {
+        for(auto& u:foe.board) if(!u.absent()) out.emplace_back(Combat{1-side,u.id,k.source,1});
+    } else if(e=="weakest") {
+        int hp=foe.hp; Deck ids{leader(1-side)};
+        for(auto& u:foe.board) if(!u.absent()) {
+            if(u.hp<hp) {hp=u.hp; ids.clear();}
+            if(u.hp==hp) ids.push_back(u.id);
+        }
+        out.emplace_back(Combat{side,k.source,ids[s.random(uint32_t(ids.size()))],1});
+    } else if(e=="shield_knight") {
         int n=0;
         for(auto& seat:s.players) for(auto& u:seat.board) if(!u.absent() && u.flags&Shield) {
             u.flags&=~Shield; n+=3; shieldLost(s,b,u.id); ev.push_back({"status_remove",0,u.id,Shield});

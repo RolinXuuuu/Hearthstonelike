@@ -104,6 +104,16 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         for(auto it=reactions.rbegin();it!=reactions.rend();++it) push(s,std::move(*it));
     };
     if(!s.prompt()) { s.steps=0; s.births=0; }
+    if(c.target && (c.kind==Move::Play || c.kind==Move::Attack || c.kind==Move::Power) &&
+        (p.has(1130320) || s.players[1-side].has(1130320))) {
+        Deck ids;
+        if(c.kind==Move::Attack) {
+            if(!s.players[1-side].invulnerable()) ids.push_back(leader(1-side));
+            for(auto& u:s.players[1-side].board) if(!u.absent() && !(u.flags&Immune)) ids.push_back(u.id);
+        } else for(auto option:legal(s,b,side))
+            if(option.kind==c.kind && option.source==c.source && option.position==c.position) ids.push_back(option.target);
+        if(!ids.empty()) c.target=ids[s.random(uint32_t(ids.size()))];
+    }
     switch(c.kind) {
     case Move::Keep: keep(s,side,c.source); break;
     case Move::Concede: finish(s,1-side); break;
@@ -185,6 +195,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         } else {p.attacked=true; ++p.swings;}
         ev.push_back({"attack",c.source,c.target});
         if(!attacker) schedule("heroAttack",c.source);
+        if(attacker) {push(s,Combat{side,c.source,c.target}); break;}
         Damage batch{{{c.target,s.power(c.source)}}};
         batch.attacker=c.source;
         batch.owner=side;
@@ -197,12 +208,6 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             const int defending=std::ranges::find(p.board,c.target,&Unit::id)!=p.board.end()?side:1-side;
             batch.counterDrain=defender->flags&LifeSteal?leader(defending):0;
             batch.counterFlags=defender->flags;
-            if(attacker && attacker->trait==Trait::Cleave) {
-                const auto& defenders=s.players[defending].board;
-                const auto center=std::ranges::find(defenders,c.target,&Unit::id);
-                if(center!=defenders.begin() && !(center-1)->location()) batch.hits.emplace_back((center-1)->id,s.power(c.source));
-                if(center+1!=defenders.end() && !(center+1)->location()) batch.hits.emplace_back((center+1)->id,s.power(c.source));
-            }
         }
         push(s,std::move(batch));
         if(c.source<=2 && p.weapon==1000847) push(s,Heal{leader(side),3});
@@ -377,7 +382,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
         if(++s.steps>512 || depth>64) throw std::runtime_error("resolution budget exceeded");
         std::vector<Action> children;
         std::visit([&]<class T>(const T& op) {
-            if constexpr(std::is_same_v<T,Damage>) {
+            if constexpr(std::is_same_v<T,Combat>) {
+                strike(s,b,op,ev,children);
+            } else if constexpr(std::is_same_v<T,Damage>) {
                 std::array<int,2> healing{};
                 for(size_t hit=0;hit<op.hits.size();++hit) {
                     auto [id,n]=op.hits[hit];
@@ -433,6 +440,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 // Inspect the original instances before removing the lethal cohort. A reborn
                 // replacement cannot turn a kill into a surviving hit.
                 std::vector<Action> rewards;
+                if(op.attacker) afterStrike(s,op,rewards);
                 if(op.outcome!=OnHit::None) for(const auto& [id,n]:op.hits) if(auto u=s.find(id)) {
                     if(op.outcome==OnHit::CopyOnKill && u->hp<=0)
                         rewards.emplace_back(Summon{op.owner,u->card,0,false});

@@ -222,7 +222,8 @@ struct ZoneChange {
 struct Mechanic { Skill skill; FIELDS(skill) };
 enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation, TradeIn };
 struct Reaction { Timing timing; int side; Id subject; FIELDS(timing,side,subject) };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction>;
+struct Combat { int side; Id source,target; int rounds{}; FIELDS(side,source,target,rounds) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction,Combat>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -280,4 +281,6 @@ Id randomUnit(State&,const Bundle&,int cost,const std::string& filter={});
 void onDraw(State&,const Bundle&,int,std::vector<Action>&);
 void refreshAuras(State&,const Bundle&);
 void shieldLost(State&,const Bundle&,Id);
+void strike(State&,const Bundle&,Combat,Events&,std::vector<Action>&);
+void afterStrike(State&,const Damage&,std::vector<Action>&);
 }
