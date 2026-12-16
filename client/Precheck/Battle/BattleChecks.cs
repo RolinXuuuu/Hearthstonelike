@@ -4,6 +4,10 @@ namespace Ember.Precheck;
 
 public static class BattleChecks
 {
+    // Versions restart at each deal. Only the result actually on screen owns the rematch button.
+    public static bool CanRepeat(Op? mode,View? shown,View result,bool busy) =>
+        mode==Op.Bot && !busy && result.Phase=="over" && ReferenceEquals(shown,result);
+
     public static bool Ready(View? shown,View? latest,bool waiting,bool busy) =>
         !waiting && !busy && shown!=null && shown.Phase!="over" && shown.Version==latest?.Version;
 

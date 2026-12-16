@@ -43,7 +43,14 @@ internal sealed partial class BattlePage
         var caption=ui.Text(title,400,457,800,110,75,won?Gold:Ivory,shade,face:ui.titleFont,outline:5);
         var stats=ui.Text($"{Leaders[faction]}  ·  {Factions[faction]}       {view.Turn} 回合   /   {view.Version} 步",
             360,589,880,52,23,Ivory,shade,face:ui.bold,outline:3);
-        var leave=ui.Btn("返回主界面",655,656,290,76,backToHome,true,25,shade,"arrow-left");
+        bool practice=training && code!="DEMO";
+        var leave=ui.Btn("返回主界面",practice?497:655,656,290,76,backToHome,!practice,25,shade,"arrow-left");
+        Button? again=null;
+        if(practice) {
+            again=ui.Btn("再战一局",813,656,290,76,()=>repeatPractice(view),true,25,shade,"swords");
+            again.Name="RepeatPractice";
+        }
+        ui.Note=ui.Text("",230,754,1140,48,22,Gold,shade,face:ui.bold,outline:3);
 
         void Pose(float t) {
             float open=Mathf.SmoothStep(0,.48f,t),settle=Mathf.SmoothStep(.17f,.84f,t);
@@ -61,7 +68,8 @@ internal sealed partial class BattlePage
             display.Modulate=new Color(1,1,1,Mathf.SmoothStep(0,.17f,t));
             caption.Modulate=new Color(1,1,1,Mathf.SmoothStep(.33f,.53f,t));
             stats.Modulate=leave.Modulate=new Color(1,1,1,Mathf.SmoothStep(.42f,.67f,t));
-            leave.Disabled=t<.5f;
+            leave.Disabled=t<.67f;
+            if(again!=null){again.Modulate=leave.Modulate;again.Disabled=leave.Disabled;}
         }
         Pose(snap?1:0);
         if(snap){scene.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;return;}

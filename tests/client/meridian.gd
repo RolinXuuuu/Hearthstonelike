@@ -579,7 +579,7 @@ func draw_result():
         return fail("Reconnected draw played twice")
     await create_timer(.12).timeout
     await screenshot("restored")
-    click(Vector2(800,694))
+    click(Vector2(649,694))
     await create_timer(.45).timeout
     if root.find_child("BattleResult",true,false) or root.find_child("Award",true,false): return fail("Result leaked")
     print("PASS draw, pose, restored without repeating, return home")

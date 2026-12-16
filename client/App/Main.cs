@@ -22,6 +22,8 @@ public partial class Main : Control
     BattlePage battle=null!;
     SettingsDialog settings=null!;
     PlayerHub player=null!;
+    Op? mode;
+    bool restarting;
 
     public override void _Ready() {
         GetTree().AutoAcceptQuit=false;
@@ -51,8 +53,14 @@ public partial class Main : Control
         lobby=new LobbyPage(ui,Join,Back);
         var editor=new DeckEditor(ui,book,()=>home.Show(),Store);
         home=new HomePage(ui,book,editor.Edit,lobby.RoomOptions,settings.Show,()=>Join(Op.Bot),player);
-        battle=new BattlePage(ui,book.Cards,ReadyForInput,Submit,Back);
-        net.Status+=text=>{if(!net.Busy) Back();ui.Notify(text);};
+        battle=new BattlePage(ui,book.Cards,ReadyForInput,Submit,Back,RepeatPractice);
+        net.Status+=text=>{
+            if(!net.Busy) {
+                if(restarting)restarting=false;
+                else Back();
+            }
+            ui.Notify(text);
+        };
         net.Received+=Receive;
         home.Show();
         if(issue!="") ui.Notify(issue);
@@ -70,15 +78,27 @@ public partial class Main : Control
         }
     }
     void Receive(Reply reply) {
+        if(restarting) {
+            restarting=false;
+            timeline.Reset();battle.Reset();
+        }
         battle.Accept(reply);
         if(reply.View==null) {lobby.Waiting(reply.Room);return;}
         timeline.Accept(reply);
     }
-    void Join(Op op,string room="") {
-        if(net.Busy) return;
+    void RepeatPractice(View result) {
+        if(!BattleChecks.CanRepeat(mode,timeline.Shown,result,timeline.Waiting||battle.Busy||restarting))return;
+        OpenMatch(Op.Bot,"",true);
+    }
+    void Join(Op op,string room="")=>OpenMatch(op,room,false);
+    void OpenMatch(Op op,string room,bool repeat) {
+        if(net.Busy || player.Busy) return;
         if(LobbyChecks.EntryError(book,op,room) is {} error) {ui.Notify(error);return;}
         player.Enter(op,room,ticket=>{
-            timeline.Reset();battle.Reset();ui.Notify("连接中…");
+            // Keep the finished table until the new seat is confirmed. A failed connection is retryable.
+            mode=op;restarting=repeat;
+            if(!repeat){timeline.Reset();battle.Reset();}
+            ui.Notify(repeat?"正在准备下一局…":"连接中…");
             net.Start(settings.Endpoint,op,book.Current,room,ticket);
         });
     }
@@ -86,7 +106,7 @@ public partial class Main : Control
     void Submit(Command cmd) {
         if(BattleChecks.CanSubmit(timeline.Shown,net.Latest,timeline.Waiting||battle.Busy,net.Busy,cmd)) net.Submit(cmd);
     }
-    void Back() {net.Reset();timeline.Reset();battle.Reset();home.Show();}
+    void Back() {mode=null;restarting=false;net.Reset();timeline.Reset();battle.Reset();home.Show();}
     public override void _ExitTree(){net.Reset();player?.Dispose();}
     public override void _Notification(int what) {
         if(what==NotificationWMCloseRequest)Shutdown();

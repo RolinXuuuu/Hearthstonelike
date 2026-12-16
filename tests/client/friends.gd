@@ -134,7 +134,7 @@ func run():
     await create_timer(1.09).timeout
     var medal=root.find_child("Award",true,false)
     var hero=medal.find_child("Laureate%d" % faction,true,false) if medal else null
-    if not hero or not medal.find_child("Insignia",true,false) or \
+    if root.find_child("RepeatPractice",true,false) or not hero or not medal.find_child("Insignia",true,false) or \
             absf(hero.find_child("Mask",true,false).rotation_degrees.x-(-11 if won else 26))>.1 or \
             absf(hero.find_child("Gaze",true,false).scale.y-(1. if won else .04))>.01 or \
             absf(medal.find_child("Starboard",true,false).rotation_degrees.z-(10 if won else -26))>.1:

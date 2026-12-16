@@ -18,6 +18,7 @@ internal sealed partial class BattlePage
     readonly BattleAnimation animation;
     readonly CardMotion motion;
     readonly Action backToHome;
+    readonly Action<View> repeatPractice;
     readonly Dictionary<int,Button> targets=[];
     readonly Dictionary<int,Control> hand=[];
     readonly ActionJournal history=new();
@@ -32,7 +33,7 @@ internal sealed partial class BattlePage
     bool training;
     string code="";
 
-    public BattlePage(UiSkin ui,IReadOnlyDictionary<int,Card> defaults,Func<bool> ready,Action<Cmd> submit,Action back) {
+    public BattlePage(UiSkin ui,IReadOnlyDictionary<int,Card> defaults,Func<bool> ready,Action<Cmd> submit,Action back,Action<View> repeat) {
         this.ui=ui;
         cards=new BattleCards(defaults);
         animation=new BattleAnimation(ui);
@@ -41,7 +42,7 @@ internal sealed partial class BattlePage
             motion.Submitted=cmd.Kind==Kind.Play?cmd.Instance:0;
             submit(cmd);
         },animation.Stage);
-        backToHome=back;
+        backToHome=back;repeatPractice=repeat;
     }
     public void Reset()=>Reset(false);
     void Reset(bool preserveActions) {
@@ -49,7 +50,7 @@ internal sealed partial class BattlePage
         animation.Reset();
         cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();journal.Clear();
-        if(!preserveActions)history.Clear();
+        if(!preserveActions){history.Clear();code="";training=false;countdown=0;}
         previous=null;incoming=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {

@@ -130,7 +130,7 @@ func run():
     await click(1467,398)
     await expect("胜利")
     await wait_frame(.65)
-    await click(800,694)
+    await click(649,694)
     await expect("挑战陪练")
     quit(0)
 
@@ -191,7 +191,7 @@ func account_flow():
     await click(912,482)
     await expect("落败")
     await wait_frame(.65)
-    await click(800,694)
+    await click(649,694)
     await expect("远洋之歌")
     await click(721,65)
     await expect("落败")
