@@ -93,7 +93,7 @@ class Match:
             await server.close()
 
 
-async def run(godot, lethal):
+async def run(godot, lethal, headless=False):
     report = Path(tempfile.mkdtemp(dir=ROOT/'out', prefix='friends-'))
     print('Desktop PvP:', report, flush=True)
     game_port, player_port = port(), port()
@@ -127,7 +127,8 @@ async def run(godot, lethal):
                     home.mkdir()
                     env = dict(os.environ, APPDATA=str(home), XDG_DATA_HOME=str(home),
                                FRIEND_DIR=str(report), FRIEND_SEAT=str(seat), FRIEND_LETHAL=str(int(lethal)))
-                    clients.append(await start(godot, '--verbose', '--path', ROOT/'client', '--resolution', '1600x900',
+                    display = ['--headless'] if headless else []
+                    clients.append(await start(godot, *display, '--verbose', '--path', ROOT/'client', '--resolution', '1600x900',
                         '--log-file', report/f'{seat}.log', '--script', Path(__file__).with_suffix('.gd').resolve(),
                         '--', f'--server=ws://127.0.0.1:{local}', f'--player=http://{addr}', env=env))
                 exits = await asyncio.wait_for(asyncio.gather(*(c.wait() for c in clients)), 150 if lethal else 70)
@@ -144,14 +145,17 @@ async def run(godot, lethal):
             assert match.resumed and match.powers == {0, 1}
             assert match.final[0] == match.final[1], match.final
             winner, steps, hp = match.final[0]
+            replay, = (report/'replays').glob('*.json')
+            data = json.loads(replay.read_text('utf-8'))
+            assert data['factions'] == factions and len(data['steps']) == steps
+            unexpected = [(i, row[:7]) for i, row in enumerate(data['steps'], 1)
+                          if row[1] not in (p.KEEP, p.POWER, p.END, p.CONCEDE)]
+            assert not unexpected, f'Unexpected inputs in power-only match: {unexpected}'
             if lethal:
                 # The hunter needs 15 shots. The mage acts either 14 or 15 times depending on initiative.
                 assert winner == 1 and (steps, hp) in ((61, (0, 16)), (63, (0, 15))), match.final
             else:
                 assert winner == 0 and steps == 9, match.final
-            replay, = (report/'replays').glob('*.json')
-            data = json.loads(replay.read_text('utf-8'))
-            assert data['factions'] == factions and len(data['steps']) == steps
             result = subprocess.check_output([binary/('ember_sim'+suffix), 'replay', replay], cwd=ROOT,
                                              creationflags=flags, text=True)
             assert f'verified steps={steps} winner={winner}' in result, result
@@ -168,5 +172,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('godot')
     parser.add_argument('--lethal', action='store_true')
+    parser.add_argument('--headless', action='store_true')
     args = parser.parse_args()
-    asyncio.run(run(args.godot, args.lethal))
+    asyncio.run(run(args.godot, args.lethal, args.headless))

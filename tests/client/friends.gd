@@ -12,6 +12,7 @@ func labels():
     return root.find_children("*", "Label", true, false).filter(func(n): return n.is_visible_in_tree()).map(func(n): return n.text)
 
 func shot(name):
+    if DisplayServer.get_name() == "headless": return
     await RenderingServer.frame_post_draw
     if root.get_texture().get_image().save_png(dir.path_join(str(seat)+"-"+name+".png")) != OK:
         push_error("Could not capture "+name)
