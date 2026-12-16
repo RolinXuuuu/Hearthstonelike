@@ -8,6 +8,14 @@ namespace Ember.UI;
 
 internal sealed partial class UiSkin
 {
+    public void BindInspection(Control item,Func<Card> resolve,Action? dismiss=null) {
+        item.GuiInput+=e=>{
+            if(e is not InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true} ||
+               Selecting || ModalOpen || !item.IsVisibleInTree())return;
+            item.AcceptEvent();dismiss?.Invoke();Examine(resolve());
+        };
+    }
+    public void CloseInspection() {if(modal?.Name=="InspectionRoom")CloseModal();}
     public void Examine(Card card) {
         if(ModalOpen || Selecting || !Stage.IsVisibleInTree() || Catalogue.BuiltIn.Index.Find(card.Id)==null)return;
         HidePreview();

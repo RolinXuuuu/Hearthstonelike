@@ -82,6 +82,7 @@ internal sealed partial class BattlePage
     }
 
     public void Show(View v,bool skip) {
+        ui.CloseInspection();
         if(skip)motion.Clear();
         else if(previous!=null && v.Version>previous.Version) {
             motion.Play(previous,v,hand);

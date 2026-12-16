@@ -106,6 +106,7 @@ internal sealed class MechanicalDesk
         leaf.Print=print;
         print.Scale=new(.86f,.86f,.73f);
         var hit=ui.Hit(x-99,y-135,198,270,edit);hit.Name=$"Inspect{card.Id}";
+        ui.BindInspection(hit,()=>card);
         hit.Rotation=-pose.Z;
         Tween? motion=null;
         void Lift(bool raised) {

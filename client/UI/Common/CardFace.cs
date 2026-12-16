@@ -70,6 +70,7 @@ internal sealed partial class UiSkin
             Stat(isUnit?"heart":"durability",c.Health,.895f*w,h*.924f,w*.253f,root);
     }
     public void Hover(Control item,Card card,bool inHand=false) {
+        BindInspection(item,()=>card);
         item.MouseEntered+=()=>{
             if(Selecting || ModalOpen || !item.IsVisibleInTree())return;
             HidePreview();previewOwner=item;

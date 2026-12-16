@@ -60,10 +60,9 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
         foreach(var c in result.Skip(page*Size).Take(Size)) {
             int owned=book.Owned(c.Id),price=p.Prices[c.Id];
             float x=84+k%6*250,y=174+k/6*314;
-            var card=ui.Hit(x,y,180,254,parent:grid);
+            var card=ui.Hit(x,y,180,254,()=>ui.Examine(c),grid);
             ui.Face(c,0,0,180,card,owned);
             ui.Hover(card,c);
-            card.MouseDefaultCursorShape=Control.CursorShape.Arrow;
             if(shop && owned<c.Limit) {
                 var button=ui.Btn($"{price} 金币",x,y+259,180,43,()=>buy(c.Id,owned+1),true,18,grid,"plus");
                 button.TooltipText="领取一张"+c.Name;

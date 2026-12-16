@@ -145,6 +145,8 @@ public partial class Main : Control
             else if(ui.Page is "builder" or "collection" or "history") home.Show();
             else if(ui.Page=="home") settings.Show();
         } else if(ui.Page=="board" && !ui.ModalOpen && e is InputEventMouse mouse) {
+            if(ui.Selecting && e is InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true})
+                GetViewport().SetInputAsHandled();
             battle.Handle(mouse,GetGlobalTransformWithCanvas().AffineInverse()*mouse.Position);
         }
     }

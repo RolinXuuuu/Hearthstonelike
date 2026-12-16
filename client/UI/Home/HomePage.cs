@@ -32,6 +32,7 @@ internal sealed class HomePage(UiSkin ui, DeckBook book, Action Edit, Action Roo
         desk.Key("Settings",1542,55,64,64,Settings,icon:"settings",font:25,tip:"设置");
         var bezel=ui.Hit(164,182,570,439);
         var persona=desk.Key("Persona",449,677,382,91,Edit,tip:"职业技能");
+        ui.BindInspection(persona,()=>book.Cards[book.Roster.Heroes[book.Current.Faction].Power.Id]);
         var hero=ui.Text("",28,9,326,43,28,Ivory,persona.GetChild<Control>(0),face:ui.bold,outline:3);
         var skill=ui.Text("",32,47,318,32,18,Gold,persona.GetChild<Control>(0),face:ui.bold,outline:2);
         var picker=desk.Key("Deck",1148,468,430,88,Edit,tip:"编辑套牌");

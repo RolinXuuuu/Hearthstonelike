@@ -16,7 +16,8 @@ internal sealed class BattleCards(IReadOnlyDictionary<int, Card> defaults)
         room = reply.Faces.ToDictionary(f => f.Id, f => {
             var face=new Card(f.Id,f.Name,f.Faction,f.Kind,f.Cost,f.Attack,f.Health,f.Text,f.Art);
             return defaults.TryGetValue(f.Id,out var data)
-                ? face with { Rarity=data.Rarity, Races=data.Races, School=data.School, Keywords=data.Keywords }
+                ? data with { Name=f.Name, Faction=f.Faction, Kind=f.Kind, Cost=f.Cost, Attack=f.Attack,
+                    Health=f.Health, Text=f.Text, Art=f.Art }
                 : face;
         });
     }

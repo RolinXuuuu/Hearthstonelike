@@ -113,6 +113,7 @@ internal sealed class JournalRail
                 mount.Rotation=Vector3.Zero;
                 var box=ui.Hit(49,y-34,68,68,parent:page);
                 box.Name=$"Action{i}";box.MouseDefaultCursorShape=Control.CursorShape.Arrow;
+                if(e.Card>0)ui.BindInspection(box,()=>cards[e.Card],Dismiss);
                 if(e.Card>0)ui.Plate(8,8,52,52,Ink,box,0,2,true,Brass,$"Art/{e.Card}");
                 else if(e.Hero>0)ui.Cameo(e.Hero,8,8,52,box);
                 else ui.Sleeve(0,19,12,30,42,box);
