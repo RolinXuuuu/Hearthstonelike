@@ -20,7 +20,7 @@ constexpr Id bonusMana = 9008;
 constexpr int secretCap=5;
 constexpr std::array<Id,4> basicTotems{9003,9004,9005,9006};
 enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, Finished };
-enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate };
+enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate, Trade };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
                   Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
                   Adjacent=4096, Enraged=8192, Location=16384, Rush=32768, Immune=65536,
@@ -86,8 +86,8 @@ struct HandCard {
     Id card{}, instance{};
     int discount{}, attack{}, health{};
     int cost(const Card& base) const { return base.cost>discount ? base.cost-discount : 0; }
-    bool temporary{};
-    FIELDS(card,instance,discount,attack,health,temporary)
+    bool temporary{},shadow{};
+    FIELDS(card,instance,discount,attack,health,temporary,shadow)
 };
 struct Prices {
     int units{},spell{},demon{},weapon{},combo{},spent{},taxNow{},taxNext{};
@@ -116,6 +116,8 @@ struct Player {
     Deck soulbound;
     bool immune{};
     int undeadTurn{-10};
+    Id lastPlayed{};
+    Deck previousSpells,spells,returns,grave,fallen;
     bool has(Id card) const {
         for(auto& u:board) if(u.card==card && !(u.flags&Muted) && u.hp>0) return true;
         return false;
@@ -124,7 +126,7 @@ struct Player {
     int powerCost(const Bundle& b) const {return power(b).cost+powerTax;}
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
-           swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn)
+           swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn,lastPlayed,previousSpells,spells,returns,grave,fallen)
 };
 struct Skill {
     int side{};
@@ -199,7 +201,7 @@ struct ZoneChange {
     FIELDS(side,op,target,amount)
 };
 struct Mechanic { Skill skill; FIELDS(skill) };
-enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation };
+enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation, TradeIn };
 struct Reaction { Timing timing; int side; Id subject; FIELDS(timing,side,subject) };
 using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
@@ -212,7 +214,9 @@ struct State {
     Pending pending;
     uint64_t seed{}, cursor{};
     int nextId{3}, nextRequest{1}, steps{}, births{};
-    FIELDS(content,phase,active,turn,version,winner,players,queue,pending,seed,cursor,nextId,nextRequest,steps,births)
+    bool fastMatch{};
+    bool fastTurn() const {return fastMatch || players[0].has(1000411) || players[1].has(1000411);}
+    FIELDS(content,phase,active,turn,version,winner,players,queue,pending,seed,cursor,nextId,nextRequest,steps,births,fastMatch)
     uint32_t random(uint32_t bound);
     const Prompt* prompt() const;
     int actor() const;

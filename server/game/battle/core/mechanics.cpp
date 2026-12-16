@@ -25,7 +25,14 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     auto& foe=s.players[1-side];
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
-    if(e=="weapon_up" || e=="upgrade_weapon" || e=="poison_blade") {
+    if(e=="last_play") {
+        if(foe.lastPlayed) out.emplace_back(AddCard{side,foe.lastPlayed});
+    } else if(e=="last_spells") {
+        for(auto id:p.previousSpells) out.emplace_back(AddCard{side,id});
+    } else if(e=="return_next") p.returns.push_back(k.card);
+    else if(e=="site_destroy") {
+        for(auto& u:foe.board) if(u.id==k.target && u.location()) u.hp=0;
+    } else if(e=="weapon_up" || e=="upgrade_weapon" || e=="poison_blade") {
         if(p.weapon) {
             p.weaponAttack+=e=="poison_blade"?2:1;
             if(e!="poison_blade") ++p.durability;

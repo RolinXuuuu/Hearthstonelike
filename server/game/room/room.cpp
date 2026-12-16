@@ -178,7 +178,7 @@ void Room::action(int side,Command cmd,const std::string& origin,uint64_t seq) {
         log.append(*state,side,cmd,origin);
     } catch(const std::exception& e) {return fault(e.what());}
     if(seq) seats[side].seq=seq;
-    if(turn!=state->turn) deadline=Clock::now()+services.turnTime;
+    if(turn!=state->turn) deadline=Clock::now()+(state->fastTurn()?std::min(services.turnTime,std::chrono::seconds(15)):services.turnTime);
     services.stats.recordAction(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
     if(state->phase==Phase::Finished && !seats[0].player.empty()) {
         const char* reason=origin=="disconnect"?"disconnect":cmd.kind==Move::Concede?"concede":"normal";

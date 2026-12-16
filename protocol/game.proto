@@ -3,7 +3,7 @@ package ember.wire;
 option csharp_namespace = "Ember.Wire";
 
 enum Op { NONE=0; CREATE=1; JOIN=2; BOT=3; RESUME=4; ACT=5; }
-enum Kind { INVALID=0; KEEP=1; PLAY=2; ATTACK=3; POWER=4; END=5; CHOOSE=6; CONCEDE=7; ACTIVATE=8; }
+enum Kind { INVALID=0; KEEP=1; PLAY=2; ATTACK=3; POWER=4; END=5; CHOOSE=6; CONCEDE=7; ACTIVATE=8; TRADE=9; }
 message Command {
   Kind kind=1; int32 source=2; int32 target=3; int32 request=4;
   int32 instance=5; int32 position=6;

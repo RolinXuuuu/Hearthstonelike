@@ -43,6 +43,7 @@ struct Invocation {
         if(key=="hand") return int(p.hand.size());
         if(key=="at_cap") return p.crystals>=manaCap;
         if(key=="combo") return p.played>1;
+        if(key=="played") return p.played;
         if(key=="edge") return skill.edge;
         if(key=="corpses") return p.corpses;
         throw std::runtime_error("unknown skill query");

@@ -38,6 +38,8 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
             fallen.push_back({side,u.id,u.card});
+            s.players[side].grave.push_back(u.card);
+            s.players[side].fallen.push_back(u.card);
             if(b.cards.at(u.card).isRace("UNDEAD")) s.players[side].undeadTurn=s.turn;
             const auto& trigger=b.cards.at(u.card).trigger;
             // The next surviving entity is a stable insertion anchor even when several
@@ -99,12 +101,22 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     case Move::Keep: keep(s,side,c.source); break;
     case Move::Concede: finish(s,1-side); break;
     case Move::End: push(s,Advance{Phase::TurnEnd}); break;
+    case Move::Trade: {
+        const Id card=p.hand.at(c.source).card;
+        p.hand.erase(p.hand.begin()+c.source);
+        --p.mana;
+        ev.push_back({"trade",leader(side),0,card});
+        push(s,Reaction{Timing::TradeIn,side,card});
+        push(s,Draw{side});
+        break;
+    }
     case Move::Play: {
         const auto slot=p.hand.at(c.source);
         const Card& card=b.cards.at(slot.card);
         const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
         p.mana-=s.cost(b,side,c.source);
         ++p.played;
+        p.lastPlayed=card.id;
         p.hand.erase(p.hand.begin()+c.source);
         const bool spell=card.kind=="spell" || card.kind=="secret";
         if(spell) p.prices.spell=0;
@@ -123,6 +135,12 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         }
         p.overload+=card.overload;
         if(spell) {
+            p.spells.push_back(card.id);
+            for(auto& held:p.hand) if(held.card==1126088 || held.shadow) {
+                held.shadow=true; held.card=card.id;
+            }
+            for(const auto& player:s.players) for(auto& u:player.board)
+                if(u.card==1120883 && !(u.flags&Muted)) push(s,AddCard{1-side,card.id});
             if(!s.players[1-side].secrets.empty()) push(s,Reaction{Timing::PlayedSpell,1-side,0});
             schedule("afterSpell",leader(side),card.id);
         }
@@ -212,6 +230,7 @@ State create(const Bundle& b,uint64_t seed,const std::array<int,2>& factions,con
     State s;
     s.content=b.hash;
     s.seed=seed;
+    s.fastMatch=std::ranges::all_of(decks,[](auto& d){return std::ranges::find(d,1066870)!=d.end();});
     s.active=int(s.random(2));
     for(int side:{0,1}) {
         if(!b.valid(factions[side],decks[side])) throw std::invalid_argument("invalid deck");
@@ -248,7 +267,10 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         if(!enemy.immune && (rule=="enemy" || rule=="character" || rule=="hero")) out.push_back({m,from,leader(1-side)});
         if(rule=="friendly" || rule=="character" || rule=="hero") out.push_back({m,from,leader(side)});
         auto accepts=[&](const Unit& u,bool own) {
+            if(rule=="foeSite") return !own && u.location();
             if(u.location() || (!own && (u.flags&(Hidden|Immune)))) return false;
+            if(rule=="bigUnit") return s.power(u.id)>=7;
+            if(rule=="foeGuard") return !own && bool(u.flags&Guard);
             if(u.flags&Elusive) {
                 if(m==Move::Power) return false;
                 if(m==Move::Play && b.cards.at(p.hand[from].card).kind=="spell") return false;
@@ -277,12 +299,14 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
         const bool permanent=card.kind=="unit" || card.kind=="location";
+        if(card.tradeable && !p.deck.empty() && p.mana>0) out.push_back({Move::Trade,i,0,0,slot.instance});
         if((!p.weapon && (card.effect=="poison_blade" || card.effect=="flurry")) ||
             card.script=="pending" || s.cost(b,side,i)>p.mana || (permanent && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
-        const bool inactive=(card.effect=="if_equipped" && !p.weapon) || (card.effect=="if_attacked" && !p.attacked);
+        const bool inactive=(card.effect=="if_equipped" && !p.weapon) || (card.effect=="if_attacked" && !p.attacked) ||
+            (card.kind=="unit" && card.combo && !p.played);
         targets(Move::Play,i,card.kind=="location" || inactive?"none":card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
             out.push_back({Move::Play,i});
@@ -577,7 +601,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     ev.push_back({"transform",0,u->id,c.id});
                 }
             } else if constexpr(std::is_same_v<T,Reaction>) {
-                react(s,b,op,ev,children);
+                if(op.timing==Timing::TradeIn) {
+                    auto& deck=s.players[op.side].deck;
+                    deck.insert(deck.begin()+s.random(uint32_t(deck.size()+1)),op.subject);
+                } else react(s,b,op,ev,children);
             } else if constexpr(std::is_same_v<T,Mechanic>) {
                 useMechanic(s,b,op.skill,ev,children);
                 deaths(s,b,ev,children);
@@ -604,6 +631,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.locked=std::min(p.crystals,std::exchange(p.overload,0));
                     p.mana=p.crystals-p.locked;
                     p.played=0;
+                    for(auto& seat:s.players) seat.fallen.clear();
+                    p.previousSpells=std::move(p.spells); p.spells.clear();
+                    for(auto card:p.returns) children.emplace_back(AddCard{s.active,card});
+                    p.returns.clear();
                     p.attacked=false;
                     p.swings=0;
                     p.usedPower=false;
