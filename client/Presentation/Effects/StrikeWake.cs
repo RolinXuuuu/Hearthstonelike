@@ -22,7 +22,10 @@ internal sealed class StrikeWake
         }
         var (color,arms,width)=card switch {
             1000648=>("ff8b33",2,.96f),1069668=>("95cfff",3,.74f),
-            1000090=>("7ceaff",4,1.08f),1069542=>("5fffc4",1,1.04f),_=>("ffcb67",2,.83f)
+            1000090=>("7ceaff",4,1.08f),1069542=>("5fffc4",1,1.04f),
+            9201=>("fff0a3",2,.73f),9202=>("beff4e",1,.72f),9239=>("ff5925",3,1.16f),9240=>("ffc658",2,.56f),
+            9003=>("ff8d39",3,.79f),9004=>("ffd68d",1,1.09f),9005=>("52ffcf",2,.86f),9006=>("ab8eff",4,.77f),
+            _=>("ffcb67",2,.83f)
         };
         strip.Size=new(span+2.65f,3.82f);
         emitter!.Position=BattleStage3D.Feet((from+to)*.5f)+Vector3.Forward*.11f;

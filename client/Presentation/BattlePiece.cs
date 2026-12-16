@@ -29,7 +29,7 @@ internal sealed class BattlePiece
         if(hero) {
             warden=WardenMotion.Attach(figure,card,false);
             figure.Scale=Vector3.One*.395f;
-        } else if(card is 1000648 or 1069668 or 1000090 or 1069542) {
+        } else if(CarvingMotion.Available(card)) {
             var carving=Foundry.Mount(figure,$"Carving{card}",Surface);
             carving.Name=$"Sculpt{card}";
             joints=CarvingMotion.Attach(carving,card);
