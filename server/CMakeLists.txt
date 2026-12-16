@@ -90,7 +90,8 @@ if(BUILD_TESTING)
   target_link_libraries(ember_bench PRIVATE planner benchmark::benchmark)
   add_executable(ember_tests "${REPO_ROOT}/tests/server/battle.cpp" "${REPO_ROOT}/tests/server/roster.cpp"
     "${REPO_ROOT}/tests/server/heroes.cpp" "${REPO_ROOT}/tests/server/starters.cpp"
-    "${REPO_ROOT}/tests/server/production.cpp" "${REPO_ROOT}/tests/server/listeners.cpp")
+    "${REPO_ROOT}/tests/server/production.cpp" "${REPO_ROOT}/tests/server/listeners.cpp"
+    "${REPO_ROOT}/tests/server/special.cpp")
   target_link_libraries(ember_tests PRIVATE nlohmann_json::nlohmann_json)
   target_link_libraries(ember_tests PRIVATE planner wire replay GTest::gtest_main)
   add_test(NAME battle COMMAND ember_tests WORKING_DIRECTORY "${REPO_ROOT}")

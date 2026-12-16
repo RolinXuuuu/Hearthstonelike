@@ -476,9 +476,9 @@ TEST(Production, RandomGenerationOnlyReturnsEligibleImplementedCards) {
     }
 }
 
-TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
+TEST(Production, EveryCollectibleCanBePlayedAndRestored) {
     const auto& b=library();
-    int playable=0,blocked=0;
+    int playable=0;
     for(const auto& [id,rule]:b.roster.cards) {
         const auto& def=b.cards.at(id);
         SCOPED_TRACE(id);
@@ -488,15 +488,14 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
         t.add(t.foe); t.foe.board.back().attack=6; t.foe.board.back().hp=4;
         t.add(t.foe,1000648); t.add(t.foe,1069654); t.add(t.foe,1111459);
         t.me.hand={t.me.fresh(id)};
+        if(def.effect=="flurry" || def.effect=="poison_blade") t.one(Gain{0,Resource::Equip,9002});
         if(def.effect=="hand_price") for(int i=0;i<3;++i) t.me.hand.push_back(t.me.fresh(9001));
         if(def.effect=="health_price") t.me.hp=15;
         t.me.corpses=t.me.faction==11?6:0;
         t.foe.hand={t.foe.fresh(1000090)};
         auto moves=legal(t.s,b,0);
         auto move=std::ranges::find(moves,Move::Play,&Command::kind);
-        if(def.script=="pending") {
-            ++blocked; EXPECT_EQ(move,moves.end()); continue;
-        }
+        ASSERT_NE(def.script,"pending");
         ++playable;
         ASSERT_NE(move,moves.end());
         auto invalid=*move; invalid.target=999999; EXPECT_FALSE(t.act(invalid));
@@ -511,5 +510,5 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
         }
         EXPECT_FALSE(t.s.prompt());
     }
-    EXPECT_EQ(playable+blocked,673); EXPECT_GE(playable,482);
+    EXPECT_EQ(playable,673);
 }
