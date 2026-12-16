@@ -511,5 +511,5 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
         }
         EXPECT_FALSE(t.s.prompt());
     }
-    EXPECT_EQ(playable+blocked,673); EXPECT_GE(playable,364);
+    EXPECT_EQ(playable+blocked,673); EXPECT_GE(playable,482);
 }

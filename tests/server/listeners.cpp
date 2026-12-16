@@ -259,3 +259,16 @@ TEST(Prices, OpponentTaxCountsOpponentTurnsOnly) {
     ASSERT_TRUE(t.play(1000855)); ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),0);
     ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),4);
 }
+
+TEST(Listeners, ChoiceRestoresDeferredReactionsExactlyOnce) {
+    Table t(9); auto pyro=t.add(t.me,1076321),quest=t.add(t.me,1000791),victim=t.add(t.foe);
+    auto hp=t.s.find(pyro)->hp,atk=t.s.power(quest);
+    ASSERT_TRUE(t.play(1076288,victim)); ASSERT_NE(t.s.prompt(),nullptr);
+    EXPECT_FALSE(t.s.queue.empty()); EXPECT_EQ(t.s.find(pyro)->hp,hp); EXPECT_EQ(t.s.power(quest),atk);
+    const auto v=project(t.s,t.b,1,t.events);
+    EXPECT_TRUE(v.option_labels().empty()); EXPECT_TRUE(v.legal().empty()); EXPECT_EQ(v.skill(),0);
+    Command resume{Move::Choose,0,2,t.s.prompt()->id};
+    t.s=restore(snapshot(t.s)); ASSERT_TRUE(t.act(resume));
+    EXPECT_EQ(t.s.find(victim)->hp,3); EXPECT_EQ(t.s.find(pyro)->hp,hp-1); EXPECT_EQ(t.s.power(quest),atk+1);
+    EXPECT_EQ(t.me.hand.size(),1); EXPECT_TRUE(t.s.queue.empty()); EXPECT_FALSE(t.act(resume));
+}
