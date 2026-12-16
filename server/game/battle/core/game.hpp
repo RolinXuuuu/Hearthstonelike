@@ -110,11 +110,12 @@ struct Player {
     int swings{},powerTax{};
     Id heroCard{},powerOverride{};
     Deck soulbound;
+    bool immune{};
     const Card& power(const Bundle& b) const {return powerOverride?b.cards.at(powerOverride):b.power(faction);}
     int powerCost(const Bundle& b) const {return power(b).cost+powerTax;}
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
-           swings,powerTax,heroCard,powerOverride,soulbound)
+           swings,powerTax,heroCard,powerOverride,soulbound,immune)
 };
 struct Skill {
     int side{};
@@ -165,7 +166,9 @@ struct Summon {
     bool edge{};
     int attack{}, health{};
     Id right{};
-    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right)
+    Id copy{};
+    bool rescue{};
+    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right,copy,rescue)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };
@@ -186,7 +189,9 @@ struct ZoneChange {
     FIELDS(side,op,target,amount)
 };
 struct Mechanic { Skill skill; FIELDS(skill) };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic>;
+enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation };
+struct Reaction { Timing timing; int side; Id subject; FIELDS(timing,side,subject) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -231,5 +236,8 @@ void expireEffects(State&,Events&,bool start);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
 void breakWeapon(State&,int,Events&,std::vector<Action>&);
+bool expose(State&,int,Id,Id,Events&);
+bool intercept(State&,const Bundle&,int,Command&,Events&);
+void react(State&,const Bundle&,Reaction,Events&,std::vector<Action>&);
 void useMechanic(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 }

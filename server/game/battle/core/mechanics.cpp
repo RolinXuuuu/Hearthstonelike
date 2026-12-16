@@ -48,6 +48,12 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
         p.powerOverride=e=="lord"?9306:9307;
         p.usedPower=false;
         ev.push_back({"new_power",leader(side),0,p.powerOverride});
+    } else if(e=="break_secret") {
+        if(!foe.secrets.empty()) {
+            const auto id=foe.secrets[s.random(uint32_t(foe.secrets.size()))];
+            std::erase(foe.secrets,id);
+            ev.push_back({"reveal",leader(1-side),0,id});
+        }
     } else if(e=="power_tax") foe.powerTax+=2;
     else throw std::logic_error("unknown mechanic: "+e);
 }
