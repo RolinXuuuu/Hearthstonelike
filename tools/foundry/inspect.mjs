@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
+  for(const mode of ['carvings','wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -36,11 +36,17 @@ try {
       Laurel:['Port','Starboard','Gear','Mantle','Citation'],
       Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
     const device=parts[mode];
-    for(let i=0;i<(device?1:11);i++) {
+    const pieces=mode==='carvings'?[1000648,1069668,1000090,1069542]:null;
+    for(let i=0;i<(device?1:pieces?.length??11);i++) {
       const seal=mode==='seals';
-      const {scene:obj}=await loader.loadAsync(device?`${mode}.glb`:`${seal?'Seal':'Warden'}${i+1}.glb`);
+      const {scene:obj}=await loader.loadAsync(pieces?`Carving${pieces[i]}.glb`:device?`${mode}.glb`:`${seal?'Seal':'Warden'}${i+1}.glb`);
+      if(pieces){
+        if(!['Face','Detail','Torso'].every(n=>obj.getObjectByName(n)?.isMesh))throw Error(`Missing joint ${pieces[i]}`);
+        obj.scale.setScalar(2.94);
+        obj.position.z=-1.15;
+      }
       if(seal){obj.add((await loader.loadAsync('PowerSocket.glb')).scene);obj.scale.setScalar(2.85);}
-      const required=device??(seal?['Insignia','Enamel','Housing','Escapement','Interlock']:['Raiment','Mask','Gaze','Crest']);
+      const required=device??(pieces?[]:seal?['Insignia','Enamel','Housing','Escapement','Interlock']:['Raiment','Mask','Gaze','Crest']);
       for(const name of required)if(!obj.getObjectByName(name)?.isMesh)throw Error(`${i+1} ${name}`);
       const box=new T.Box3().setFromObject(obj),size=box.getSize(new T.Vector3());
       if(device) {
@@ -58,7 +64,7 @@ try {
     let angle=0;
     onpointermove=e=>angle=(e.clientX/innerWidth-.5)*1.08;
     window.draw=()=>{
-      const n=device?1:innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
+      const n=device?1:pieces?2:innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
       const paper=mode==='Card'||mode==='Reverse';
       const span=Math.min(innerWidth/n*(paper?1.28:1),innerHeight/rows)/4.35;
       camera.top=innerHeight/(2*span);camera.bottom=-camera.top;
@@ -86,6 +92,7 @@ try {
           obj.getObjectByName('Shutters').rotation.z=-angle*3.;
           obj.getObjectByName('WindingKey').position.z=angle*.52;
         } else if(mode==='Card'||mode==='Reverse')obj.rotation.x=angle*.6;
+        else if(pieces)obj.getObjectByName('Face').rotation.y=angle*.35;
         else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
         else obj.getObjectByName('Mask').rotation.y=angle*.35;
       });

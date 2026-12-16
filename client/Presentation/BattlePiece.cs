@@ -24,6 +24,21 @@ internal sealed class BattlePiece
         if(hero) {
             warden=WardenMotion.Attach(figure,card,false);
             figure.Scale=Vector3.One*.395f;
+        } else if(card is 1000648 or 1069668 or 1000090 or 1069542) {
+            var carving=Foundry.Mount(figure,$"Carving{card}",Surface);
+            carving.Name=$"Sculpt{card}";
+            var face=carving.FindChild("Face",true,false) as Node3D ?? throw new InvalidDataException($"随从 {card} 缺少头部关节");
+            var detail=face.GetNode<Node3D>("Detail");
+            var (swing,lift,beat)=card switch {
+                1000648=>(.07f,.043f,1.13),1069668=>(.18f,.023f,1.65),
+                1000090=>(.09f,.051f,2.16),_=>(.15f,.019f,1.78)
+            };
+            var breath=face.CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+            foreach(int sign in new[]{1,-1}) {
+                breath.TweenProperty(face,"rotation:y",sign*swing,beat).From(-sign*swing);
+                breath.Parallel().TweenProperty(face,"position:y",sign*lift*.5f,beat);
+                breath.Parallel().TweenProperty(detail,"rotation:z",sign*swing*.24f,beat*.88);
+            }
         } else {
             if(ui.Illustrations.Get(card) is {} art) {
                 Surface.SetShaderParameter("portrait",true);

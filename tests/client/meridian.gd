@@ -461,6 +461,16 @@ func run():
         return fail("Expected 14 units on the board")
     if stage.find_children("Mask", "MeshInstance3D", true, false).size() != 2:
         return fail("Expected two class models")
+    var sculptures={}
+    for id in [1000648,1069668,1000090,1069542]:
+        var model=stage.find_child("Sculpt"+str(id),true,false)
+        var torso=model.find_child("Torso",true,false) if model else null
+        var face=model.find_child("Face",true,false) if model else null
+        if not torso or not face or not face.has_node("Detail"):
+            return fail("Missing sculpted unit: "+str(id))
+        var bounds=face.mesh.get_aabb().merge(torso.mesh.get_aabb())
+        if bounds.size.z<.4 or bounds.size.x>1.26 or bounds.size.y>1.34: return fail("Unit bounds: "+str(bounds))
+        sculptures[face]=face.transform
     var text = root.find_children("*", "Label", true, false).map(func(label): return label.text)
     if text.count("流放") != 2 or not text.has("残骸  7"):
         return fail("Edge cards or class resource mismatch")
@@ -482,5 +492,7 @@ func run():
         await RenderingServer.frame_post_draw
         spans.append((Time.get_ticks_usec() - start) * .001)
     spans.sort()
+    for face in sculptures:
+        if face.transform.is_equal_approx(sculptures[face]): return fail("Frozen sculpt animation: "+str(face))
     print("PASS full board, frames=",spans.size()," fps=",1000./spans.reduce(func(a,b): return a+b)*spans.size()," p95_ms=",spans[170])
     quit(0)
