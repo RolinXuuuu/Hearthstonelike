@@ -69,11 +69,12 @@ func run():
         if not expect("待调整     1 / 30"): return
         await click(604, 52)
         if not expect("仅供构筑"): return
-        var art = {}
-        for rect in root.find_children("*", "TextureRect", true, false):
-            if rect.is_visible_in_tree() and rect.texture is ImageTexture and rect.size.y > 90:
-                art[rect.texture.get_rid()] = true
-        if art.size() < 8:
+        var world=root.find_child("BinderyView",true,false)
+        var art={}
+        for glass in world.find_children("Glass","MeshInstance3D",true,false):
+            var texture=glass.material_override.get_shader_parameter("art")
+            if texture: art[texture.get_rid()]=true
+        if art.size() < 8 or not world.find_child("ClassSeal%d"%int(hero.id),true,false):
             push_error("Missing distinct portraits for " + hero.name)
             quit(1)
             return

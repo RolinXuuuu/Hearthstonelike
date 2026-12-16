@@ -8,6 +8,7 @@ namespace Ember.UI;
 internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck?,Deck?> Store)
 {
     Deck draft=null!;
+    BinderyScene bench=null!;
     int offset;
     CardQuery query=new(Live:true);
     LineEdit search=null!;
@@ -20,10 +21,9 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
     }
     void Editor() {
         ui.Screen("builder");grid=null;library=null;
-        ui.RectAt(0,0,1600,900,new Color("13102187"));
-        ui.Plate(1122,-24,495,950,Ink,cut:28,lip:10);
+        bench=new BinderyScene(ui,draft.Faction,()=>ChooseClass(false));
         ui.Tool("arrow-left","返回",34,21,61,Home);
-        ui.Text("套牌构筑",115,15,260,70,40,Gold,align:HorizontalAlignment.Left,face:ui.titleFont,outline:4);
+        ui.Text("套牌构筑",115,15,174,70,37,Gold,align:HorizontalAlignment.Left,face:ui.titleFont,outline:4);
         search=ui.Field(query.Text,"搜索卡牌",723,25,349,53,24);
         search.TextChanged+=s=>Filter(query with{Text=s.Trim()});
         var name=ui.Field(draft.Name,"套牌名称",1157,24,274,54,12);
@@ -139,7 +139,9 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         }
         const int size=10;
         offset=Math.Clamp(offset,0,Math.Max(0,(result.Count-1)/size*size));
-        foreach(var (c,k) in result.Skip(offset).Take(size).Select((c,k)=>(c,k))) {
+        var visible=result.Skip(offset).Take(size).ToArray();
+        bench.Page(visible);
+        foreach(var (c,k) in visible.Select((c,k)=>(c,k))) {
             int count=draft.Cards.Count(id=>id==c.Id);
             var b=ui.Hit(52+211*(k%5),188+292*(k/5),183,259,parent:grid);
             b.Name=$"Library{c.Id}";
@@ -147,23 +149,34 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 if(draft.Add(c,book)){ui.Sound("select");Grid(c.Id);}
                 else ui.Notify(draft.AddError(c,book)!);
             });
-            ui.Face(c,0,0,183,b,count);ui.Hover(b,c);
+            bench.Bind(b,c.Id);ui.Hover(b,c);
+            if(count>0) {
+                ui.Plate(137,0,46,32,Ink,b,7,3,false,Gold);
+                ui.Text($"×{count}",137,0,46,32,17,Gold,b,face:ui.digits,outline:2);
+            }
             if(!c.Implemented) {
                 ui.Plate(40,78,103,32,Ink,b,5,2,false,Brass);
                 ui.Text("仅供构筑",40,78,103,32,17,Gold,b,face:ui.bold);
             }
             if(book.Account!=null)ui.Text($"已用 {count} / {book.Owned(c.Id)}",0,258,183,30,16,Dim,b,face:ui.bold,outline:3);
         }
-        if(result.Count==0)ui.Text("未找到卡牌",40,331,1030,100,30,Dim,grid,face:ui.bold,outline:3);
-        var prev=ui.Tool("chevron-left","上一页",412,800,59,()=>{offset-=size;ui.Sound("nextpage");Grid();},grid);
-        var next=ui.Tool("chevron-right","下一页",651,800,59,()=>{offset+=size;ui.Sound("nextpage");Grid();},grid);
+        if(result.Count==0) {
+            ui.Plate(334,368,460,130,Ink,grid,23,5);
+            ui.Text("未找到卡牌",340,376,448,49,26,Ivory,grid,face:ui.bold,outline:3);
+            ui.Btn("清除筛选",475,430,178,51,()=>{search.Text="";Filter(new(Live:true));},true,19,grid,"rotate-ccw");
+        }
+        var prev=bench.Wheel(grid,-1,()=>{offset-=size;Grid();});
+        var next=bench.Wheel(grid,1,()=>{offset+=size;Grid();});
         ui.Text($"{offset/size+1}  /  {Math.Max(1,(result.Count+size-1)/size)}",477,800,167,59,26,Ivory,grid,face:ui.digits,outline:3);
         Disable(prev,offset==0);Disable(next,offset+size>=result.Count);
         var costs=draft.Cards.Select(id=>book.Cards.GetValueOrDefault(id)).OfType<Card>().GroupBy(c=>Math.Min(c.Cost,7)).ToDictionary(g=>g.Key,g=>g.Count());
         for(int i=0;i<8;i++) {
             int n=costs.GetValueOrDefault(i);float h=54f*n/Math.Max(1,costs.Values.DefaultIfEmpty().Max());float x=1162+i*52;
-            ui.RectAt(x,235-h,38,Math.Max(1,h),i==filter?Gold:Aqua,grid);
-            if(n>0)ui.Text($"{n}",x,209-h,38,24,17,Ivory,grid,face:ui.digits);
+            bench.Fill(i,h/54,i==filter);
+            int cost=i;
+            var column=ui.Hit(x-4,156,46,105,()=>Filter(query with{Cost=filter==cost?-1:cost}),grid);
+            column.TooltipText=$"{(i==7?"7+":i.ToString())} 费   ·   {n} 张";
+            if(n>0)ui.Text($"{n}",x,209-h,38,24,17,Ivory,grid,face:ui.digits,outline:2);
             ui.Text(i==7?"7+":$"{i}",x,238,38,26,17,Dim,grid,face:ui.digits);
         }
         library=ui.Put(new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled},1154,277,419,447,grid);
