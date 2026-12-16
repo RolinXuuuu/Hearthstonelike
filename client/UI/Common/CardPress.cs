@@ -60,15 +60,7 @@ internal sealed partial class UiSkin
     }
 
     static string TypeLine(Ember.Model.Card card) {
-        static string Race(string key)=>key switch {
-            "BEAST"=>"野兽","DEMON"=>"恶魔","DRAENEI"=>"德莱尼","DRAGON"=>"龙","ELEMENTAL"=>"元素",
-            "MECHANICAL"=>"机械","MURLOC"=>"鱼人","NAGA"=>"纳迦","PIRATE"=>"海盗","QUILBOAR"=>"野猪人",
-            "TOTEM"=>"图腾","UNDEAD"=>"亡灵",_=>"随从"
-        };
-        if(card.Races.Length>0)return string.Join("·",card.Races.Select(Race));
-        return card.School switch {
-            "ARCANE"=>"奥术","FEL"=>"邪能","FIRE"=>"火焰","FROST"=>"冰霜","HOLY"=>"神圣",
-            "NATURE"=>"自然","SHADOW"=>"暗影",_=>Role(card)
-        };
+        if(card.Races.Length>0)return string.Join("·",card.Races.Select(CardFilters.Race));
+        return CardFilters.School(card.School)??Role(card);
     }
 }

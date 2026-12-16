@@ -8,21 +8,24 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
 {
     const int Size=12;
     bool shop,missing;
-    int page,group=-1;
-    string term="";
+    int page;
+    CardQuery query=new();
+    LineEdit search=null!;
     Control? grid;
 
     public void Open(bool store) {
-        shop=store;page=0;group=-1;term="";missing=false;
+        shop=store;page=0;query=new();missing=false;
         ui.Screen("collection");grid=null;
         ui.RectAt(0,0,1600,900,new Color("13102199"));
         ui.Tool("arrow-left","返回",34,21,61,home);
         ui.Btn("卡牌收藏",129,22,181,58,()=>Open(false),!shop,21,icon:"layers");
         ui.Btn("商城",323,22,150,58,()=>Open(true),shop,21,icon:"sparkles");
-        var search=ui.Field("","搜索卡牌",568,24,322,54,24);
-        search.TextChanged+=text=>{term=text.Trim();page=0;Draw();};
+        search=ui.Field("","搜索卡牌",568,24,322,54,24);
+        search.TextChanged+=text=>Filter(query with{Text=text.Trim()});
         Draw();
     }
+
+    void Filter(CardQuery next) {query=next;page=0;Draw();}
 
     public void Draw() {
         ui.HidePreview();
@@ -39,12 +42,18 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
         } else ui.Btn("前往商城",1315,22,246,58,()=>Open(true),true,21,grid,"sparkles");
         int slot=0;
         foreach(int f in new[]{-1,0}.Concat(book.Roster.Heroes.Keys)) {
-            ui.Btn(f==-1?"全部":Factions[f],35+107*slot++,105,103,45,()=>{group=f;page=0;Draw();},group==f,17,grid);
+            ui.Btn(f==-1?"全部":Factions[f],35+107*slot++,105,103,45,()=>Filter(query with{Group=f}),query.Group==f,17,grid);
         }
         if(shop)ui.Btn("未集齐",1433,105,126,45,()=>{missing=!missing;page=0;Draw();},missing,18,grid);
         ui.Note=ui.Text("",980,814,566,53,20,Gold,grid,HorizontalAlignment.Right,ui.bold,outline:4);
-        var result=cards.Where(c=>(shop?(!missing || book.Owned(c.Id)<c.Limit):book.Owned(c.Id)>0) &&
-            (group<0 || c.ClassIds.Contains(group)) && (c.Name.Contains(term)||c.Text.Contains(term))).ToList();
+        var pool=cards.Where(c=>shop?(!missing || book.Owned(c.Id)<c.Limit):book.Owned(c.Id)>0).ToList();
+        var result=pool.Where(query.Matches).ToList();
+        int n=query.ExtraCount+(query.Cost>=0?1:0)+(query.Live.HasValue?1:0);
+        ui.Btn(n==0?"筛选":$"筛选 · {n}",55,810,162,55,()=>CardFilters.Show(ui,query,q=>pool.Count(q.Matches),Filter),n>0,19,grid,"search");
+        ui.Text($"{result.Count} 种卡牌",231,810,176,55,20,Ivory,grid,face:ui.bold,outline:2);
+        if(n>0 || query.Group>=0 || query.Text!="" || missing)ui.Tool("rotate-ccw","清除筛选",408,810,55,()=>{
+            missing=false;search.Text="";Filter(new());
+        },grid);
         int last=Math.Max(0,(result.Count-1)/Size);
         page=Math.Clamp(page,0,last);
         int k=0;
