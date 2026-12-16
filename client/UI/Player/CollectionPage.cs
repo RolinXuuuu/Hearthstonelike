@@ -15,7 +15,7 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
 
     public void Open(bool store) {
         shop=store;page=0;query=new();missing=false;
-        ui.Screen("collection");grid=null;
+        ui.Screen(shop?"shop":"collection");grid=null;
         ui.RectAt(0,0,1600,900,new Color("13102199"));
         ui.Tool("arrow-left","返回",34,21,61,home);
         ui.Btn("卡牌收藏",129,22,181,58,()=>Open(false),!shop,21,icon:"layers");

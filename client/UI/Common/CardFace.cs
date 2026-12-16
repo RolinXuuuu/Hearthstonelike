@@ -81,5 +81,5 @@ internal sealed partial class UiSkin
         };
         item.MouseExited+=()=>{if(previewOwner==item)HidePreview();};
     }
-    public void HidePreview(){if(IsInstanceValid(preview)){preview!.Hide();preview.QueueFree();}previewOwner=null;preview=null;}
+    public void HidePreview(){Table.ClosePreview();if(IsInstanceValid(preview)){preview!.Hide();preview.QueueFree();}previewOwner=null;preview=null;}
 }

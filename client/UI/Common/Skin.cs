@@ -24,6 +24,10 @@ internal sealed partial class UiSkin
         }
     }
     readonly Control root;
+    public readonly Studio Studio=new();
+    public readonly Tabletop Table;
+    public bool ReduceShake {get;set;}
+    public bool SimpleEffects {get;set;}
     Control? pageRoot;
     readonly SoundPlayer audio;
     public readonly Font titleFont,bold,digits;
@@ -38,6 +42,7 @@ internal sealed partial class UiSkin
 
     public UiSkin(Control root,bool autoplay) {
         this.root=root;
+        Table=new Tabletop(Studio,root);
         audio=new SoundPlayer(root,autoplay);
         root.Theme=new Theme {DefaultFont=new SystemFont {FontNames=["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Arial"]}};
         bold=new SystemFont{FontNames=["Microsoft YaHei","Microsoft YaHei UI","Arial"],FontWeight=700};
@@ -52,14 +57,10 @@ internal sealed partial class UiSkin
         else {
             if(pageRoot!=null){pageRoot.Hide();pageRoot.QueueFree();}
             pageRoot=new Control{Size=new(1600,900)};root.AddChild(pageRoot);
+            if(name is not ("home" or "board" or "builder"))Table.Open(pageRoot,name);
         }
         Page=name;Note=null;preview=null;previewOwner=null;modal=null;Selecting=false;
         Stage=new Control{Size=new(1600,900)};pageRoot.AddChild(Stage);
-        if(name is "home" or "board" or "builder")return;
-        bool hall=name=="waiting";
-        var bg=Art(hall?"World/coast":"World/ruins",0,0,1600,900);
-        var material=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/shade.gdshader")};
-        material.SetShaderParameter("hall",hall);bg.Material=material;
         if(name!="board")Stage.CreateTween().TweenProperty(Stage,"modulate:a",1,.18).From(.26f);
     }
     public void Notify(string text){if(IsInstanceValid(Note))Note!.Text=text;}
@@ -68,7 +69,7 @@ internal sealed partial class UiSkin
         HidePreview();CloseModal();
         modal=RectAt(0,0,1600,900,new Color("100918b8"));modal.MouseFilter=Control.MouseFilterEnum.Stop;modal.ZIndex=65;
         var frame=Group(800-width/2,450-height/2,width,height,modal);
-        Shadow(0,0,width,height,frame);Plate(0,0,width,height,new Color("302135"),frame,34,10);
+        Shadow(0,0,width,height,frame);Prop("Panel",0,0,width,height,frame);
         if(height>=700)Plate(width/2-183,20,366,70,Ink,frame,20,4,false,Brass);
         Text(title,50,27,width-100,54,37,Gold,frame,face:titleFont,outline:3);
         Tool("x","关闭",width-57,12,45,CloseModal,frame);
@@ -99,6 +100,9 @@ internal sealed partial class UiSkin
     public TextureRect Art(string key,float x,float y,float w,float h,Control? parent=null, Color? tint=null) =>
         Put(new TextureRect{Texture=Texture(key),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode=TextureRect.StretchModeEnum.Scale,MouseFilter=Control.MouseFilterEnum.Ignore,SelfModulate=tint??Colors.White},x,y,w,h,parent);
+    public TextureRect Prop(string key,float x,float y,float w,float h,Control? parent=null) =>
+        Put(new TextureRect{Texture=Table.Prop(key),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            MouseFilter=Control.MouseFilterEnum.Ignore},x,y,w,h,parent);
     public TextureRect Icon(string key,float x,float y,float size,Control? parent=null,Color? color=null) =>
         Art("Icons/"+key,x,y,size,size,parent,color??Gold);
     public Control Plate(float x,float y,float w,float h,Color fill,Control? parent=null,float cut=11,float lip=5,
@@ -147,7 +151,8 @@ internal sealed partial class UiSkin
                string? icon=null,bool round=false) {
         var b=Hit(x,y,w,h,()=>{Sound("select");act();},parent);
         Shadow(0,0,w,h,b,round,blur:9);
-        Plate(0,0,w,h,accent?new Color("ad4c1a"):Naval,b,Math.Min(h*.31f,20),h>55?7:4,round,accent?Gold:Brass);
+        if(round)Plate(0,0,w,h,Naval,b,0,h>55?7:4,true,Brass);
+        else Prop(accent?"Action":"Button",0,0,w,h,b);
         var pad=icon==null || text==""?0:font*1.35f;
         if(icon!=null) {
             var size=Math.Min(font+5,h*.56f);
@@ -172,12 +177,13 @@ internal sealed partial class UiSkin
         if(value)b.MouseDefaultCursorShape=Control.CursorShape.Arrow;
     }
     public LineEdit Field(string value,string placeholder,float x,float y,float w,float h,int limit=64,Control? parent=null) {
+        Prop("Socket",x-2,y-2,w+4,h+4,parent);
         var f=Put(new LineEdit{Text=value,PlaceholderText=placeholder,MaxLength=limit,Alignment=HorizontalAlignment.Center,
             ClearButtonEnabled=true},x,y,w,h,parent);
         f.AddThemeFontSizeOverride("font_size",20);f.AddThemeColorOverride("font_color",Ivory);
         f.AddThemeColorOverride("font_placeholder_color",Dim);
         foreach(var state in new[]{"normal","focus"}) {
-            var style=new StyleBoxFlat{BgColor=new Color("110f18e5"),BorderColor=state=="normal"?Brass:Gold};
+            var style=new StyleBoxFlat{BgColor=new Color("110f1844"),BorderColor=state=="normal"?Brass:Gold};
             style.SetBorderWidthAll(state=="normal"?1:2);style.SetCornerRadiusAll(5);style.SetContentMarginAll(6);
             f.AddThemeStyleboxOverride(state,style);
         }

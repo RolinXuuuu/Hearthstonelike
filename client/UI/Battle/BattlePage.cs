@@ -24,9 +24,8 @@ internal sealed partial class BattlePage
     readonly ActionJournal history=new();
     readonly JournalRail journal=new();
     View? previous;
-    View? incoming;
-    double flight;
-    public bool Busy=>incoming!=null;
+    View? playing;
+    public bool Busy=>playing!=null;
     Label? clock;
     int mulligan;
     double countdown;
@@ -47,11 +46,11 @@ internal sealed partial class BattlePage
     public void Reset()=>Reset(false);
     void Reset(bool preserveActions) {
         motion.Clear();
-        animation.Reset();
+        animation.Reset();playing=null;
         cards.Reset();
         input.ClearFocus();targets.Clear();hand.Clear();journal.Clear();
         if(!preserveActions){history.Clear();code="";training=false;countdown=0;}
-        previous=null;incoming=null;clock=null;mulligan=0;
+        previous=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {
         if(reply.Error!="")motion.Clear();
@@ -61,10 +60,10 @@ internal sealed partial class BattlePage
         code=reply.Room;training=reply.Training;
         countdown=(reply.View?.RemainingMs??0)/1000.0;
     }
-    public void Tick(double delta,bool skip) {
-        animation.Tick(delta);
-        if(incoming is {} next && (skip || (flight-=delta)<=0)) {
-            incoming=null;Render(next,skip,true);
+    public void Tick(double delta,bool skip,int queued) {
+        if(animation.Tick(delta,skip,queued) && playing!=null) {
+            var end=playing;playing=null;
+            Render(end,skip);
         }
         countdown=Math.Max(0,countdown-delta);
         if(skip)animation.Stage.ClearCasts();
@@ -86,22 +85,23 @@ internal sealed partial class BattlePage
         if(skip)motion.Clear();
         else if(previous!=null && v.Version>previous.Version) {
             motion.Play(previous,v,hand);
-            animation.Stage.PowerUsed(previous,v);
+            animation.Stage.PowerUsed(previous,v,ui.SimpleEffects);
         }
-        incoming=null;
-        if(!skip && previous!=null && v.Version>previous.Version && (flight=animation.Launch(previous,v))>0) {
-            input.ClearFocus();ui.HidePreview();incoming=v;return;
+        input.ClearFocus();ui.HidePreview();
+        if(playing!=null){animation.Cancel();playing=null;}
+        if(!skip && previous!=null && v.Version>previous.Version && animation.Start(v,targets,hand)) {
+            playing=v;
+            return;
         }
-        Render(v,skip,false);
+        Render(v,skip);
     }
-    void Render(View v,bool skip,bool landed) {
+    void Render(View v,bool skip) {
         var before=previous;
-        var positions=targets.ToDictionary(pair=>pair.Key,pair=>pair.Value.Position);
         input.ClearFocus();targets.Clear();hand.Clear();ui.Screen("board");
+        animation.Sync(v,skip);
         var mine=v.Players[v.Side]; int other=1-v.Side;
         bool over=v.Phase=="over", myTurn=v.Actor==v.Side, keep=v.Phase=="mulligan";
         if(!keep)mulligan=0;
-        animation.Sync(v,skip);
         for(int i=0;i<v.Players[other].HandCount;i++) {
             var gap=i-(v.Players[other].HandCount-1)*.5f;
             var back=ui.Sleeve(v.Players[other].Faction,748+gap*62,-86-gap*gap*.93f,104,137);
@@ -131,7 +131,6 @@ internal sealed partial class BattlePage
             if(v.Phase=="target")ui.Notify(cards[v.Skill].Name+" · 选择目标");
         }
         previous=v;
-        if(fresh && !skip)animation.PlayEvents(v,before,positions,targets,hand,Token,landed);
         if(over)Result(v,skip || !fresh || before==null);
     }
     void DrawSide(View v,int side){
@@ -151,7 +150,10 @@ internal sealed partial class BattlePage
             skill.ButtonDown+=()=>input.Select(moves,skill,power);
         } else skill.MouseDefaultCursorShape=Control.CursorShape.Arrow;
         if(p.Relic!=0) {
-            var relic=ui.Hit(597,y+31,83,83);ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");ui.Hover(relic,cards[p.Relic]);
+            var relic=ui.Hit(597,y+31,83,83);
+            if(p.Relic is 10020 or 10040 or 10058)ui.Prop($"Relic{p.Relic}",0,0,83,83,relic);
+            else ui.Plate(0,0,83,83,Ink,relic,19,6,false,Gold,$"Art/{p.Relic}");
+            ui.Hover(relic,cards[p.Relic]);
         }
         for(int i=0;i<p.SecretCount;++i) {
             var secret=ui.Hit(681-40*i,y-2,39,39);

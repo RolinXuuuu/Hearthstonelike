@@ -84,7 +84,7 @@ public partial class Main : Control
         }
         battle.Accept(reply);
         if(reply.View==null) {lobby.Waiting(reply.Room);return;}
-        timeline.Accept(reply);
+        if(timeline.Accept(reply))resync=true;
     }
     void RepeatPractice(View result) {
         if(!BattleChecks.CanRepeat(mode,timeline.Shown,result,timeline.Waiting||battle.Busy||restarting))return;
@@ -102,6 +102,7 @@ public partial class Main : Control
             net.Start(settings.Endpoint,op,book.Current,room,ticket);
         });
     }
+    bool resync;
     bool ReadyForInput()=>BattleChecks.Ready(timeline.Shown,net.Latest,timeline.Waiting||battle.Busy,net.Busy);
     void Submit(Command cmd) {
         if(BattleChecks.CanSubmit(timeline.Shown,net.Latest,timeline.Waiting||battle.Busy,net.Busy,cmd)) net.Submit(cmd);
@@ -132,9 +133,9 @@ public partial class Main : Control
     public override void _Process(double delta) {
         net.Tick();
         bool skip=Input.IsKeyPressed(Key.Space)||launch.FastForward;
-        var frame=battle.Busy && !skip?null:timeline.Next(delta,skip);
-        if(frame!=null) battle.Show(frame,skip);
-        battle.Tick(delta,skip);
+        var frame=timeline.Next(battle.Busy,skip||resync);
+        if(frame!=null) {battle.Show(frame,skip||resync);resync=false;}
+        battle.Tick(delta,skip,timeline.Pending);
         launch.Tick(this,delta,timeline,frame!=null,net.Busy||battle.Busy,ui.Page,Submit);
     }
     public override void _Input(InputEvent e) {
@@ -142,7 +143,7 @@ public partial class Main : Control
         if(e is InputEventKey{Keycode:Key.Escape,Pressed:true,Echo:false}) {
             if(ui.ModalOpen) ui.CloseModal();
             else if(ui.Page=="board") battle.CancelSelection();
-            else if(ui.Page is "builder" or "collection" or "history") home.Show();
+            else if(ui.Page is "builder" or "collection" or "shop" or "history") home.Show();
             else if(ui.Page=="home") settings.Show();
         } else if(ui.Page=="board" && !ui.ModalOpen && e is InputEventMouse mouse) {
             if(ui.Selecting && e is InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true})

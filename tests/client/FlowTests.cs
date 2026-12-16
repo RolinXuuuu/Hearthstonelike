@@ -106,8 +106,9 @@ public class FlowTests
         var t=new Timeline();
         t.Accept(new Reply {View=new View {Version=1}});
         t.Accept(new Reply {Token="resume",View=new View {Version=5}});
-        Assert.Equal(5,t.Next(0,false)!.Version);
+        Assert.Equal(5,t.Next(false,false)!.Version);
         t.Accept(new Reply{View=new View{Version=6}});t.Accept(new Reply{View=new View{Version=7}});
-        Assert.Equal(7,t.Next(0,true)!.Version); Assert.False(t.Waiting);
+        Assert.Null(t.Next(true,false));
+        Assert.Equal(7,t.Next(true,true)!.Version); Assert.False(t.Waiting);
     }
 }
