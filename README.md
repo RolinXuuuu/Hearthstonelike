@@ -4,6 +4,8 @@ Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go �
 
 **试玩：** 解压 Windows 游戏包，双击 `Play.cmd`。在转盘上选择 11 套职业预组之一，点击「挑战陪练」或「好友对战」。[操作说明](docs_agent/Play.md) · [验收里程碑](docs_agent/里程碑.md)
 
+打包时加 `-IncludeShowcase` 可附带 `Showcase.cmd`，双击即可离线观看 3D 对战循环。按 `Esc` 返回首页。模型重建、动画接入、特效预设和性能测试见 [3D 美术和特效](docs_agent/3D美术和特效.md)。
+
 ## 开发导航
 
 | 我想做什么 | 入口 |
@@ -11,10 +13,10 @@ Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go �
 | 修改桌面界面、操作提示、拖拽、动效 | [UI](client/UI/) · [前置判断](client/Precheck/) · [输入](client/Input/) · [表现](client/Presentation/) |
 | 修改账号、金币、商城、收藏、套牌和战绩 | [Go 玩家服务](server/player/) · [接口客户端](client/Network/PlayerApi.cs) · [服务说明](docs_agent/玩家数据服.md) |
 | 修改对战规则、房间生命周期或 AI | [规则引擎](server/game/battle/) · [大厅](server/game/lobby/) · [房间](server/game/room/) · [AI](server/game/ai/) |
-| 制作卡牌、调整技能和预组 | [策划数据](content/config/) · [技能脚本](content/scripts/) |
+| 制作卡牌、调整技能和预组 | [卡牌源数据](content/source/) · [技能脚本](content/scripts/) · [导出工具](tools/export.py) |
 | 修改消息、运行测试、构建发布 | [协议](protocol/game.proto) · [测试](tests/) · [工具](tools/) · [部署](deploy/) |
 
-[项目目录说明](docs_agent/项目目录说明.md) · [游戏架构设计](docs_agent/游戏架构设计.md) · [技术栈清单](docs_agent/技术栈清单.md) · [微服务开发计划](docs_agent/微服务开发计划.md)
+[项目目录说明](docs_agent/项目目录说明.md) · [游戏架构设计](docs_agent/游戏架构设计.md) · [技术栈清单](docs_agent/00技术栈清单.md) · [微服务开发计划](docs_agent/微服务开发计划.md)
 
 ## Windows 源码构建
 
@@ -54,6 +56,7 @@ docker compose -f deploy/compose.yml --profile monitor down
 2. 运行 `python -X utf8 tools/export.py` 生成对战服卡表、共享构筑规则和客户端公开数据。用 `python -X utf8 tools/export.py --check` 检查生成物。
 3. 在 [Lua 脚本](content/scripts/) 编排卡效。逐张验证正常结算、边界、网络投影和复播后再开放实战构筑。
 4. 原始卡图在 `art/Cards/`，动态裁切见 [CardIllustrations](client/UI/Common/CardIllustrations.cs)。[Three.js 建模工具](tools/foundry/) 生成英雄、职业徽记、桌台、战场和卡框到 `client/Media/Foundry/`。
+5. Blender 源文件在 `art/`，导入模型在 `client/Media/Models/`。图像、音效来源见 [资源清单](client/Media/Licenses/ArtSources.txt)。
 
 ## 验证入口
 
