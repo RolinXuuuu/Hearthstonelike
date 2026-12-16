@@ -13,9 +13,10 @@ internal sealed class BattleAnimation(UiSkin ui)
     public BattleStage3D Stage=>stage;
     readonly HitFeedback hits=new(ui);
     readonly SpellArc bolts=new(ui);
-    public void Reset(){bolts.Clear();hits.Clear();stage.Reset();}
-    public void Sync(View v,bool skip){if(skip){bolts.Clear();hits.Clear();}stage.Sync(v,skip);}
-    public void Tick(double dt)=>bolts.Advance(dt);
+    readonly StrikeWake wake=new();
+    public void Reset(){bolts.Clear();hits.Clear();wake.Clear();stage.Reset();}
+    public void Sync(View v,bool skip){if(skip){bolts.Clear();hits.Clear();wake.Clear();}stage.Sync(v,skip);}
+    public void Tick(double dt){bolts.Advance(dt);wake.Advance(dt);}
     public double Launch(View before,View v) {
         var cast=v.Events.FirstOrDefault(e=>e.Type is "play" or "cast" && e.Target!=0);
         if(cast==null && before.Actor is 0 or 1 && !before.Players[before.Actor].PowerUsed && v.Players[before.Actor].PowerUsed &&
@@ -60,29 +61,30 @@ internal sealed class BattleAnimation(UiSkin ui)
                     var forward=(target.Position-start).Normalized();
                     if(stage.Get(ev.Source) is {} piece) {
                         piece.Play("Attack");
+                        wake.Start(stage.World,stage.At(ev.Source),stage.At(ev.Target),piece.Card,.50);
                         var at=piece.Root.Position;
                         var delta=new Vector3(forward.X,-forward.Y,0);
                         var lunge=piece.Root.CreateTween();
-                        lunge.TweenProperty(piece.Root,"position",at-delta*.24f,.05);
-                        lunge.TweenProperty(piece.Root,"position",BattleStage3D.Feet(stage.At(ev.Target))-delta*.65f+Vector3.Back*.72f,.095)
+                        lunge.TweenProperty(piece.Root,"position",at-delta*.20f,.10);
+                        lunge.TweenProperty(piece.Root,"position",BattleStage3D.Feet(stage.At(ev.Target))-delta*1.05f+Vector3.Back*.72f,.13)
                             .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
-                        lunge.TweenProperty(piece.Root,"position",at,.14).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+                        lunge.TweenProperty(piece.Root,"position",at,.27).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
                         lunge.TweenCallback(Callable.From(()=>piece.Play("Idle")));
                     }
                     source.ZIndex=12;
                     var strike=source.CreateTween();
-                    strike.TweenProperty(source,"position",start-forward*24,.05);
-                    strike.TweenProperty(source,"position",target.Position-forward*65,.095).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+                    strike.TweenProperty(source,"position",start-forward*20,.10);
+                    strike.TweenProperty(source,"position",target.Position+(target.Size-source.Size)*.5f-forward*105,.13).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
                     strike.TweenCallback(Callable.From(()=>ui.Sound("f1_general_attack_impact",-9)));
-                    strike.TweenProperty(source,"position",start,.14).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+                    strike.TweenProperty(source,"position",start,.27).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
                     strike.TweenCallback(Callable.From(()=>source.ZIndex=0));
                     break;
                 case "damage" or "block" or "heal" or "armor" or "power_delta" or "life_delta" when target!=null:
                     var center=target.Position+target.Size*.5f;
-                    hits.Show(ev,center,delay:attacking?.135:.025);
-                    if(ev.Target is 1 or 2 && (ev.Type is "damage" or "block" || ev.Type=="armor" && ev.Value<0) && stage.Get(ev.Target) is {} leader) {
+                    hits.Show(ev,center,delay:attacking?.23:.025);
+                    if((ev.Type is "damage" or "block" || ev.Type=="armor" && ev.Value<0) && stage.Get(ev.Target) is {} leader) {
                         var recoil=leader.Root.CreateTween();
-                        recoil.TweenInterval(attacking?.135:.025);
+                        recoil.TweenInterval(attacking?.23:.025);
                         recoil.TweenCallback(Callable.From(()=>leader.Play(ev.Type=="damage"?"Hit":"Block")));
                     }
                     if(!attacking && !landed && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))

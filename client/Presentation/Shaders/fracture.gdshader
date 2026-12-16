@@ -39,6 +39,6 @@ void fragment(){
         light+=sheen*(shard+.23*glow(blade-cut,66.))*smoothstep(0.,.1,t);
     }
     float flare=exp(-abs(p.y+p.x*.18)*72.-r*3.1);
-    light+=vec3(.83,.98,1.)*(2.*flare+glow(r,7.))*(1.-smoothstep(0.,.39,t));
-    COLOR=vec4(light,fade);
+    light+=vec3(.83,.98,1.)*(.84*flare+.41*glow(r,7.))*(1.-smoothstep(0.,.32,t));
+    COLOR=vec4(light,fade*(.32+.68*smoothstep(.12,.45,r)));
 }

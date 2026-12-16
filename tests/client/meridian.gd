@@ -381,20 +381,29 @@ func melee(stage):
         pointer(Vector2(288,654),"move")
         var travel=0.
         var hit=false
+        var contact=false
         for frame in 150:
             await process_frame
             var dist=piece.position.distance_to(home)
             travel=maxf(dist,travel)
-            if dist>1. and not hit:
+            var wake=stage.get_node_or_null("StrikeWake")
+            if wake and wake.visible and not hit and dist>.55:
+                var direction=Vector2(dest.x-source.x,source.y-dest.y).normalized()
+                if direction.dot(Vector2.from_angle(wake.rotation.z))<.999: return fail("Reversed trail")
+                if wake.material_override.get_shader_parameter("arms")!=[2,3,4,1][i]: return fail("Wrong carving trail")
                 hit=true
                 await screenshot("strike-"+str(i))
+            if wake and wake.visible and not contact and wake.material_override.get_shader_parameter("phase")>.59:
+                contact=true
+                await screenshot("collision-"+str(i))
             if hit and dist<.01: break
-        if travel<1. or piece.position.distance_to(home)>.02: return fail("Did not lunge and return: "+str(i))
+        if not hit or not contact or travel<1. or piece.position.distance_to(home)>.02: return fail("Did not lunge and return: "+str(i))
         await create_timer(.38).timeout
+        if stage.get_node("StrikeWake").visible: return fail("Strike lingered")
         if absf(face.position.z)>.028: return fail("Pose stuck after strike")
     if leader_health()!=17: return fail("Final armor or health mismatch: "+str(leader_health()))
     await screenshot("settled")
-    print("PASS melee, drag cancel, four aimed attacks, block, retaliation, armor, return")
+    print("PASS melee, drag cancel, four directed wakes, contact, block, retaliation, armor, return")
     quit(0)
 
 func impact():
