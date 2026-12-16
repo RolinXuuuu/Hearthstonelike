@@ -78,7 +78,8 @@ void discover(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
     if(fromDeck && e!="deck_beast") {
         auto it=std::find(p.deck.rbegin(),p.deck.rend(),k.answer);
         if(it==p.deck.rend()) return;
-        p.deck.erase(std::prev(it.base())); p.deck.push_back(k.answer);
+        const bool extra=p.remove(int(std::prev(it.base())-p.deck.begin()));
+        p.insert(int(p.deck.size()),k.answer,extra);
         if(e!="topdeck") out.emplace_back(Draw{k.side});
         return;
     }

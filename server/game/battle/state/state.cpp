@@ -66,7 +66,7 @@ int State::cost(const Bundle& b,int side,int index) const {
     const auto& card=b.cards.at(slot.card);
     const auto& price=p.prices;
     const bool spell=card.kind=="spell" || card.kind=="secret";
-    if((spell && price.spellsFree) || (card.kind=="secret" && price.secretFree)) return 0;
+    if((spell && price.spellsFree) || (card.kind=="secret" && price.secretFree) || (p.freeDemon && card.isRace("DEMON"))) return 0;
     int n=card.cost;
     if(card.effect=="outcast_price" && (!index || index+1==int(p.hand.size()))) n=1;
     if(card.effect=="hand_price") n-=int(p.hand.size())-1;

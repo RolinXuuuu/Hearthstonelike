@@ -3,6 +3,32 @@
 #include <numeric>
 
 namespace ember {
+void Player::insert(int index,Id id,bool generated) {
+    for(auto& i:inserted) if(i>=index) ++i;
+    deck.insert(deck.begin()+index,id);
+    if(generated) inserted.push_back(index);
+}
+bool Player::remove(int index) {
+    const bool generated=std::erase(inserted,index)>0;
+    for(auto& i:inserted) if(i>index) --i;
+    deck.erase(deck.begin()+index);
+    return generated;
+}
+void Player::gainCorpses(int n) {
+    if(n>0) for(auto& u:board) if(u.card==1118765 && !(u.flags&Muted)) n*=2;
+    corpses+=n;
+}
+void onDraw(State& s,const Bundle& b,int side,std::vector<Action>& out) {
+    auto& p=s.players[side];
+    auto& foe=s.players[1-side];
+    auto& slot=p.hand.back();
+    const auto& c=b.cards.at(slot.card);
+    if(c.kind=="unit") {slot.inherited=p.inheritance; p.inheritance=0;}
+    for(auto& u:foe.board) if(u.card==1128337 && !(u.flags&Muted) && foe.hand.size()<handCap) {
+        auto copy=foe.fresh(c.id); copy.discount=c.cost-1; foe.hand.push_back(copy);
+    }
+    notify(s,b,out,"drew",side,leader(side),c.id);
+}
 namespace {
 bool matches(const Card& c,const std::string& filter,int faction) {
     if(c.script=="pending") return false;
@@ -64,7 +90,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         return;
     }
     if(op.op==PileOp::Mill) {
-        if(!foe.deck.empty()) {foe.deck.pop_back(); ev.push_back({"burn",leader(1-op.side)});}
+        if(!foe.deck.empty()) {foe.remove(int(foe.deck.size())-1); ev.push_back({"burn",leader(1-op.side)});}
         return;
     }
     if(op.op==PileOp::PullHand || op.op==PileOp::DestroyMinions) {
@@ -81,7 +107,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         }
         if(op.op==PileOp::DestroyMinions) {
             int j=choose(s,b,foe.deck,"unit");
-            if(j>=0) {foe.deck.erase(foe.deck.begin()+j); ev.push_back({"burn",leader(1-op.side)});}
+            if(j>=0) {foe.remove(j); ev.push_back({"burn",leader(1-op.side)});}
             children.emplace_back(ZoneChange{op.side,ZoneOp::DestroyRandom});
         }
         return;
@@ -94,7 +120,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         int k=choose(s,b,deck,op.filter);
         if(k<0) break;
         Id id=deck[k];
-        if(!clone) deck.erase(deck.begin()+k);
+        if(!clone) p.remove(k);
         if(summon) {children.emplace_back(Summon{op.side,id,0,false}); break;}
         if(p.hand.size()==handCap) {ev.push_back({"burn",hero}); continue;}
         auto slot=p.fresh(id);
@@ -103,7 +129,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         }
         p.hand.push_back(slot);
         ev.push_back({"draw",hero});
-        notify(s,b,children,"drew",op.side,hero,id);
+        onDraw(s,b,op.side,children);
     }
 }
 }

@@ -25,6 +25,7 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     auto& foe=s.players[1-side];
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
+    if(card.script=="legacy") return resolveLegacy(s,b,k,ev,out);
     if(e=="last_play") {
         if(foe.lastPlayed) out.emplace_back(AddCard{side,foe.lastPlayed});
     } else if(e=="last_spells") {

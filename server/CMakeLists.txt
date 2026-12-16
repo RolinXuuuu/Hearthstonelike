@@ -56,7 +56,7 @@ target_include_directories(search_base SYSTEM PUBLIC ${search_src_SOURCE_DIR}/in
 target_link_libraries(search_base PUBLIC nlohmann_json::nlohmann_json)
 add_library(battle STATIC game/battle/core/game.cpp game/battle/core/zones.cpp game/battle/core/piles.cpp game/battle/core/listeners.cpp game/battle/content/bundle.cpp game/battle/content/roster.cpp
   game/battle/state/state.cpp game/battle/scripting/runtime.cpp game/battle/core/mechanics.cpp game/battle/core/secrets.cpp
-  game/battle/core/offers.cpp game/battle/core/decisions.cpp)
+  game/battle/core/offers.cpp game/battle/core/decisions.cpp game/battle/core/legacy.cpp)
 target_include_directories(battle PUBLIC game ${PCG_INCLUDE} PRIVATE ${cereal_src_SOURCE_DIR}/include)
 target_link_libraries(battle PRIVATE lua OpenSSL::Crypto nlohmann_json::nlohmann_json)
 add_library(planner STATIC game/ai/search.cpp)

@@ -79,15 +79,19 @@ struct Unit {
     Deck legacies;
     Trait trait{};
     int tribes{},spellBonus{};
+    int inherited{},equalCost{};
+    Id captive{};
     bool location() const { return flags&Location; }
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies,trait,tribes,spellBonus)
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies,trait,tribes,spellBonus,inherited,equalCost,captive)
 };
 struct HandCard {
     Id card{}, instance{};
     int discount{}, attack{}, health{};
     int cost(const Card& base) const { return base.cost>discount ? base.cost-discount : 0; }
     bool temporary{},shadow{};
-    FIELDS(card,instance,discount,attack,health,temporary,shadow)
+    int inherited{},flags{};
+    bool blood{};
+    FIELDS(card,instance,discount,attack,health,temporary,shadow,inherited,flags,blood)
 };
 struct Prices {
     int units{},spell{},demon{},weapon{},combo{},spent{},taxNow{},taxNext{};
@@ -118,6 +122,13 @@ struct Player {
     int undeadTurn{-10};
     Id lastPlayed{};
     Deck previousSpells,spells,returns,grave,fallen;
+    int inheritance{},endBurn{},recruits{};
+    bool healed{},heroHealed{},freeDemon{};
+    Deck inserted;
+    bool paysLife(const HandCard& h) const {return h.blood || (h.card==1117395 && heroHealed);}
+    void insert(int index,Id id,bool generated=true);
+    bool remove(int index);
+    void gainCorpses(int n);
     bool has(Id card) const {
         for(auto& u:board) if(u.card==card && !(u.flags&Muted) && u.hp>0) return true;
         return false;
@@ -126,7 +137,8 @@ struct Player {
     int powerCost(const Bundle& b) const {return power(b).cost+powerTax;}
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
-           swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn,lastPlayed,previousSpells,spells,returns,grave,fallen)
+           swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn,lastPlayed,previousSpells,spells,returns,grave,fallen,
+           inheritance,endBurn,recruits,healed,heroHealed,freeDemon,inserted)
 };
 struct Skill {
     int side{};
@@ -180,7 +192,9 @@ struct Summon {
     Id right{};
     Id copy{};
     bool rescue{},frozen{};
-    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right,copy,rescue,frozen)
+    int inherited{},extraFlags{};
+    bool duplicate{};
+    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right,copy,rescue,frozen,inherited,extraFlags,duplicate)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };
@@ -256,4 +270,7 @@ void react(State&,const Bundle&,Reaction,Events&,std::vector<Action>&);
 void useMechanic(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 void discover(State&,const Bundle&,Skill,std::vector<Action>&);
 void chooseEffect(State&,const Bundle&,Skill,std::vector<Action>&);
+void resolveLegacy(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
+Id randomUnit(State&,const Bundle&,int cost,const std::string& filter={});
+void onDraw(State&,const Bundle&,int,std::vector<Action>&);
 }
