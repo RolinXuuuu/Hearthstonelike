@@ -113,6 +113,19 @@ TEST(Special, DeckOriginCastsAndResurrection) {
     Table w; w.me.corpses=10; ASSERT_TRUE(w.play(1113201)); EXPECT_EQ(w.me.corpses,0); EXPECT_EQ(w.me.board.size(),7);
     int total=0; for(auto& u:w.me.board) if(u.card==9345) total+=u.attack; EXPECT_EQ(total,14);
 }
+TEST(Special, CorpseTutorDrawsSpendersNotGeneratorsOrDiscounts) {
+    const Deck excluded{1118765,1130583,1080818,1113185,1121788};
+    Table empty(11); empty.me.deck=excluded;
+    ASSERT_TRUE(empty.play(1118765)); EXPECT_TRUE(empty.me.hand.empty()); EXPECT_EQ(empty.me.deck,excluded);
+    for(Id id:{1078352,1078353,1080645,1111320,1111321,1111323,1113188,1113189,
+               1113190,1113194,1113201,1117028,1120876,1127535,1128334}) {
+        SCOPED_TRACE(id);
+        Table t(11); t.me.deck=excluded; t.me.insert(2,id);
+        ASSERT_TRUE(t.play(1118765)); ASSERT_EQ(t.me.hand.size(),1);
+        EXPECT_EQ(t.me.hand[0].card,id); EXPECT_EQ(t.me.deck,excluded);
+        EXPECT_TRUE(t.me.inserted.empty()); EXPECT_EQ(t.me.corpses,0);
+    }
+}
 TEST(Special, LifePaymentAndInheritedSpellDamage) {
     Table t(11); auto id=t.add(t.me,1130593); t.one(Damage{{{id,99}}}); ASSERT_EQ(t.me.hand.size(),1);
     int n=t.s.cost(t.b,0,0); t.me.mana=0; t.me.hp=n; Command cmd{Move::Play,0,0,0,t.me.hand[0].instance};

@@ -67,7 +67,7 @@ void resolveLegacy(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Actio
             Deck candidates;
             for(int j=0;j<int(p.deck.size());++j) {
                 const auto& def=b.cards.at(p.deck[j]);
-                if(e=="frost_tutor"?(def.kind=="spell" || def.kind=="secret"):def.text.find("消耗")!=std::string::npos && def.text.find("残骸")!=std::string::npos)
+                if(e=="frost_tutor"?(def.kind=="spell" || def.kind=="secret"):def.spendsCorpses)
                     candidates.push_back(j);
             }
             if(candidates.empty()) break;

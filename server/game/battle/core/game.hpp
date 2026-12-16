@@ -47,7 +47,7 @@ struct Card {
     std::vector<std::string> races;
     std::string school, rarity;
     bool combo{};
-    bool outcast{},tradeable{},battlecry{};
+    bool outcast{},tradeable{},battlecry{},spendsCorpses{};
     Deck offers;
     Trait trait{};
     int tribes{};

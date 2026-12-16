@@ -94,7 +94,7 @@ def compile_cards():
             row['script'] = 'pending'
         if row['script'] != 'pending' and not (ROOT/'content/scripts'/f"{row['script']}.lua").is_file():
             raise ValueError(f"Missing script: {row['script']}")
-        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect', 'outputs')} |
+        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect', 'outputs', 'spendsCorpses')} |
                       {'implemented': row['script'] != 'pending'})
         if source:
             public[-1].update(pack=source['pack'], artist=artist)

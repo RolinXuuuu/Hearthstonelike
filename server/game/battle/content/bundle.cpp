@@ -46,6 +46,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         GET(trigger); GET(script); GET(target); GET(value); GET(count); GET(art);
 #undef GET
         c.effect=row.value("effect","");
+        c.spendsCorpses=row.value("spendsCorpses",false);
         if(row.value("core",false)) b->core.insert(c.id);
         if(c.kind=="location") c.flags|=Location;
         c.overload=row.value("overload",0);
