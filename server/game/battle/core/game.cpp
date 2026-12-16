@@ -19,6 +19,29 @@ void finish(State& s,int winner) {
     s.pending={};
     s.queue.clear();
 }
+// Apply modifiers when an effect actually emits its actions. A resumed choice
+// can pass through Lua and a native mechanic before producing any damage.
+void adjustMagic(const State& s,const Bundle& b,const Skill& skill,std::vector<Action>& actions) {
+    if(actions.empty()) return;
+    const auto& caster=s.players[skill.side];
+    const auto& card=b.cards.at(skill.card);
+    int multiplier=1;
+    if(card.kind=="spell" || card.kind=="power")
+        for(const auto& u:caster.board) if(u.card==1000009 && !(u.flags&Muted)) multiplier*=2;
+    const bool invert=caster.has(1000237);
+    if(!invert && multiplier==1) return;
+    for(auto& a:actions) {
+        if(auto d=std::get_if<Damage>(&a)) for(auto& hit:d->hits) hit.second*=multiplier;
+        if(auto pulse=std::get_if<Pulse>(&a)) {
+            pulse->amount*=multiplier;
+            if(invert && pulse->pool==Pool::Injured) pulse->pool=Pool::InjuredDamage;
+        }
+        if(auto h=std::get_if<Heal>(&a)) {
+            h->n*=multiplier;
+            if(invert) a=Damage{{{h->target,h->n}}};
+        }
+    }
+}
 void triggers(const State& s,const Bundle& b,int side,const std::string& type,std::vector<Action>& out) {
     const auto& p=s.players[side];
     for (auto& u:p.board) if (!(u.flags&Muted) && b.cards.at(u.card).trigger==type)
@@ -488,7 +511,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 Deck ids;
                 for(int seat:{1-op.side,op.side}) {
                     const auto& p=s.players[seat];
-                    const bool heal=op.pool==Pool::Injured;
+                    const bool heal=op.pool==Pool::Injured || op.pool==Pool::InjuredDamage;
                     if(heal ? seat!=op.side : seat==op.side && op.pool!=Pool::Others) continue;
                     if(op.pool!=Pool::FoeUnits && (!heal || p.hp<hpCap)) ids.push_back(leader(seat));
                     for(const auto& u:p.board)
@@ -724,6 +747,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
             }
         },a);
+        if(auto skill=std::get_if<Skill>(&a)) adjustMagic(s,b,*skill,children);
+        if(auto mechanic=std::get_if<Mechanic>(&a)) adjustMagic(s,b,mechanic->skill,children);
         refreshAuras(s,b);
         if(s.phase!=Phase::Finished)
             for(auto it=children.rbegin();it!=children.rend();++it) s.queue.push_back({std::move(*it),depth+1});

@@ -142,6 +142,19 @@ TEST(Special, ForcedAttackAndTemporaryAuras) {
     Table w; w.add(w.me,1000009); w.add(w.me,1000237); w.me.faction=5;
     ASSERT_TRUE(w.act({Move::Power,0,2})); EXPECT_EQ(w.foe.hp,26);
 }
+TEST(Special, ResumedEffectsUseTheSameMagicModifiersAsDirectCasts) {
+    Table t; t.add(t.me,1000009); t.add(t.me,1069655);
+    ASSERT_TRUE(t.play(1076289)); ASSERT_TRUE(answer(t,1)); ASSERT_TRUE(answer(t,2));
+    EXPECT_EQ(t.foe.hp,24); // (2 + 1) x 2, once after both choices.
+    ASSERT_TRUE(t.play(1069501,2)); EXPECT_EQ(t.foe.hp,10);
+    auto target=t.add(t.foe,1126887); t.me.deck={1000090};
+    ASSERT_TRUE(t.play(1000435,target)); EXPECT_FALSE(t.s.find(target));
+    Table z; z.add(z.me,1000237); z.add(z.me,1000009);
+    ASSERT_TRUE(z.play(1000920)); ASSERT_TRUE(answer(z,2)); ASSERT_TRUE(answer(z,2));
+    EXPECT_EQ(z.foe.hp,23); // The minion's heal is inverted but not doubled.
+    z.me.hp=29; ASSERT_TRUE(z.play(1127471)); EXPECT_EQ(z.me.hp,5);
+    EXPECT_FALSE(z.me.healed); EXPECT_EQ(z.count("heal"),0);
+}
 TEST(Special, DormantUnitCannotBeTargetedOrCleared) {
     Table t; ASSERT_TRUE(t.play(1127593)); const auto id=t.me.board[0].id;
     EXPECT_FALSE(t.play(1069501,id)); ASSERT_TRUE(t.play(1069635)); ASSERT_TRUE(t.s.find(id));

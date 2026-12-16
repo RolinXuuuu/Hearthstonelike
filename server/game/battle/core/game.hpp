@@ -182,7 +182,7 @@ struct Damage {
     FIELDS(hits,drain,counterDrain,harvest,outcome,owner,strikeFlags,counterFlags,attacker,weapon)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
-enum class Pool { Enemies, FoeUnits, Others, Injured };
+enum class Pool { Enemies, FoeUnits, Others, Injured, InjuredDamage };
 struct Pulse {
     int side; Pool pool; int amount; Id exclude{}, drain{};
     FIELDS(side,pool,amount,exclude,drain)
