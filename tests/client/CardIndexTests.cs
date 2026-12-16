@@ -54,6 +54,19 @@ public class CardIndexTests
     }
 
     [Fact]
+    public void RuleWrappingRetainsEveryGlyphAndKeepsStatPairsIntact()
+    {
+        static float Measure(string line)=>line.Sum(c=>char.IsAscii(c)?.58f:1f);
+        foreach(var card in Data.Cards)
+        foreach(float width in new[]{9f,12f,17f}) {
+            string wrapped=CardTypography.Wrap(card.Text,width,Measure);
+            Assert.Equal(card.Text.Replace("\n",""),wrapped.Replace("\n",""));
+            Assert.DoesNotMatch(@"\n[，：；。、！？/]|[+/]\n|\d\n\d",wrapped);
+            Assert.All(wrapped.Split('\n'),line=>Assert.True(Measure(line)<=width,$"{card.Id}: {line}"));
+        }
+    }
+
+    [Fact]
     public void RejectsDuplicateUnknownOrUnimplementedTargets()
     {
         var card = Index.Find(1000077)!;

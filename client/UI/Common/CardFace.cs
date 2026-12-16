@@ -11,24 +11,18 @@ internal sealed partial class UiSkin
     public static Color Accent(int f)=>ClassColors.GetValueOrDefault(f,Gold);
     public static Color Suit(int f)=>f==0?new Color("493f51"):Ink.Lerp(Accent(f),.38f);
     static string Role(Card c)=>c.Kind switch {"unit"=>"随从","secret"=>"奥秘","weapon"=>"武器","location"=>"地标","hero"=>"英雄","power"=>"技能",_=>"法术"};
-    readonly Dictionary<(string,int,float),string> descriptions=[];
-    string Lines(string text,int font,float width) {
-        var key=(text,font,width);
+    readonly Dictionary<(string,int,float,float),(string,int)> descriptions=[];
+    internal (string,int) RuleLines(string text,int max,float width,float height) {
+        var key=(text,max,width,height);
         if(descriptions.TryGetValue(key,out var result))return result;
-        float Width(string s)=>bold.GetStringSize(s,fontSize:font).X;
-        if(Width(text)<=width || text.Contains('\n'))return descriptions[key]=text;
-        // 两行短句优先在标点或动词前断开，保持数字和量词相邻。
-        result=text;float best=float.MaxValue;
-        for(int i=1;i<text.Length;i++) {
-            if(char.IsSurrogate(text[i]) || "，：。、！+".Contains(text[i]) || char.IsDigit(text[i-1]))continue;
-            string a=text[..i].TrimEnd(),b=text[i..].TrimStart();
-            float left=Width(a),right=Width(b);
-            if(Math.Max(left,right)>width)continue;
-            float cost=Math.Abs(left-right);
-            if(a.EndsWith('，')||a.EndsWith('：')||b.StartsWith("造成")||b.StartsWith("恢复")||b.StartsWith("攻击"))cost-=font*4;
-            if(cost<best){best=cost;result=a+"\n"+b;}
+        int size=max;
+        while(true) {
+            float Measure(string s)=>bold.GetStringSize(s,fontSize:size).X;
+            var lines=CardTypography.Wrap(text,width,Measure);
+            var bounds=bold.GetMultilineStringSize(lines,HorizontalAlignment.Center,-1,size,-1,TextServer.LineBreakFlag.Mandatory);
+            if(size<=7 || (bounds.X<=width && bounds.Y<=height))return descriptions[key]=(lines,size);
+            size--;
         }
-        return descriptions[key]=result;
     }
     public Label Stat(string kind,int value,float x,float y,float size,Control parent,bool wounded=false) {
         Jewel(kind,x,y,size,parent);
@@ -57,10 +51,8 @@ internal sealed partial class UiSkin
         while(nameSize>9 && bold.GetStringSize(c.Name,fontSize:nameSize).X>w*.806f)nameSize--;
         Text(c.Name,0,h*.48f,w,h*.119f,nameSize,Ivory,root,face:bold,outline:Math.Max(2,(int)(unit*3.6f)));
         if(c.Rarity!="")Jewel(c.Rarity,w*.5f,h*.608f,w*.106f,root);
-        int font=(int)(unit*18.4f);
-        while(font>9 && bold.GetMultilineStringSize(c.Text,HorizontalAlignment.Center,w*.70f,font,
-            -1,TextServer.LineBreakFlag.Mandatory|TextServer.LineBreakFlag.GraphemeBound).Y>h*.213f)font--;
-        var desc=Text(Lines(c.Text,font,w*.70f),w*.145f,h*.638f,w*.71f,h*.216f,font,new Color("311d19"),root,face:bold);
+        var (copy,font)=RuleLines(c.Text,(int)(unit*18.4f),w*.70f,h*.213f);
+        var desc=Text(copy,w*.145f,h*.638f,w*.71f,h*.216f,font,new Color("311d19"),root,face:bold);
         desc.AutowrapMode=TextServer.AutowrapMode.Arbitrary;desc.AddThemeConstantOverride("line_spacing",0);
         var role=TypeLine(c);
         Text(role,w*.265f,h*.858f,w*.47f,h*.105f,(int)(unit*Math.Min(17,96/role.Length)),Ivory,root,face:bold,outline:2);

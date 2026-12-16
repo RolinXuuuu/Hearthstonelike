@@ -130,6 +130,7 @@ internal sealed partial class Orrery : Control
         "equip"=>"装备", "gain"=>"获得", _=>"召唤"
     };
     static string Details(Card card) {
+        if(card.Kind=="power")return "职业技能";
         string type=CardRole(card);
         var tags=new List<string>{Provenance(card),type};
         if(card.Rarity!="")tags.Add(card.Rarity switch {
@@ -177,10 +178,8 @@ internal sealed partial class Orrery : Control
         var changes=Changes(card,trail.Original);
         int height=changes==""?125:92;
         string text=card.Text.Length>0?card.Text:CardRole(card);
-        int size=26;
-        while(size>15 && ui.bold.GetMultilineStringSize(text,HorizontalAlignment.Center,455,size,-1,
-            TextServer.LineBreakFlag.Mandatory|TextServer.LineBreakFlag.GraphemeBound).Y>height-5)size--;
-        var rule=ui.Text(text,949,267,462,height,size,Ivory,captions,face:ui.bold,outline:2);
+        var (copy,size)=ui.RuleLines(text,26,455,height-5);
+        var rule=ui.Text(copy,949,267,462,height,size,Ivory,captions,face:ui.bold,outline:2);
         rule.Name="PrintRules";rule.AutowrapMode=TextServer.AutowrapMode.Arbitrary;rule.AddThemeConstantOverride("line_spacing",0);
         if(changes!="")Line(changes,363,470,33,19,Jade,"PrintChanges");
         if(!string.IsNullOrWhiteSpace(card.Artist))Line(card.Artist,799,494,39,18,Dim,"Artist",ui.digits);
@@ -210,11 +209,11 @@ internal sealed partial class Orrery : Control
         for(int i=0;i<visible.Length;i++) {
             var link=visible[i];var other=Catalogue.BuiltIn.Index.Find(link.Card)!;
             float x=1180+(i-(visible.Length-1)*.5f)*(visible.Length==4?121:146);
-            var slot=new Node3D{Name=$"Proof{other.Id}",Position=new((x-800)*.01f,-1.93f,.1f)};
+            var slot=new Node3D{Name=$"Proof{other.Id}",Position=new((x-800)*.01f,-2.24f,.1f)};
             proofs.AddChild(slot);
             var print=ui.DisplayCard(slot,other);float scale=visible.Length==4?.46f:.504f;
             print.Scale=Vector3.One*scale;
-            ui.Text(Relation(link.Kind),x-57,555,114,36,18,link.Kind=="source"?Aqua:Gold,captions,face:ui.bold,outline:2);
+            ui.Text(Relation(link.Kind),x-57,550,114,31,18,link.Kind=="source"?Aqua:Gold,captions,face:ui.bold,outline:2);
             var button=ui.Hit(x-58,587,116,178,()=>{if(trail.Follow(other.Id)){ui.Sound("nextpage",-15);ShowPrint();}},captions);
             button.Name=$"Follow{other.Id}";button.TooltipText=other.Name;
             Tween? lift=null;
