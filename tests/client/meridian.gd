@@ -715,7 +715,7 @@ func transmute(stage,simple):
     click(Vector2(1470,398))
     await create_timer(.71).timeout
     var world=root.find_child("MeridianView",true,false)
-    if world.find_children("Piece9202*","Node3D",true,false).size()!=2 or world.find_child("Transmute*",true,false):
+    if not world.has_node("Piece9202_14") or not world.has_node("Piece9202_23") or world.find_child("Transmute*",true,false):
         return fail("Wrong final forms")
     var turns=root.find_children("*","Label",true,false).map(func(n):return n.text)
     if not turns.has("第 13 回合"): return fail("No reconnect")

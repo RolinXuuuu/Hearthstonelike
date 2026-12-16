@@ -61,7 +61,10 @@ internal sealed class BattleStage3D(UiSkin ui)
     public void Remove(int id) {
         if(!actors.Remove(id,out var a))return;
         lastPosition[id]=anchors[id];anchors.Remove(id);
-        if(GodotObject.IsInstanceValid(a.Root)){a.Root.Hide();a.Root.QueueFree();}
+        if(GodotObject.IsInstanceValid(a.Root)) {
+            a.Root.Name=$"Retiring{a.Root.GetInstanceId()}";
+            a.Root.Hide();a.Root.QueueFree();
+        }
     }
     public void Reset() {
         clock?.Remove();clock=null;
@@ -77,6 +80,7 @@ internal sealed class BattleStage3D(UiSkin ui)
         if(a==null || a.Card!=card || a.NeedsFrame(flags)) {
             Remove(id);
             actors[id]=a=new BattlePiece(ui,World,card,flags,id<=2);
+            if(id>2)a.Root.Name=$"Piece{card}_{id}";
         }
         anchors[id]=center;
         a.Root.Position=Feet(center);
