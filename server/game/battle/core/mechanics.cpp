@@ -2,6 +2,35 @@
 #include <algorithm>
 
 namespace ember {
+void refreshAuras(State& s,const Bundle& b) {
+    for(auto& p:s.players) {
+        const bool any=p.has(1069544) || p.has(1069679);
+        for(auto& u:p.board) {
+            int n=0;
+            if(any && !u.absent()) for(auto& source:p.board) {
+                if(source.id==u.id || source.flags&Muted) continue;
+                if(source.card==1069544 || (source.card==1069679 && b.cards.at(u.card).isRace("PIRATE"))) ++n;
+            }
+            if(n==u.auraLife) continue;
+            const int diff=n-u.auraLife;
+            u.auraLife=n; u.maxHp+=diff;
+            u.hp=std::min(u.maxHp,u.hp+std::max(0,diff));
+        }
+    }
+}
+
+void shieldLost(State& s,const Bundle& b,Id id) {
+    for(auto& p:s.players) if(std::ranges::find(p.board,id,&Unit::id)!=p.board.end()) {
+        for(auto& u:p.board) if(u.card==1129847 && !(u.flags&Muted)) {
+            Deck slots;
+            for(int i=0;i<int(p.hand.size());++i) if(b.cards.at(p.hand[i].card).kind=="unit") slots.push_back(i);
+            if(!slots.empty()) {
+                auto& h=p.hand[slots[s.random(uint32_t(slots.size()))]];
+                h.attack+=5; h.health+=5;
+            }
+        }
+    }
+}
 void breakWeapon(State& s,int side,Events& ev,std::vector<Action>& out) {
     auto& p=s.players[side];
     if(!p.weapon) return;
@@ -26,7 +55,18 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
     if(card.script=="legacy") return resolveLegacy(s,b,k,ev,out);
-    if(e=="last_play") {
+    if(e=="shield_knight") {
+        int n=0;
+        for(auto& seat:s.players) for(auto& u:seat.board) if(!u.absent() && u.flags&Shield) {
+            u.flags&=~Shield; n+=3; shieldLost(s,b,u.id); ev.push_back({"status_remove",0,u.id,Shield});
+        }
+        out.emplace_back(Modify{k.source,n,n});
+    } else if(e=="weaken") {
+        if(auto u=const_cast<Unit*>(s.find(k.target))) {u->weaken+=2; u->weakenUntil=s.turn+2;}
+    } else if(e=="wisdom") {
+        if(auto u=const_cast<Unit*>(s.find(k.target))) ++u->wisdom[side];
+    } else if(e=="crusade") p.crusades.push_back(3);
+    else if(e=="last_play") {
         if(foe.lastPlayed) out.emplace_back(AddCard{side,foe.lastPlayed});
     } else if(e=="last_spells") {
         for(auto id:p.previousSpells) out.emplace_back(AddCard{side,id});

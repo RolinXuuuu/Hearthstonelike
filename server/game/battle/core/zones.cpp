@@ -46,7 +46,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         for(int owner:{side,1-side}) {
             auto& dest=s.players[owner];
             auto it=std::ranges::find(dest.board,action.target,&Unit::id);
-            if(it==dest.board.end() || it->location()) continue;
+            if(it==dest.board.end() || it->absent()) continue;
             if(dest.hand.size()>=handCap) {it->hp=0; return;}
             auto slot=dest.fresh(it->card);
             slot.discount=action.amount;
@@ -97,7 +97,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         break;
     }
     case ZoneOp::Destroy:
-        for(auto& owner:s.players) for(auto& u:owner.board) if(!u.location() && u.id==action.target) u.hp=0;
+        for(auto& owner:s.players) for(auto& u:owner.board) if(!u.absent() && u.id==action.target) u.hp=0;
         break;
     case ZoneOp::LastStand: p.lastStand=true; break;
     case ZoneOp::Expose:
@@ -148,19 +148,19 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     }
     case ZoneOp::DestroyRandom: {
         std::vector<Unit*> candidates;
-        for(auto& u:foe.board) if(!u.location()) candidates.push_back(&u);
+        for(auto& u:foe.board) if(!u.absent()) candidates.push_back(&u);
         if(!candidates.empty()) candidates[s.random(uint32_t(candidates.size()))]->hp=0;
         break;
     }
     case ZoneOp::DestroyAll:
-        for(auto& owner:s.players) for(auto& u:owner.board) u.hp=0;
+        for(auto& owner:s.players) for(auto& u:owner.board) if(!u.sleep) u.hp=0;
         break;
     case ZoneOp::DestroyUnits:
     case ZoneOp::Cull:
     case ZoneOp::Brawl: {
         std::vector<Unit*> group;
         for(auto& owner:s.players) for(auto& u:owner.board) {
-            if(u.location() || u.id==action.target) continue;
+            if(u.absent() || u.id==action.target) continue;
             if(action.op==ZoneOp::Cull && s.power(u.id)<action.amount) continue;
             group.push_back(&u);
         }

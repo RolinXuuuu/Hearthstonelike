@@ -66,7 +66,7 @@ struct Invocation {
             if((scope=="own" && seat!=skill.side) || (scope=="foe" && seat==skill.side)) continue;
             const auto& board=state.players[seat].board;
             for(int i=0;i<int(board.size());++i) {
-                if(board[i].location()) continue;
+                if(board[i].absent()) continue;
                 if(scope=="adjacent" && !(i>0 && board[i-1].id==anchor) &&
                    !(i+1<int(board.size()) && board[i+1].id==anchor)) continue;
                 ids.push_back(board[i].id);
@@ -184,7 +184,7 @@ struct Invocation {
             for(int owner:{1-side,side}) {
                 if(owner==side && op!="all_units" && op!="everyone") continue;
                 if(op=="everyone" || op=="enemies") batch.hits.emplace_back(leader(owner),amount);
-                for(auto& u:state.players[owner].board) if(!u.location()) batch.hits.emplace_back(u.id,amount);
+                for(auto& u:state.players[owner].board) if(!u.absent()) batch.hits.emplace_back(u.id,amount);
             }
             if(card.flags&LifeSteal) batch.drain=leader(side);
             result.emplace_back(std::move(batch));
@@ -388,7 +388,21 @@ void cast(State& s,const Bundle& b,Skill skill,std::vector<Action>& out) {
         std::swap(workers[0],workers[1]);
         if(!workers[0] || workers[0]->hash!=b.hash) workers[0]=std::make_unique<VM>(b);
     }
+    const auto start=out.size();
     Invocation call{s,b,skill,out};
     workers[0]->run(call);
+    const auto& caster=s.players[skill.side];
+    int multiplier=1;
+    if(card.kind=="spell" || card.kind=="power")
+        for(auto& u:caster.board) if(u.card==1000009 && !(u.flags&Muted)) multiplier*=2;
+    for(auto i=start;i<out.size();++i) {
+        auto& a=out[i];
+        if(auto d=std::get_if<Damage>(&a)) for(auto& hit:d->hits) hit.second*=multiplier;
+        if(auto pulse=std::get_if<Pulse>(&a)) pulse->amount*=multiplier;
+        if(auto h=std::get_if<Heal>(&a)) {
+            h->n*=multiplier;
+            if(caster.has(1000237)) a=Damage{{{h->target,h->n}}};
+        }
+    }
 }
 }

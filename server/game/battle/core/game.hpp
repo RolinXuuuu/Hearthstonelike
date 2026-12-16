@@ -81,8 +81,11 @@ struct Unit {
     int tribes{},spellBonus{};
     int inherited{},equalCost{};
     Id captive{};
+    int auraLife{},sleep{},weaken{},weakenUntil{};
+    std::array<int,2> wisdom{};
+    bool absent() const {return location() || sleep;}
     bool location() const { return flags&Location; }
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies,trait,tribes,spellBonus,inherited,equalCost,captive)
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies,trait,tribes,spellBonus,inherited,equalCost,captive,auraLife,sleep,weaken,weakenUntil,wisdom)
 };
 struct HandCard {
     Id card{}, instance{};
@@ -125,6 +128,8 @@ struct Player {
     int inheritance{},endBurn{},recruits{};
     bool healed{},heroHealed{},freeDemon{};
     Deck inserted;
+    Deck crusades;
+    bool invulnerable() const {return immune || has(1126887);}
     bool paysLife(const HandCard& h) const {return h.blood || (h.card==1117395 && heroHealed);}
     void insert(int index,Id id,bool generated=true);
     bool remove(int index);
@@ -138,7 +143,7 @@ struct Player {
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
            swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn,lastPlayed,previousSpells,spells,returns,grave,fallen,
-           inheritance,endBurn,recruits,healed,heroHealed,freeDemon,inserted)
+           inheritance,endBurn,recruits,healed,heroHealed,freeDemon,inserted,crusades)
 };
 struct Skill {
     int side{};
@@ -273,4 +278,6 @@ void chooseEffect(State&,const Bundle&,Skill,std::vector<Action>&);
 void resolveLegacy(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 Id randomUnit(State&,const Bundle&,int cost,const std::string& filter={});
 void onDraw(State&,const Bundle&,int,std::vector<Action>&);
+void refreshAuras(State&,const Bundle&);
+void shieldLost(State&,const Bundle&,Id);
 }

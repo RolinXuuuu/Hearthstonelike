@@ -109,6 +109,7 @@ int State::flags(int side,const Unit& u) const {
     return f;
 }
 bool State::canAct(int side,const Unit& u) const {
+    if(u.sleep) return false;
     const int f=flags(side,u);
     if(u.location()) return u.ready;
     if(f&Pacifist) return false;
@@ -140,7 +141,7 @@ int State::power(Id id) const {
         if(self==p.board.end()) continue;
         if(self->location()) return 0;
         if(self->trait==Trait::HealthPower) return std::max(0,self->hp);
-        int value=self->attack+self->temporary;
+        int value=self->attack+self->temporary+self->auraLife-self->weaken;
         if(self->hp<self->maxHp) {
             if(self->flags&Enraged) value+=3;
             if(self->trait==Trait::WoundedOne) ++value;

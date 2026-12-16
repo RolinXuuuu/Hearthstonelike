@@ -1,4 +1,12 @@
 {
+  "先知维伦": {"effect":"double_magic"},
+  "奥金尼灵魂祭司": {"effect":"invert_healing"},
+  "暴风城勇士": {"effect":"champion"},
+  "南海船长": {"effect":"pirate_captain"},
+  "被禁锢的邪犬": {"effect":"dormant"},
+  "血骑士": {"script":"sequence","effect":"shield_knight"},
+  "血色征服者": {"script":"sequence","effect":"weaken","target":"foeUnit"},
+  "大领主弗塔根": {"effect":"shield_loss"},
   "大检察官怀特迈恩": {"script":"legacy","effect":"whitemane"},
   "佳莉娅·米奈希尔": {"script":"legacy","effect":"resurrect"},
   "亚历山德罗斯·莫格莱尼": {"script":"legacy","effect":"ashes"},

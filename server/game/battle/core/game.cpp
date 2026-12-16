@@ -278,11 +278,11 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         if(rule=="none" || (rule=="requiresAlly" && std::ranges::any_of(p.board,[](const Unit& u){return !u.location();})))
             out.push_back({m,from});
         if(rule=="none" || rule=="requiresAlly") return;
-        if(!enemy.immune && (rule=="enemy" || rule=="character" || rule=="hero")) out.push_back({m,from,leader(1-side)});
+        if(!enemy.invulnerable() && (rule=="enemy" || rule=="character" || rule=="hero")) out.push_back({m,from,leader(1-side)});
         if(rule=="friendly" || rule=="character" || rule=="hero") out.push_back({m,from,leader(side)});
         auto accepts=[&](const Unit& u,bool own) {
             if(rule=="foeSite") return !own && u.location();
-            if(u.location() || (!own && (u.flags&(Hidden|Immune)))) return false;
+            if(u.absent() || (!own && (u.flags&(Hidden|Immune)))) return false;
             if(rule=="bigUnit") return s.power(u.id)>=7;
             if(rule=="foeGuard") return !own && bool(u.flags&Guard);
             if(u.flags&Elusive) {
@@ -343,8 +343,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&(Hidden|Immune));});
     auto attack=[&](Id id,bool unitsOnly=false) {
         if(s.power(id)<=0) return;
-        if(!blocked && !unitsOnly && !enemy.immune) out.push_back({Move::Attack,id,leader(1-side)});
-        for(auto& v:enemy.board) if(!(v.flags&(Hidden|Location|Immune)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
+        if(!blocked && !unitsOnly && !enemy.invulnerable()) out.push_back({Move::Attack,id,leader(1-side)});
+        for(auto& v:enemy.board) if(!v.absent() && !(v.flags&(Hidden|Immune)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
     };
     for(auto& u:p.board) if(s.canAct(side,u) && !(u.flags&Frozen)) {
         if(u.location()) targets(Move::Activate,u.id,b.cards.at(u.card).target);
@@ -385,7 +385,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(n<=0) continue;
                     if(id==1 || id==2) {
                         auto& victim=s.players[id-1];
-                        if(victim.immune || victim.has(1126887)) continue;
+                        if(victim.invulnerable()) continue;
                         if(victim.weapon==1116718) {
                             if(!--victim.durability) breakWeapon(s,id-1,ev,children);
                             ev.push_back({"block",0,id}); continue;
@@ -402,7 +402,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         if(absorb) ev.push_back({"armor",0,id,-absorb});
                     }
                     else if(auto u=unit(s,id)) {
-                        if(u->flags&Immune) continue;
+                        if(u->sleep || u->flags&Immune) continue;
+                        if(u->flags&Shield) shieldLost(s,b,id);
                         if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
                         const int owner=std::ranges::find(s.players[0].board,id,&Unit::id)==s.players[0].board.end()?1:0;
                         if(s.players[owner].lastStand) n=std::min(n,u->hp-1);
@@ -465,7 +466,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(heal ? seat!=op.side : seat==op.side && op.pool!=Pool::Others) continue;
                     if(op.pool!=Pool::FoeUnits && (!heal || p.hp<hpCap)) ids.push_back(leader(seat));
                     for(const auto& u:p.board)
-                        if(!u.location() && u.id!=op.exclude && (!heal || u.hp<u.maxHp)) ids.push_back(u.id);
+                        if(!u.absent() && u.id!=op.exclude && (!heal || u.hp<u.maxHp)) ids.push_back(u.id);
                 }
                 if(ids.empty()) return;
                 const Id id=ids[s.random(uint32_t(ids.size()))];
@@ -523,6 +524,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 auto& p=s.players.at(op.side);
                 p.bonusAttack=0;
                 p.freeDemon=false;
+                for(auto& remaining:p.crusades) --remaining;
+                std::erase(p.crusades,0);
                 for(auto& seat:s.players) seat.healed=seat.heroHealed=false;
                 std::erase_if(p.hand,[](const auto& slot){return slot.temporary;});
                 for(int i:{0,1}) if(std::exchange(s.players[i].immune,false)) ev.push_back({"status_remove",0,leader(i),Immune});
@@ -569,6 +572,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack+op.attack,(op.reborn || op.rescue)?1:health,
                     health,flags,0,bool(flags&(Charge|Rush)),0,0,true});
                 p.board[at].trait=card.trait; p.board[at].tribes=card.tribes;
+                if(card.id==1127593) p.board[at].sleep=2;
                 p.board[at].inherited=op.inherited;
                 p.board[at].spellBonus=2*op.inherited+(card.id==1113180);
                 if(card.id==9001) p.board[at].attack+=p.recruits;
@@ -594,6 +598,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
                     children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge,
                         at+1<p.board.size()?p.board[at+1].id:0});
+                if(p.board[at].sleep) return;
                 if(p.weapon==1000643) {
                     children.emplace_back(Modify{id,1,1});
                     if(!--p.durability) breakWeapon(s,op.side,ev,children);
@@ -618,6 +623,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         u->temporary=u->concealUntil=u->doomedAt=0; u->legacies.clear();
                         u->trait=Trait::None; u->spellBonus=0;
                         u->inherited=u->equalCost=u->captive=0;
+                        u->auraLife=u->weaken=u->weakenUntil=0; u->wisdom={};
                     } else if(op.flag==SpellPower) {
                         ++u->spellBonus;
                     } else u->flags|=op.flag;
@@ -677,7 +683,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     for(auto& u:p.board) {
                         if(u.cooldown>0) --u.cooldown;
                         u.ready=!u.cooldown; u.attacks=0; u.fresh=false;
+                        if(u.sleep && !--u.sleep) {u.fresh=true; ev.push_back({"awaken",u.id,0,u.card});}
                     }
+                    for(auto& seat:s.players) for(auto& u:seat.board) if(u.weakenUntil && u.weakenUntil<=s.turn) u.weaken=u.weakenUntil=0;
                     ev.push_back({"turn",leader(s.active),0,s.turn});
                     expireEffects(s,ev,true);
                     deaths(s,b,ev,children);
@@ -688,6 +696,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
             }
         },a);
+        refreshAuras(s,b);
         if(s.phase!=Phase::Finished)
             for(auto it=children.rbegin();it!=children.rend();++it) s.queue.push_back({std::move(*it),depth+1});
     }
