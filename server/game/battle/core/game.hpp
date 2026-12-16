@@ -190,6 +190,7 @@ bool apply(State&, const Bundle&, int side, Command, Events* events = nullptr);
 void resolve(State&, const Bundle&, Events&);
 void changeZone(State&,const Bundle&,const ZoneChange&,Events&);
 void changePile(State&,const Bundle&,const PileChange&,Events&,std::vector<Action>&);
+void notify(const State&,const Bundle&,std::vector<Action>&,const std::string& window,int owner,Id subject,Id card=0);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
 }

@@ -27,6 +27,8 @@ void triggers(const State& s,const Bundle& b,int side,const std::string& type,st
 }
 void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
     // Remove the entire lethal cohort before any queued death skill reads the board.
+    struct Fallen { int side; Id id,card; };
+    std::vector<Fallen> fallen;
     for(int side:{s.active,1-s.active}) {
         auto& board=s.players[side].board;
         for(auto it=board.begin();it!=board.end();++it) {
@@ -35,6 +37,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
             if(u.location()) { events.push_back({"collapse",u.id,0,u.card}); continue; }
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
+            fallen.push_back({side,u.id,u.card});
             const auto& trigger=b.cards.at(u.card).trigger;
             // The next surviving entity is a stable insertion anchor even when several
             // adjacent deaths each create a different number of units.
@@ -46,6 +49,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
         }
         std::erase_if(board,[](const Unit& u){return u.hp<=0;});
     }
+    for(auto loss:fallen) notify(s,b,out,"fallen",loss.side,loss.id,loss.card);
     const bool a=s.players[0].hp<=0, z=s.players[1].hp<=0;
     if (a||z) finish(s,a&&z?2:a?1:0);
 }
@@ -303,6 +307,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     else if(auto u=unit(s,id)) {
                         if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
                         u->hp-=n;
+                        const int owner=std::ranges::find(s.players[0].board,id,&Unit::id)==s.players[0].board.end()?1:0;
+                        notify(s,b,children,"hurt",owner,id,u->card);
                         if(op.harvest && u->hp<=0) ++s.players.at(op.harvest-1).corpses;
                     } else continue;
                     ev.push_back({"damage",0,id,n});
@@ -313,7 +319,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     auto& hp=s.players[i].hp;
                     const auto n=std::min(hpCap-hp,healing[i]);
                     hp+=n;
-                    if(n) ev.push_back({"heal",0,leader(i),n});
+                    if(n) {
+                        ev.push_back({"heal",0,leader(i),n});
+                        notify(s,b,children,"restored",i,leader(i));
+                    }
                 }
                 // Inspect the original instances before removing the lethal cohort. A reborn
                 // replacement cannot turn a kill into a surviving hit.
@@ -342,10 +351,16 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(op.pool==Pool::Injured) children.emplace_back(Heal{id,op.amount});
                 else children.emplace_back(Damage{{{id,op.amount}},op.drain});
             } else if constexpr(std::is_same_v<T,Heal>) {
+                const int owner=op.target<=2?op.target-1:
+                    std::ranges::find(s.players[0].board,op.target,&Unit::id)==s.players[0].board.end()?1:0;
                 auto heal=[&](int& hp,int cap){
                     int n=std::min(cap-hp,op.n);
                     hp+=n;
-                    if(n>0) ev.push_back({"heal",0,op.target,n});
+                    if(n>0) {
+                        ev.push_back({"heal",0,op.target,n});
+                        notify(s,b,children,"restored",owner,op.target);
+                    }
+                    if(op.n>n) notify(s,b,children,"overheal",owner,op.target);
                 };
                 if(op.target==1 || op.target==2) heal(s.players[op.target-1].hp,hpCap);
                 else if(auto u=unit(s,op.target)) heal(u->hp,u->maxHp);
