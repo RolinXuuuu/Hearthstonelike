@@ -96,6 +96,7 @@ int State::cost(const Bundle& b,int side,int index) const {
     if(card.kind=="weapon") n-=price.weapon;
     if(card.isRace("DEMON")) n-=price.demon;
     if(card.combo) n-=price.combo;
+    if(card.outcast) n-=price.outcast;
     return std::max(0,n);
 }
 int State::flags(int side,const Unit& u) const {

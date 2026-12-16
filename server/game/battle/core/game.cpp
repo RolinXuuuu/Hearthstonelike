@@ -38,6 +38,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
             fallen.push_back({side,u.id,u.card});
+            if(b.cards.at(u.card).isRace("UNDEAD")) s.players[side].undeadTurn=s.turn;
             const auto& trigger=b.cards.at(u.card).trigger;
             // The next surviving entity is a stable insertion anchor even when several
             // adjacent deaths each create a different number of units.
@@ -112,6 +113,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         if(card.kind=="weapon") p.prices.weapon=0;
         if(card.isRace("DEMON")) p.prices.demon=0;
         if(card.combo) p.prices.combo=0;
+        if(card.outcast) p.prices.outcast=0;
         const bool stopped=spell && intercept(s,b,side,c,ev);
         if(p.played==3 && !s.players[1-side].secrets.empty()) push(s,Reaction{Timing::Third,1-side,0});
         schedule("played",leader(side),card.id);
@@ -478,6 +480,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
             } else if constexpr(std::is_same_v<T,Expire>) {
                 auto& p=s.players.at(op.side);
                 p.bonusAttack=0;
+                std::erase_if(p.hand,[](const auto& slot){return slot.temporary;});
                 for(int i:{0,1}) if(std::exchange(s.players[i].immune,false)) ev.push_back({"status_remove",0,leader(i),Immune});
                 p.prices.units=p.prices.spell=p.prices.combo=0;
                 p.prices.secretFree=p.prices.spellsFree=false;
@@ -512,7 +515,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 const Id id=s.nextId++;
                 const auto at=op.right?size_t(std::ranges::find(p.board,op.right,&Unit::id)-p.board.begin()):
                     op.position<0?p.board.size():std::min(size_t(op.position),p.board.size());
-                const int flags=op.reborn?card.flags&~Reborn:card.flags;
+                const int flags=(op.reborn?card.flags&~Reborn:card.flags)|(op.frozen?Frozen:0);
                 const int health=card.health+op.health;
                 p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack+op.attack,(op.reborn || op.rescue)?1:health,
                     health,flags,0,bool(flags&(Charge|Rush)),0,0,true});

@@ -66,7 +66,11 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         for(const auto& tag:row.value("keywords",std::vector<std::string>{})) {
             if(flags.contains(tag)) c.flags|=flags.at(tag);
             if(tag=="COMBO") c.combo=true;
+            if(tag=="TRADEABLE") c.tradeable=true;
+            if(tag=="OUTCAST") c.outcast=true;
+            if(tag=="BATTLECRY") c.battlecry=true;
         }
+        if(row.contains("outputs")) c.offers=row.at("outputs").value("gain",Deck{});
         c.races=row.value("races",std::vector<std::string>{});
         c.school=row.value("school","");
         c.rarity=row.value("rarity","");
@@ -83,6 +87,8 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         if(c.script!="pending" && !b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
     }
     for(const auto& [id,c]:b->cards) {
+        for(Id option:c.offers) if(!b->cards.contains(option) || b->cards.at(option).script=="pending" || b->cards.at(option).kind=="power")
+            throw std::invalid_argument("invalid choice: "+c.name);
         const bool unit=c.script=="conjure" || (c.script=="branches" && c.value);
         if(!unit && !(c.script=="piles" && (c.effect=="add" || c.effect=="fill_hand"))) continue;
         const int variants=c.effect=="sequence"?c.count:

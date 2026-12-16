@@ -23,6 +23,7 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     const int side=k.side;
     auto& p=s.players[side];
     auto& foe=s.players[1-side];
+    if(card.script=="offers") return discover(s,b,k,out);
     if(e=="weapon_up" || e=="upgrade_weapon" || e=="poison_blade") {
         if(p.weapon) {
             p.weaponAttack+=e=="poison_blade"?2:1;

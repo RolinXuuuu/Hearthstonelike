@@ -46,6 +46,8 @@ struct Card {
     std::vector<std::string> races;
     std::string school, rarity;
     bool combo{};
+    bool outcast{},tradeable{},battlecry{};
+    Deck offers;
     Trait trait{};
     int tribes{};
     bool isRace(const std::string& name) const {
@@ -84,12 +86,14 @@ struct HandCard {
     Id card{}, instance{};
     int discount{}, attack{}, health{};
     int cost(const Card& base) const { return base.cost>discount ? base.cost-discount : 0; }
-    FIELDS(card,instance,discount,attack,health)
+    bool temporary{};
+    FIELDS(card,instance,discount,attack,health,temporary)
 };
 struct Prices {
     int units{},spell{},demon{},weapon{},combo{},spent{},taxNow{},taxNext{};
     bool secretFree{},spellsFree{};
-    FIELDS(units,spell,demon,weapon,combo,spent,taxNow,taxNext,secretFree,spellsFree)
+    int outcast{};
+    FIELDS(units,spell,demon,weapon,combo,spent,taxNow,taxNext,secretFree,spellsFree,outcast)
 };
 struct Player {
     int faction{}, hp{hpCap}, mana{}, crystals{}, fatigue{};
@@ -111,11 +115,16 @@ struct Player {
     Id heroCard{},powerOverride{};
     Deck soulbound;
     bool immune{};
+    int undeadTurn{-10};
+    bool has(Id card) const {
+        for(auto& u:board) if(u.card==card && !(u.flags&Muted) && u.hp>0) return true;
+        return false;
+    }
     const Card& power(const Bundle& b) const {return powerOverride?b.cards.at(powerOverride):b.power(faction);}
     int powerCost(const Bundle& b) const {return power(b).cost+powerTax;}
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
-           swings,powerTax,heroCard,powerOverride,soulbound,immune)
+           swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn)
 };
 struct Skill {
     int side{};
@@ -167,8 +176,8 @@ struct Summon {
     int attack{}, health{};
     Id right{};
     Id copy{};
-    bool rescue{};
-    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right,copy,rescue)
+    bool rescue{},frozen{};
+    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right,copy,rescue,frozen)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };
@@ -240,4 +249,5 @@ bool expose(State&,int,Id,Id,Events&);
 bool intercept(State&,const Bundle&,int,Command&,Events&);
 void react(State&,const Bundle&,Reaction,Events&,std::vector<Action>&);
 void useMechanic(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
+void discover(State&,const Bundle&,Skill,std::vector<Action>&);
 }
