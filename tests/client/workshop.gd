@@ -49,6 +49,82 @@ func click(x,y):
     pointer(p,"left")
     await create_timer(.26).timeout
 
+func right(x,y):
+    var at=Vector2(x,y)
+    pointer(at,"move")
+    pointer(at,"right",true)
+    pointer(at,"right")
+    pointer(Vector2(844,686),"move")
+    await create_timer(.45).timeout
+
+func print_title():
+    var label=root.find_child("PrintName",true,false)
+    return label.text if label else ""
+
+func test_mount():
+    await right(1148,263)
+    var view=root.find_child("OrreryView",true,false)
+    if not view or print_title()=="": return fail("Home display did not open")
+    var spindle=view.find_child("Spindle",true,false)
+    if not spindle or not spindle.has_node("Reverse"): return fail("Missing reverse")
+    var start=Vector2(470,422)
+    pointer(start,"move")
+    pointer(start,"left",true)
+    for i in 20:
+        pointer(start+Vector2(5*i,2*i),"move",true)
+        await process_frame
+    pointer(start+Vector2(95,38),"left")
+    await create_timer(.24).timeout
+    if absf(spindle.rotation.y)<.48: return fail("Locked spindle")
+    await shot("tilted")
+    await click(438,798)
+    await create_timer(.38).timeout
+    if spindle.basis.z.normalized().z>-.99: return fail("Flip did not reach reverse")
+    await shot("reverse")
+    await click(514,798)
+    await create_timer(.38).timeout
+    if spindle.basis.z.normalized().z<.99: return fail("Reset did not restore print")
+    await right(780,645)
+    if is_instance_valid(view): return fail("Modal not released")
+    await right(450,682)
+    if print_title()!="重整护甲": return fail("Wrong hero power")
+    await click(1445,100)
+    return true
+
+func test_collection():
+    fill("搜索卡牌","工匠大师欧沃斯巴克")
+    if not await expect("1 种卡牌"): return false
+    await click(170,285)
+    await create_timer(.37).timeout
+    if print_title()!="工匠大师欧沃斯巴克" or not root.find_child("Follow9240",true,false): return fail("Missing transform candidates")
+    await shot("orrery")
+    await click(1107,656)
+    if print_title()!="魔暴龙": return fail("Wrong form")
+    await shot("source")
+    await click(1180,661)
+    if print_title()!="工匠大师欧沃斯巴克" or root.find_child("ParentPrint",true,false): return fail("Cycle not collapsed")
+    await click(1253,655)
+    if print_title()!="松鼠": return fail("Second form is missing")
+    await right(900,650)
+    if print_title()!="工匠大师欧沃斯巴克": return fail("Right-click lost original")
+    await click(1445,100)
+    if not await expect("1 种卡牌"): return false
+    fill("搜索卡牌","玛洛加尔领主")
+    await click(172,286)
+    await create_timer(.25).timeout
+    var group=root.find_child("PrintClass",true,false)
+    var text=root.find_child("PrintRules",true,false)
+    if not group or not group.text.contains("邪恶") or not text or text.get_line_count()>text.get_visible_line_count(): return fail("Runes or rules missing")
+    await shot("runes")
+    await click(1445,100)
+    fill("搜索卡牌","")
+    await click(392,51)
+    await right(172,286)
+    if print_title()=="": return fail("No shop inspection")
+    await click(1445,100)
+    await click(205,51)
+    return true
+
 func pull(a,b,key):
     pointer(a,"move")
     pointer(a,"left",true)
@@ -75,6 +151,7 @@ func pull(a,b,key):
 func run():
     root.add_child(load("res://Main.tscn").instantiate())
     await create_timer(.77).timeout
+    if not await test_mount(): return
     await click(157,56)
     await click(800,625)
     fill("账号","工坊验收员")
@@ -84,6 +161,7 @@ func run():
     if not await expect("工坊验收员"): return
     await click(1144,55)
     if not await expect("673 种卡牌"): return
+    if not await test_collection(): return
     await click(123,832)
     if not await expect("筛选卡牌"): return
     await click(638,296)
@@ -108,6 +186,10 @@ func run():
     var ledger=root.find_child("DeckList",true,false)
     ledger.scroll_vertical=141
     await process_frame
+    await right(1342,299)
+    if print_title()=="": return fail("No deck row inspection")
+    await click(1445,100)
+    if ledger.scroll_vertical!=141: return fail("Lost scroll after inspection")
     await click(1342,299)
     if not await expect("待调整     29 / 30"): return
     if root.find_child("DeckList",true,false).scroll_vertical!=141: return fail("List jumped after removal")
@@ -118,6 +200,10 @@ func run():
     var longest="生命的缚誓者阿莱克丝塔萨"
     fill("搜索卡牌",longest)
     if not await expect("1 种"): return
+    await right(145,310)
+    if print_title()!=longest: return fail("Wrong long title")
+    await shot("long-print")
+    await click(1445,100)
     await click(145,310)
     if not await expect("待调整     1 / 30"): return
     var title=root.find_child("DeckRow1113183",true,false).get_node("CardTitle")
