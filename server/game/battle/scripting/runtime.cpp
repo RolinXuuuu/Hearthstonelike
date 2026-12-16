@@ -33,6 +33,7 @@ struct Invocation {
         if(key=="armor") return p.armor;
         if(key=="hp") return p.hp;
         if(key=="foe_hand") return int(state.players[1-skill.side].hand.size());
+        if(key=="slots") return fieldCap-int(p.board.size());
         if(key=="hand") return int(p.hand.size());
         if(key=="at_cap") return p.crystals>=manaCap;
         if(key=="combo") return p.played>1;
@@ -152,10 +153,11 @@ struct Invocation {
         } else if(op=="attack") result.emplace_back(Modify{id,n,0});
         else if(op=="life") result.emplace_back(Modify{id,0,n});
         else if(op=="aura") result.emplace_back(Aura{skill.source,n});
-        else if(op=="summon" || op=="transform") {
-            if(b.cards.at(n).kind!="unit") throw std::runtime_error("not a unit");
-            if(op=="summon") result.emplace_back(Summon{side,n,0,false});
-            else result.emplace_back(Transform{id,n});
+        else if(op=="summon" || op=="summon_foe" || op=="transform") {
+            if(b.cards.at(n).kind!="unit" || b.cards.at(n).script=="pending") throw std::runtime_error("invalid summon");
+            if(op=="transform") result.emplace_back(Transform{id,n});
+            else if(op=="summon_foe") result.emplace_back(Summon{1-side,n,0,false});
+            else result.emplace_back(Summon{side,n,0,false,-1,false,false,0,0,skill.right});
         } else if(op=="add") {
             if(!b.cards.contains(n) || b.cards.at(n).kind=="power" || b.cards.at(n).script=="pending")
                 throw std::runtime_error("invalid generated card");
@@ -249,6 +251,7 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     function ctx:modify_life(id,n) emit('life',id,n) end
     function ctx:aura(n) emit('aura',0,n) end
     function ctx:summon(card) emit('summon',0,card) end
+    function ctx:summon_foe(card) emit('summon_foe',0,card) end
     function ctx:transform(id,card) emit('transform',id,card) end
     function ctx:add_card(card) emit('add',0,card) end
     function ctx:choose_card(next) emit('discover',0,next) end

@@ -291,3 +291,98 @@ TEST(Production, IndirectSelectionAndEnemyReturn) {
     while(t.foe.hand.size()<handCap) t.foe.hand.push_back(t.foe.fresh(9001));
     ASSERT_TRUE(t.play(1000461,t.foe.board.front().id)); EXPECT_EQ(t.count("death"),1); EXPECT_EQ(t.foe.hand.size(),handCap);
 }
+
+TEST(Production, TransformResetsTextButNotAttackBudget) {
+    Table t; auto id=t.add(t.me,1000641);
+    ASSERT_TRUE(t.act({Move::Attack,id,2})); ASSERT_TRUE(t.play(1000077,id));
+    ASSERT_NE(t.s.find(id),nullptr); EXPECT_EQ(t.s.find(id)->card,9201); EXPECT_EQ(t.s.find(id)->flags,Beast);
+    EXPECT_FALSE(t.act({Move::Attack,id,2}));
+    auto death=t.add(t.foe,1000658); t.one(Modify{death,2,2});
+    ASSERT_TRUE(t.play(1069551,death)); EXPECT_EQ(t.s.power(death),0); EXPECT_EQ(t.s.find(death)->hp,1);
+    EXPECT_TRUE(t.s.find(death)->flags&Guard); t.one(Damage{{{death,1}}}); EXPECT_EQ(t.me.hp,30);
+    ASSERT_TRUE(t.play(1000570)); EXPECT_TRUE(t.s.find(id)->card==9239 || t.s.find(id)->card==9240);
+}
+
+TEST(Production, RushIsNotCharge) {
+    for(auto card:{1072250,1089150,1113350}) {
+        Table t; auto foe=t.add(t.foe);
+        ASSERT_TRUE(t.play(card)); auto id=t.me.board.front().id;
+        EXPECT_FALSE(t.act({Move::Attack,id,2})); ASSERT_TRUE(t.act({Move::Attack,id,foe}));
+    }
+    Table t; ASSERT_TRUE(t.play(1056792)); EXPECT_EQ(t.me.board.size(),3);
+    auto id=t.me.board.front().id; EXPECT_FALSE(t.act({Move::Attack,id,2}));
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::Attack,id,2}));
+    t.add(t.foe); t.add(t.foe,1111459); ASSERT_TRUE(t.play(1001243)); EXPECT_EQ(t.me.board.size(),4);
+    ASSERT_TRUE(t.act({Move::Attack,t.me.board.back().id,2}));
+    ASSERT_TRUE(t.play(1106323)); EXPECT_EQ(t.me.overload,1); EXPECT_EQ(t.me.board.size(),6);
+    ASSERT_TRUE(t.play(1000238)); EXPECT_EQ(t.me.overload,2); EXPECT_EQ(t.me.board.size(),7);
+    EXPECT_TRUE(t.me.board.back().flags&Guard);
+}
+
+TEST(Production, SummonOrderAndGeneratedCardContract) {
+    Table t; auto left=t.add(t.me),first=t.add(t.me,1001261),second=t.add(t.me,1000778),right=t.add(t.me);
+    t.one(Damage{{{second,10},{first,10}}}); ASSERT_EQ(t.me.board.size(),5);
+    EXPECT_EQ(t.me.board[0].id,left); EXPECT_EQ(t.me.board[1].card,9214); EXPECT_EQ(t.me.board[2].card,9214);
+    EXPECT_EQ(t.me.board[3].card,9210); EXPECT_EQ(t.me.board.back().id,right);
+    for(auto [card,token]:std::vector<std::pair<Id,Id>>{{1000069,9203},{1000257,9205},{1000523,9208},
+            {1069557,9216},{1113186,9222},{1113195,9225}}) {
+        Table x; auto end=x.add(x.me); ASSERT_TRUE(x.play(card,0,0));
+        EXPECT_EQ(x.me.board.back().id,end); EXPECT_EQ(x.me.board[1].card,token);
+        EXPECT_EQ(x.me.board.size(),2+x.b.cards.at(card).count);
+        if(token==9225) {x.one(Damage{{{x.me.board[1].id,1}}}); EXPECT_EQ(x.foe.hp,28);}
+    }
+    for(auto [card,token]:std::vector<std::pair<Id,Id>>{{1069667,9218},{1117038,9233},{1126893,1000048}}) {
+        Table x; x.one(Damage{{{x.add(x.me,card),30}}});
+        ASSERT_EQ(x.me.board.size(),x.b.cards.at(card).count); EXPECT_EQ(x.me.board.front().card,token);
+    }
+    for(Id token=9201;token<=9242;++token) {
+        EXPECT_TRUE(t.b.cards.contains(token)); EXPECT_FALSE(t.b.roster.cards.contains(token));
+        EXPECT_TRUE(t.b.roster.cards.contains(std::stoi(t.b.cards.at(token).art)));
+    }
+    Table z; ASSERT_TRUE(z.play(1000363)); EXPECT_EQ(z.me.board.size(),fieldCap);
+    EXPECT_EQ(std::ranges::count(z.me.board,9206,&Unit::card),6);
+    Table w; ASSERT_TRUE(w.play(1000559)); EXPECT_EQ(w.foe.board.size(),2);
+    w.one(Damage{{{w.add(w.me,1000962),50}}}); EXPECT_EQ(w.foe.board.back().card,9211);
+    ASSERT_TRUE(w.play(1000640)); ASSERT_TRUE(w.play(1000926)); ASSERT_TRUE(w.act({Move::End}));
+    EXPECT_EQ(w.me.board[3].card,9209); EXPECT_EQ(w.me.board.back().card,9242);
+}
+
+TEST(Production, SummonsRespectCorpsesAndCurrentBoard) {
+    Table t(11); t.me.corpses=3;
+    ASSERT_TRUE(t.play(1117028)); EXPECT_EQ(t.me.corpses,3); EXPECT_EQ(t.me.board.back().card,9229);
+    t.me.corpses=4; ASSERT_TRUE(t.play(1117028)); EXPECT_EQ(t.me.corpses,0); EXPECT_TRUE(t.me.board.back().flags&Reborn);
+    t.me.corpses=7; ASSERT_TRUE(t.play(1128334)); EXPECT_EQ(t.me.corpses,5); EXPECT_EQ(t.me.board.size(),fieldCap);
+    Table z(11); z.me.corpses=2; z.one(Damage{{{z.add(z.me,1113194),20}}});
+    EXPECT_EQ(z.me.corpses,0); EXPECT_EQ(z.me.board.back().card,9224);
+    z.me.corpses=7; ASSERT_TRUE(z.play(1078352)); EXPECT_EQ(z.me.corpses,2); EXPECT_EQ(z.me.board.size(),6);
+    ASSERT_TRUE(z.play(1089144,z.me.board.front().id)); EXPECT_EQ(z.me.board.back().card,9241);
+    Table w; ASSERT_TRUE(w.play(1120571)); EXPECT_EQ(w.me.board.size(),1);
+    ASSERT_TRUE(w.play(1120571)); EXPECT_EQ(w.me.board.back().card,9235);
+    ASSERT_TRUE(w.play(1116713)); ASSERT_EQ(w.me.board.size(),6);
+    for(int i=0;i<3;++i) EXPECT_EQ(w.me.board[i+3].card,9226+i);
+    Table y; y.add(y.foe); ASSERT_TRUE(y.play(1111326,2)); EXPECT_EQ(y.foe.hp,25);
+    EXPECT_TRUE(y.foe.board.front().flags&Frozen); EXPECT_EQ(y.me.board.back().card,9221);
+    ASSERT_TRUE(y.play(1117039,2)); EXPECT_EQ(y.foe.hp,24); EXPECT_EQ(y.me.board.back().card,9234);
+    ASSERT_TRUE(y.play(1117062,2)); EXPECT_EQ(y.foe.hp,21); EXPECT_EQ(y.me.board.back().card,1000048);
+    for(auto card:{1000493,1001084,1113191}) {
+        Table x; ASSERT_TRUE(x.play(card)); EXPECT_EQ(x.me.board.size(),x.b.cards.at(card).count);
+        EXPECT_EQ(x.me.board.front().card,x.b.cards.at(card).value);
+    }
+}
+
+TEST(Production, BranchesResumeExactlyOnce) {
+    for(auto card:{1000036,1069593,1117037,1076288,1000151}) for(int answer:{1,2}) {
+        Table t; auto ally=t.add(t.me);
+        ASSERT_TRUE(t.play(card,t.b.cards.at(card).target=="unit"?ally:0));
+        ASSERT_NE(t.s.prompt(),nullptr); EXPECT_EQ(t.s.prompt()->labels.size(),2);
+        auto request=t.s.prompt()->id;
+        EXPECT_FALSE(t.act({Move::Choose,0,answer,request+1}));
+        ASSERT_TRUE(t.act({Move::Choose,0,answer,request})); EXPECT_FALSE(t.s.prompt());
+        EXPECT_FALSE(t.act({Move::Choose,0,answer,request}));
+        if(card==1000151) {EXPECT_EQ(t.s.power(ally),answer==1?8:4); EXPECT_EQ(t.s.find(ally)->hp,answer==1?5:9);}
+        else if(card==1076288) {EXPECT_EQ(t.s.find(ally)->hp,answer==1?2:4); EXPECT_EQ(t.me.hand.size(),answer-1);}
+        else if(card==1117037) EXPECT_EQ(t.me.board.size(),answer==1?2:7);
+        else if(answer==1) EXPECT_EQ(t.s.power(ally),card==1000036?6:5);
+        else EXPECT_EQ(t.me.board.back().card,card==1000036?9238:9217);
+    }
+}

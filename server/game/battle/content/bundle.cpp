@@ -47,7 +47,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         c.overload=row.value("overload",0);
         static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},
             {"STEALTH",Hidden},{"CHARGE",Charge},{"EPHEMERAL",Ephemeral},{"WINDFURY",Windfury},
-            {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower}};
+            {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower},{"RUSH",Rush}};
         if(c.effect=="adjacent_one") c.flags|=Adjacent;
         if(c.effect=="wounded_three") c.flags|=Enraged;
         for(const auto& tag:row.value("keywords",std::vector<std::string>{}))

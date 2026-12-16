@@ -52,7 +52,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::Steal: {
         auto it=std::ranges::find(foe.board,action.target,&Unit::id);
         if(it==foe.board.end() || p.board.size()>=fieldCap) return;
-        it->ready=(it->flags&Charge)!=0; it->attacks=0;
+        it->ready=(it->flags&(Charge|Rush))!=0; it->attacks=0; it->fresh=true;
         p.board.push_back(*it);
         ev.push_back({"control",hero,it->id,it->card});
         foe.board.erase(it);

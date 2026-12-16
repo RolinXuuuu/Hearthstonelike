@@ -6,11 +6,15 @@ namespace Ember.UI;
 internal sealed class CardIllustrations
 {
     readonly Dictionary<int,string> kinds=[];
+    readonly Dictionary<int,int> sources=[];
     readonly Dictionary<int,Texture2D> cache=[];
     readonly Queue<int> order=[];
 
     public void Configure(IEnumerable<Card> cards) {
-        foreach(var card in cards) if(card.Limit>0) kinds[card.Id]=card.Kind;
+        foreach(var card in cards) {
+            if(card.Limit>0) kinds[card.Id]=card.Kind;
+            else if(int.TryParse(card.Art,out var source) && source!=card.Id) sources[card.Id]=source;
+        }
     }
 
     // Coordinates are measured on a 404 x 558 source. Each frame has its own art aperture.
@@ -27,6 +31,7 @@ internal sealed class CardIllustrations
 
     public Texture2D? Get(int id) {
         // Detail crops of the supplied artwork for the related powers and generated cards.
+        id=sources.GetValueOrDefault(id,id);
         id=id switch {
             9101=>1076302,9102=>1069501,9103=>1069546,9104=>1000757,9105=>1069707,
             9106=>1069521,9107=>1129849,9108=>1000919,9109=>1069688,9110=>1069558,9111=>1069553,

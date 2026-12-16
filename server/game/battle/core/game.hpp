@@ -23,7 +23,7 @@ enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, F
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
                   Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
-                  Adjacent=4096, Enraged=8192, Location=16384 };
+                  Adjacent=4096, Enraged=8192, Location=16384, Rush=32768 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -63,8 +63,9 @@ struct Unit {
     int attack{}, hp{}, maxHp{}, flags{}, aura{};
     bool ready{};
     int attacks{}, cooldown{};
+    bool fresh{};
     bool location() const { return flags&Location; }
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown)
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh)
 };
 struct HandCard {
     Id card{}, instance{};
@@ -94,7 +95,8 @@ struct Skill {
     Id card{}, source{}, target{};
     int step{}, answer{}, carry{};
     bool edge{};
-    FIELDS(side,card,source,target,step,answer,carry,edge)
+    Id right{};
+    FIELDS(side,card,source,target,step,answer,carry,edge,right)
 };
 struct Prompt {
     int id{};
@@ -129,7 +131,8 @@ struct Summon {
     int position{-1}; bool reborn{};
     bool edge{};
     int attack{}, health{};
-    FIELDS(side,card,target,enter,position,reborn,edge,attack,health)
+    Id right{};
+    FIELDS(side,card,target,enter,position,reborn,edge,attack,health,right)
 };
 struct Modify { Id target; int attack, life; FIELDS(target,attack,life) };
 struct Status { Id target; int flag; FIELDS(target,flag) };

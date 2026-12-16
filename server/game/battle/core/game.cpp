@@ -29,16 +29,20 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
     // Remove the entire lethal cohort before any queued death skill reads the board.
     for(int side:{s.active,1-s.active}) {
         auto& board=s.players[side].board;
-        int position=0;
-        for(auto& u:board) {
-            if(u.hp>0) { ++position; continue; }
+        for(auto it=board.begin();it!=board.end();++it) {
+            auto& u=*it;
+            if(u.hp>0) continue;
             if(u.location()) { events.push_back({"collapse",u.id,0,u.card}); continue; }
             if(s.players[side].faction==11) ++s.players[side].corpses;
             events.push_back({"death",u.id,0,u.card});
             const auto& trigger=b.cards.at(u.card).trigger;
+            // The next surviving entity is a stable insertion anchor even when several
+            // adjacent deaths each create a different number of units.
+            const auto next=std::find_if(it+1,board.end(),[](auto& v){return v.hp>0;});
+            const Id right=next==board.end()?0:next->id;
             if (!(u.flags&Muted) && (trigger=="death" || trigger=="enterDeath"))
-                out.emplace_back(Skill{side,u.card,u.id});
-            if(u.flags&Reborn) out.emplace_back(Summon{side,u.card,0,false,position++,true});
+                out.emplace_back(Skill{side,u.card,u.id,0,0,0,0,false,right});
+            if(u.flags&Reborn) out.emplace_back(Summon{side,u.card,0,false,-1,true,false,0,0,right});
         }
         std::erase_if(board,[](const Unit& u){return u.hp<=0;});
     }
@@ -249,14 +253,14 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     if(!p.usedPower && p.mana>=power.cost && (!summons || p.board.size()<fieldCap) &&
         (power.effect!="totem" || !availableTotems(p).empty())) targets(Move::Power,0,power.target);
     const bool blocked=std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&Hidden);});
-    auto attack=[&](Id id) {
+    auto attack=[&](Id id,bool unitsOnly=false) {
         if(s.power(id)<=0) return;
-        if(!blocked) out.push_back({Move::Attack,id,leader(1-side)});
+        if(!blocked && !unitsOnly) out.push_back({Move::Attack,id,leader(1-side)});
         for(auto& v:enemy.board) if(!(v.flags&(Hidden|Location)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
     };
     for(auto& u:p.board) if(u.ready && !(u.flags&Frozen)) {
         if(u.location()) targets(Move::Activate,u.id,b.cards.at(u.card).target);
-        else attack(u.id);
+        else attack(u.id,u.fresh && !(u.flags&Charge));
     }
     if(!p.attacked && !p.frozen) attack(leader(side));
     out.push_back({Move::End});
@@ -383,11 +387,12 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 if(++s.births>64) throw std::runtime_error("summon budget exceeded");
                 auto& card=b.cards.at(op.card);
                 const Id id=s.nextId++;
-                const auto at=op.position<0?p.board.size():std::min(size_t(op.position),p.board.size());
+                const auto at=op.right?size_t(std::ranges::find(p.board,op.right,&Unit::id)-p.board.begin()):
+                    op.position<0?p.board.size():std::min(size_t(op.position),p.board.size());
                 const int flags=op.reborn?card.flags&~Reborn:card.flags;
                 const int health=card.health+op.health;
                 p.board.insert(p.board.begin()+at,Unit{id,op.card,card.attack+op.attack,op.reborn?1:health,
-                    health,flags,0,bool(flags&Charge)});
+                    health,flags,0,bool(flags&(Charge|Rush)),0,0,true});
                 if(flags&Location) {
                     p.board[at].ready=true;
                     ev.push_back({"build",leader(op.side),id,op.card});
@@ -397,7 +402,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 const bool battlecry=card.trigger=="battlecry" || card.trigger=="enterDeath";
                 if(card.script!="none" && ((op.enter && battlecry) ||
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
-                    children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge});
+                    children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge,
+                        at+1<p.board.size()?p.board[at+1].id:0});
                 if(auto revealed=reveal(s,b,1-op.side,"ambush",id,ev)) {
                     children.emplace_back(Skill{1-op.side,revealed,0,id});
                 }
@@ -415,6 +421,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
                     } else u->flags|=op.flag;
                     if(op.flag==Charge && !u->attacks) u->ready=true;
+                    if(op.flag==Muted && u->fresh) u->ready=false;
                     if(u->attacks==1) u->ready=bool(u->flags&Windfury);
                 }
             } else if constexpr(std::is_same_v<T,Aura>) {
@@ -422,7 +429,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
             } else if constexpr(std::is_same_v<T,Transform>) {
                 if(auto u=unit(s,op.target)) {
                     const auto& c=b.cards.at(op.card);
-                    *u=Unit{u->id,c.id,c.attack,c.health,c.health,0,0,u->ready};
+                    const bool ready=(!u->fresh || (c.flags&(Charge|Rush))) && u->attacks<((c.flags&Windfury)?2:1);
+                    *u=Unit{u->id,c.id,c.attack,c.health,c.health,c.flags,0,ready,u->attacks,0,u->fresh};
                     ev.push_back({"transform",0,u->id,c.id});
                 }
             } else if constexpr(std::is_same_v<T,ZoneChange>) {
@@ -451,7 +459,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.usedPower=false;
                     for(auto& u:p.board) {
                         if(u.cooldown>0) --u.cooldown;
-                        u.ready=!u.cooldown; u.attacks=0;
+                        u.ready=!u.cooldown; u.attacks=0; u.fresh=false;
                     }
                     ev.push_back({"turn",leader(s.active),0,s.turn});
                     children.emplace_back(Draw{s.active});
