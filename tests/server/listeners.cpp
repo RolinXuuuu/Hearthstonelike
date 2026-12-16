@@ -19,7 +19,11 @@ TEST(Listeners, CohortIsGoneBeforeSurvivorsReact) {
     const int old=t.s.power(ghoul),hp=t.s.find(hyena)->hp,attack=t.s.power(hyena);
     t.one(Damage{{{undead,1},{enemy,1},{beast,1},{lost,30}}});
     EXPECT_EQ(t.s.power(ghoul),old+4); EXPECT_EQ(t.s.power(hyena),attack+2); EXPECT_EQ(t.s.find(hyena)->hp,hp+1);
-    EXPECT_EQ(t.me.hand.size(),4); EXPECT_EQ(t.count("death"),4); EXPECT_EQ(t.count("summon"),1);
+    // Three friendly deaths. Both the mummy and the fallen cult leader are undead.
+    EXPECT_EQ(t.me.hand.size(),5); EXPECT_EQ(t.count("death"),4); EXPECT_EQ(t.count("summon"),1);
+    Table isolated; isolated.add(isolated.me,1111318);
+    auto friendly=isolated.add(isolated.me,1000811),opponent=isolated.add(isolated.foe,1102228);
+    isolated.one(Damage{{{friendly,20},{opponent,1}}}); EXPECT_EQ(isolated.me.hand.size(),1);
 }
 
 TEST(Listeners, EffectiveHealingAndOverflowAreIndependent) {
