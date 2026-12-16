@@ -59,10 +59,15 @@ internal sealed partial class BattlePage
             var c=options[i];
             if(discover) {
                 var b=Offer(layer,c.Target,i,options.Count,true);
+                if(v.OptionLabels.Count>i)ui.Text(v.OptionLabels[i],0,379,264,45,23,Gold,b,face:ui.bold,outline:4);
                 b.Pressed+=()=>{ui.Sound("select");input.Submit(c);};
             } else {
-                float x=583+(i-(options.Count-1)*.5f)*476;
-                ui.Btn(v.OptionLabels[i],x,400,434,104,()=>input.Submit(c),true,25,layer);
+                var grid=options.Count>2;
+                var columns=grid?2:options.Count;
+                var inRow=Math.Min(columns,options.Count-i/columns*columns);
+                float x=583+(i%columns-(inRow-1)*.5f)*476;
+                float y=grid?334+(i/columns)*132:400;
+                ui.Btn(v.OptionLabels[i],x,y,434,104,()=>input.Submit(c),true,25,layer);
             }
         }
     }

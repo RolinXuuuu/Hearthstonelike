@@ -29,6 +29,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(s.weaponPower(i));
         player->set_corpses(p.corpses); player->set_power_id(p.power(b).id);
         player->set_hero_card(p.heroCard); player->set_power_cost(p.powerCost(b)); player->set_swings(p.swings);
+        player->set_immune(p.invulnerable());
         player->set_power_used(p.usedPower); player->set_hero_attacked(p.attacked); player->set_frozen(p.frozen);
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {
@@ -39,6 +40,8 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
                 const auto& card=b.cards.at(slot.card);
                 h->set_card(slot.card); h->set_instance(slot.instance); h->set_cost(s.cost(b,i,index));
                 h->set_attack(card.attack+slot.attack); h->set_health(card.health+slot.health);
+                h->set_life_cost(p.paysLife(slot)); h->set_temporary(slot.temporary);
+                h->set_extra_flags(slot.flags); h->set_inherited(slot.inherited);
             }
         }
         for(const auto& u:p.board) {
@@ -46,6 +49,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
             unit->set_id(u.id); unit->set_card(u.card); unit->set_hp(u.hp); unit->set_max_hp(u.maxHp);
             unit->set_attack(s.power(u.id)); unit->set_flags(s.flags(i,u)); unit->set_ready(s.canAct(i,u));
             unit->set_location(u.location()); unit->set_cooldown(u.cooldown);
+            unit->set_dormant(u.sleep);
         }
     }
     for(auto& c:legal(s,b,side)) {

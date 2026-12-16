@@ -24,9 +24,11 @@ message Unit {
   int32 id=1; int32 card=2; int32 attack=3; int32 hp=4;
   int32 flags=5; bool ready=6; int32 max_hp=7;
   int32 cooldown=8; bool location=9;
+  int32 dormant=10;
 }
 message HandSlot {
   int32 card=1; int32 instance=2; int32 cost=3; int32 attack=4; int32 health=5;
+  bool life_cost=6; bool temporary=7; int32 extra_flags=8; int32 inherited=9;
 }
 message Player {
   int32 faction=1; int32 hp=2; int32 mana=3; int32 crystals=4;
@@ -38,6 +40,7 @@ message Player {
   bool hero_attacked=23; bool frozen=24;
   int32 played=25; int32 overload=26; int32 locked=27;
   int32 hero_card=28; int32 power_cost=29; int32 swings=30;
+  bool immune=31;
 }
 message Event { string type=1; int32 source=2; int32 target=3; int32 value=4; }
 message View {

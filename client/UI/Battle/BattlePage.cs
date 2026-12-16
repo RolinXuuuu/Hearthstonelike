@@ -139,7 +139,9 @@ internal sealed partial class BattlePage
         int y=ours?593:60;
         var hero=ui.Hit(724,y,152,142);targets[side+1]=hero;hero.ButtonDown+=()=>input.Entity(side+1,hero,v);
         HeroHud(p,hero,y,BattleChecks.Highlight(v,side+1));
-        var power=cards[p.PowerId];
+        if(p.HeroCard!=0)ui.Hover(hero,cards[p.HeroCard]);
+        if(p.Immune)ui.Text("免疫",0,93,152,32,18,Gold,hero,face:ui.bold,outline:3);
+        var power=cards[p.PowerId] with {Cost=p.PowerCost};
         var moves=ours?BattleChecks.Moves(v,Kind.Power):[];
         var skill=ui.Hit(908,y+15,112,112);ui.Hover(skill,power);
         animation.Stage.BindPower(side,skill);
@@ -197,6 +199,7 @@ internal sealed partial class BattlePage
         ui.Stat("attack",u.Attack,19,132,48,parent).Name="Power";
         ui.Stat("heart",u.Hp,112,132,48,parent,u.Hp<u.MaxHp).Name="Hp";
         StatusIcons(u.Flags,parent);
+        if(u.Dormant>0)ui.Text($"休眠 {u.Dormant}",0,62,130,36,19,Gold,parent,face:ui.bold,outline:3);
     }
     void DrawHand(View v) {
         var p=v.Players[v.Side];int n=p.Hand.Count;
@@ -204,10 +207,18 @@ internal sealed partial class BattlePage
             var slot=i;var item=p.Hand[i];
             var card=cards[item.Card] with {Cost=item.Cost,Attack=item.Attack,Health=item.Health};
             var moves=BattleChecks.Moves(v,Kind.Play,slot);
+            var trade=BattleChecks.Moves(v,Kind.Trade,slot).SingleOrDefault();
             var (at,angle)=CardMotion.Fan(i,n);
             var b=ui.Hit(at.X,at.Y,159,224);
             hand.Add(i,b);b.RotationDegrees=angle;b.Name=$"Hand{item.Instance}";
             ui.Face(card,0,0,159,b,playable:moves.Count>0);ui.Hover(b,card,true);
+            if(trade!=null) {
+                var button=ui.Btn("交易 1",12,-37,91,36,()=>input.Submit(trade),true,17,b);
+                button.Name=$"Trade{item.Instance}";
+            }
+            var state=item.LifeCost?"生命支付":item.Temporary?"临时":item.Inherited>0?$"法强 +{item.Inherited*2}":
+                item.ExtraFlags switch {2=>"圣盾",512=>"吸血",32768=>"突袭",256=>"复生",128=>"风怒",_=>""};
+            if(state!="")ui.Text(state,3,24,153,29,17,item.LifeCost?Coral:Gold,b,face:ui.bold,outline:3);
             if((i==0 || i==n-1) && card.Keywords.Contains("OUTCAST")) {
                 ui.Plate(24,-29,76,32,Ink,b,9,3,false,Jade,lit:true);
                 ui.Text("流放",24,-29,76,32,17,Jade,b,face:ui.bold,outline:2);
