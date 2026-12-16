@@ -177,7 +177,8 @@ TEST(Production, SplashLocksTargetsBeforeDeaths) {
     ASSERT_TRUE(t.play(1102212,a)); EXPECT_EQ(t.me.hp,25); EXPECT_FALSE(t.s.find(a));
     ASSERT_TRUE(t.play(1121787,2)); EXPECT_EQ(t.me.hp,23); EXPECT_EQ(t.foe.hp,26);
     ASSERT_TRUE(t.play(1000064,2)); EXPECT_EQ(t.foe.hp,21); EXPECT_EQ(t.s.find(b)->hp,1);
-    ASSERT_TRUE(t.play(1000636)); EXPECT_EQ(t.foe.board.size(),1); EXPECT_TRUE(t.me.board.size()==1);
+    ASSERT_TRUE(t.play(1000636)); ASSERT_EQ(t.foe.board.size(),1); EXPECT_TRUE(t.me.board.empty());
+    EXPECT_EQ(t.foe.board.front().id,site); EXPECT_EQ(t.count("death"),4);
 }
 
 TEST(Production, SampleIsDistinctAndPulsesRetarget) {
@@ -479,7 +480,9 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
     const auto& b=library();
     int playable=0,blocked=0;
     for(const auto& [id,rule]:b.roster.cards) {
-        const auto& def=b.cards.at(id); SCOPED_TRACE(id); SCOPED_TRACE(def.name);
+        const auto& def=b.cards.at(id);
+        SCOPED_TRACE(id);
+        SCOPED_TRACE(def.name);
         Table t(def.faction?def.faction:1);
         t.add(t.me,1102228); t.add(t.me,1000048); t.add(t.me,1000648); t.add(t.me);
         t.add(t.foe); t.foe.board.back().attack=6; t.foe.board.back().hp=4;
