@@ -51,8 +51,30 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         break;
     }
     case ZoneOp::Destroy:
-        for(auto& u:foe.board) if(u.id==action.target) u.hp=0;
+        for(auto& owner:s.players) for(auto& u:owner.board) if(!u.location() && u.id==action.target) u.hp=0;
         break;
+    case ZoneOp::SetAttack:
+    case ZoneOp::SetHealth:
+    case ZoneOp::SwapStats: {
+        if(action.op==ZoneOp::SetHealth && (action.target==1 || action.target==2)) {
+            auto& hp=s.players[action.target-1].hp;
+            ev.push_back({"life_delta",hero,action.target,action.amount-hp});
+            hp=action.amount;
+            break;
+        }
+        for(auto& owner:s.players) for(auto& u:owner.board) if(u.id==action.target && !u.location()) {
+            const int atk=s.power(u.id),life=u.hp;
+            if(action.op!=ZoneOp::SetHealth) {
+                u.attack=action.op==ZoneOp::SwapStats?life:action.amount;
+                ev.push_back({"power_delta",hero,u.id,s.power(u.id)-atk});
+            }
+            if(action.op!=ZoneOp::SetAttack) {
+                u.maxHp=u.hp=action.op==ZoneOp::SwapStats?atk:action.amount;
+                ev.push_back({"life_delta",hero,u.id,u.hp-life});
+            }
+        }
+        break;
+    }
     case ZoneOp::DestroyRandom: {
         std::vector<Unit*> candidates;
         for(auto& u:foe.board) if(!u.location()) candidates.push_back(&u);

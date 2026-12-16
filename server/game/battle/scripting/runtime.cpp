@@ -27,13 +27,30 @@ struct Invocation {
     std::vector<Action>& result;
     int query(const std::string& key) const {
         const auto& p=state.players[skill.side];
-        if(key=="beast") return std::ranges::any_of(p.board,[](const Unit& u){return u.flags&Beast;});
+        if(key=="beast") return std::ranges::any_of(p.board,[&](const Unit& u){return b.cards.at(u.card).isRace("BEAST");});
+        if(key=="hero_attack") return state.power(leader(skill.side));
+        if(key=="weapon_attack") return p.weaponAttack;
+        if(key=="armor") return p.armor;
+        if(key=="hp") return p.hp;
+        if(key=="foe_hand") return int(state.players[1-skill.side].hand.size());
         if(key=="hand") return int(p.hand.size());
         if(key=="at_cap") return p.crystals>=manaCap;
         if(key=="combo") return p.played>1;
         if(key=="edge") return skill.edge;
         if(key=="corpses") return p.corpses;
         throw std::runtime_error("unknown skill query");
+    }
+    int inspect(Id id,const std::string& key) const {
+        const auto& own=state.players[skill.side];
+        if(key=="friendly") return id==leader(skill.side) || std::ranges::find(own.board,id,&Unit::id)!=own.board.end();
+        if(key=="power") return state.power(id);
+        const auto* u=state.find(id);
+        const auto* hero=(id==1 || id==2)?&state.players[id-1]:nullptr;
+        if(key=="frozen") return hero?hero->frozen:u && (u->flags&Frozen);
+        if(key=="life") return hero?hero->hp:u?u->hp:0;
+        if(key=="missing") return hero?hpCap-hero->hp:u?u->maxHp-u->hp:0;
+        if(key.starts_with("race:")) return u && b.cards.at(u->card).isRace(key.substr(5));
+        throw std::runtime_error("unknown entity query");
     }
     std::vector<int> allies() const {
         std::vector<int> ids;
@@ -63,6 +80,9 @@ struct Invocation {
         else if(op=="hand_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,0,n});
         else if(op=="steal") result.emplace_back(ZoneChange{side,ZoneOp::Steal,id});
         else if(op=="destroy") result.emplace_back(ZoneChange{side,ZoneOp::Destroy,id});
+        else if(op=="set_attack") result.emplace_back(ZoneChange{side,ZoneOp::SetAttack,id,n});
+        else if(op=="set_health") result.emplace_back(ZoneChange{side,ZoneOp::SetHealth,id,n});
+        else if(op=="swap") result.emplace_back(ZoneChange{side,ZoneOp::SwapStats,id});
         else if(op=="destroy_random") result.emplace_back(ZoneChange{side,ZoneOp::DestroyRandom});
         else if(op=="destroy_all") result.emplace_back(ZoneChange{side,ZoneOp::DestroyAll});
         else if(op=="heal") result.emplace_back(Heal{leader(side),n});
@@ -114,7 +134,7 @@ struct Invocation {
             }
             ask<ChooseCard>(n,0,std::move(options));
         } else {
-            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},{"windfury",Windfury}};
+            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},{"windfury",Windfury},{"charge",Charge}};
             result.emplace_back(Status{id,flags.at(op)});
         }
     }
@@ -123,7 +143,7 @@ struct Invocation {
 // All capabilities cross this boundary as primitives. The script cannot access
 // libraries, global tables, the engine object or the RNG implementation.
 constexpr auto prelude=R"lua(
-return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect, query)
+return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect, query, inspect)
     local _ENV <const> = nil
     local ctx = {source=source,target=target,foe=foe,self=3-foe,step=step,answer=answer,carry=carry}
     function ctx:restore(id,n) emit('restore',id,n) end
@@ -152,6 +172,12 @@ return function(emit, random, allies, prototype, source, target, foe, step, answ
     function ctx:area(scope,n) emit(scope,0,n) end
     function ctx:has_beast() return query('beast') ~= 0 end
     function ctx:hand_size() return query('hand') end
+    function ctx:resource(key) return query(key) end
+    function ctx:stat(id,key) return inspect(id,key) end
+    function ctx:has(id,key) return inspect(id,key) ~= 0 end
+    function ctx:set_attack(id,n) emit('set_attack',id,n) end
+    function ctx:set_health(id,n) emit('set_health',id,n) end
+    function ctx:swap(id) emit('swap',id,0) end
     function ctx:at_cap() return query('at_cap') ~= 0 end
     function ctx:combo() return query('combo') ~= 0 end
     function ctx:outcast() return query('edge') ~= 0 end
@@ -225,7 +251,8 @@ struct VM {
             [&call](int step,std::string a,std::string b){
                 if(a.size()>80 || b.size()>80 || call.result.size()>128) throw std::runtime_error("choice limit");
                 call.ask<ChooseOption>(step,0,{1,2},{std::move(a),std::move(b)});
-            },c.effect,[&call](std::string key){return call.query(key);});
+            },c.effect,[&call](std::string key){return call.query(key);},
+            [&call](int id,std::string key){return call.inspect(id,key);});
         if(!res.valid()) {
             sol::error e=res;
             throw std::runtime_error("card="+std::to_string(c.id)+" bundle="+hash+" "+e.what());

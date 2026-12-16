@@ -84,3 +84,83 @@ TEST(Production, HeroAttackExpiresAndArmorPersists) {
     EXPECT_EQ(t.me.armor,6); EXPECT_EQ(t.s.power(1),11);
     ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.me.armor,6); EXPECT_EQ(t.me.bonusAttack,0);
 }
+
+TEST(Production, DynamicTargetRules) {
+    Table t; auto guy=t.add(t.me),hidden=t.add(t.foe,1069654),site=t.add(t.foe,1111459);
+    EXPECT_FALSE(t.play(1001363,guy)); EXPECT_FALSE(t.play(1001367,guy));
+    EXPECT_FALSE(t.play(1001367,hidden)); EXPECT_FALSE(t.play(1001367,site));
+    auto wolf=t.add(t.me,1069668);
+    ASSERT_TRUE(t.play(1001363,guy)); EXPECT_FALSE(t.s.find(guy));
+    t.one(Status{wolf,Muted}); EXPECT_FALSE(t.play(1001003,hidden));
+    ASSERT_TRUE(t.play(1001003,wolf)); EXPECT_EQ(t.s.power(wolf),4); EXPECT_TRUE(t.s.find(wolf)->flags&Guard);
+    EXPECT_FALSE(t.play(1001108,wolf)); t.one(Damage{{{wolf,1}}});
+    ASSERT_TRUE(t.play(1001108,wolf)); EXPECT_EQ(t.s.find(wolf)->hp,6);
+    auto mummy=t.add(t.me,1102228);
+    EXPECT_FALSE(t.play(1086190,wolf)); ASSERT_TRUE(t.play(1086190,mummy)); EXPECT_EQ(t.s.power(mummy),3);
+    ASSERT_TRUE(t.play(1000443,mummy)); EXPECT_FALSE(t.s.find(mummy));
+    EXPECT_EQ(t.me.board.back().attack,t.b.cards.at(1000443).attack+2);
+    ASSERT_TRUE(t.play(1001367,t.me.board[t.me.board.size()-2].id));
+    Table z; auto small=z.add(z.foe,1000648);
+    ASSERT_TRUE(z.play(1000272,small)); EXPECT_EQ(z.me.board.back().id,small);
+    for(int i=0;i<4;++i) z.add(z.me);
+    small=z.add(z.foe,1000648); EXPECT_FALSE(z.play(1000272,small)); ASSERT_TRUE(z.play(1000272));
+    EXPECT_EQ(z.foe.board.size(),1);
+}
+
+TEST(Production, ConditionalDamageAndLiveResources) {
+    Table t; auto id=t.add(t.foe);
+    ASSERT_TRUE(t.play(1000172,id)); EXPECT_EQ(t.s.find(id)->hp,5);
+    ASSERT_TRUE(t.play(1052255,id)); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1000172,id)); EXPECT_FALSE(t.s.find(id));
+    ASSERT_TRUE(t.play(1000172,2)); ASSERT_TRUE(t.play(1000172,2)); EXPECT_EQ(t.foe.hp,26);
+    t.me.hp=13; ASSERT_TRUE(t.play(1000804,2)); EXPECT_EQ(t.foe.hp,22);
+    t.me.hp=12; ASSERT_TRUE(t.play(1000804,2)); EXPECT_EQ(t.foe.hp,16);
+    t.me.armor=3; t.me.bonusAttack=1; id=t.add(t.foe);
+    ASSERT_TRUE(t.play(1000546,id)); EXPECT_EQ(t.me.armor,3); EXPECT_EQ(t.s.find(id)->hp,2);
+    ASSERT_TRUE(t.play(1000481,id)); EXPECT_EQ(t.s.find(id)->hp,1);
+    ASSERT_TRUE(t.play(1126889,id)); EXPECT_FALSE(t.s.find(id));
+    EXPECT_FALSE(t.play(1058494,2)); ASSERT_TRUE(t.play(1058494));
+    ASSERT_TRUE(t.act({Move::Attack,1,2})); ASSERT_TRUE(t.play(1058494,2)); EXPECT_EQ(t.foe.hp,11);
+    EXPECT_FALSE(t.play(1066854,2)); t.one(Gain{0,Resource::Equip,9002});
+    ASSERT_TRUE(t.play(1066854,2)); EXPECT_EQ(t.foe.hp,9);
+    ASSERT_TRUE(t.play(1069677)); EXPECT_EQ(t.me.board.back().attack,t.b.cards.at(1069677).attack+1);
+    ASSERT_TRUE(t.play(1113183,1)); EXPECT_EQ(t.me.hp,20);
+    ASSERT_TRUE(t.play(1113183,2)); EXPECT_EQ(t.foe.hp,1);
+}
+
+TEST(Production, SetSwapAndScale) {
+    Table t; auto id=t.add(t.foe); t.foe.board.front().hp=3;
+    ASSERT_TRUE(t.play(1001361,id)); EXPECT_EQ(t.s.find(id)->hp,6); EXPECT_EQ(t.s.find(id)->maxHp,8);
+    ASSERT_TRUE(t.play(1000376,id)); EXPECT_EQ(t.s.power(id),6);
+    ASSERT_TRUE(t.play(1001522,id)); EXPECT_EQ(t.s.power(id),12);
+    ASSERT_TRUE(t.play(1069661,id)); EXPECT_EQ(t.s.find(id)->hp,12); EXPECT_EQ(t.s.power(id),6);
+    ASSERT_TRUE(t.play(1000141,id)); EXPECT_EQ(t.s.find(id)->maxHp,1);
+    ASSERT_TRUE(t.play(1001167,id)); EXPECT_EQ(t.s.power(id),1);
+    auto ally=t.add(t.me);
+    EXPECT_FALSE(t.play(1001167,ally)); ASSERT_TRUE(t.play(1000854,ally)); EXPECT_EQ(t.s.power(ally),1);
+    t.me.armor=4; EXPECT_FALSE(t.play(1000581,ally)); ASSERT_TRUE(t.play(1000581,1));
+    EXPECT_EQ(t.me.hp,15); EXPECT_EQ(t.me.armor,4);
+    ASSERT_TRUE(t.play(1069661,t.add(t.foe,9004))); EXPECT_EQ(t.foe.board.size(),1);
+    ASSERT_TRUE(t.play(1000090)); ally=t.me.board.back().id;
+    EXPECT_FALSE(t.act({Move::Attack,ally,2})); ASSERT_TRUE(t.play(1000344,ally));
+    ASSERT_TRUE(t.act({Move::Attack,ally,2})); EXPECT_EQ(t.foe.hp,24);
+    ASSERT_TRUE(t.play(1000344,ally)); EXPECT_FALSE(t.act({Move::Attack,ally,2}));
+}
+
+TEST(Production, ConditionalBuffsAndSacrifice) {
+    Table t(11); auto demon=t.add(t.me,1000048),other=t.add(t.foe,1000048);
+    ASSERT_TRUE(t.play(1000268,demon)); EXPECT_EQ(t.s.power(demon),3);
+    ASSERT_TRUE(t.play(1000268,demon)); EXPECT_EQ(t.s.power(demon),7);
+    ASSERT_TRUE(t.play(1001142,demon)); EXPECT_EQ(t.s.find(demon)->hp,5);
+    ASSERT_TRUE(t.play(1001142,other)); EXPECT_EQ(t.s.find(other)->hp,1);
+    t.me.hp=10; EXPECT_FALSE(t.play(1000163,other)); ASSERT_TRUE(t.play(1000163,demon));
+    EXPECT_EQ(t.me.hp,15); EXPECT_EQ(t.me.corpses,1);
+    ASSERT_TRUE(t.play(1113189)); EXPECT_EQ(t.me.corpses,0); EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1113189).health+2);
+    ASSERT_TRUE(t.play(1113189)); EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1113189).health);
+    t.add(t.me,1111459); ASSERT_TRUE(t.play(1000496)); EXPECT_EQ(t.me.board.back().attack,t.b.cards.at(1000496).attack+2);
+    ASSERT_TRUE(t.play(1076325,0,-1,{9001,9001})); EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1076325).health+2);
+    ASSERT_TRUE(t.play(1069617,other)); EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1069617).health+1);
+    ASSERT_TRUE(t.play(1129221,t.add(t.foe))); EXPECT_EQ(t.me.hp,10);
+    ASSERT_TRUE(t.play(1069634,t.me.board.front().id)); EXPECT_EQ(t.me.hp,13);
+    ASSERT_TRUE(t.play(1113196,t.add(t.foe))); EXPECT_EQ(t.me.hp,10);
+}

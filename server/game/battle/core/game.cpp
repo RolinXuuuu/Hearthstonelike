@@ -198,13 +198,29 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     auto targets=[&](Move m,int from,const std::string& rule) {
         if(rule=="none" || (rule=="requiresAlly" && std::ranges::any_of(p.board,[](const Unit& u){return !u.location();})))
             out.push_back({m,from});
-        if(rule=="enemy" || rule=="character") out.push_back({m,from,leader(1-side)});
-        if(rule=="friendly" || rule=="character") out.push_back({m,from,leader(side)});
-        if(rule=="unit" || rule=="ally" || rule=="friendly" || rule=="character" || rule=="unhurtUnit")
-            for(auto& u:p.board) if(!u.location() && (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
-        if(rule=="enemy" || rule=="unit" || rule=="foeUnit" || rule=="character" || rule=="woundedFoe" || rule=="unhurtUnit")
-            for(auto& u:enemy.board) if(!(u.flags&(Hidden|Location)) && (rule!="woundedFoe" || u.hp<u.maxHp) &&
-                (rule!="unhurtUnit" || u.hp==u.maxHp)) out.push_back({m,from,u.id});
+        if(rule=="none" || rule=="requiresAlly") return;
+        if(rule=="enemy" || rule=="character" || rule=="hero") out.push_back({m,from,leader(1-side)});
+        if(rule=="friendly" || rule=="character" || rule=="hero") out.push_back({m,from,leader(side)});
+        auto accepts=[&](const Unit& u,bool own) {
+            if(u.location() || (!own && (u.flags&Hidden))) return false;
+            if(rule=="unit" || rule=="character") return true;
+            if(rule=="ally" || rule=="friendly") return own;
+            if(rule=="enemy" || rule=="foeUnit") return !own;
+            if(rule=="woundedFoe") return !own && u.hp<u.maxHp;
+            if(rule=="woundedUnit") return u.hp<u.maxHp;
+            if(rule=="unhurtUnit") return u.hp==u.maxHp;
+            if(rule=="smallFoe") return !own && s.power(u.id)<=2 && p.board.size()+1<fieldCap;
+            if(rule=="weakUnit") return s.power(u.id)<=3;
+            if(rule=="strongUnit") return s.power(u.id)>=5;
+            const auto& card=b.cards.at(u.card);
+            if(rule=="murloc") return card.isRace("MURLOC");
+            if(rule=="ownUndead") return own && card.isRace("UNDEAD");
+            if(rule=="ownDemon") return own && card.isRace("DEMON");
+            if(rule=="ownBeast") return own && card.isRace("BEAST");
+            return false;
+        };
+        for(auto& u:p.board) if(accepts(u,true)) out.push_back({m,from,u.id});
+        for(auto& u:enemy.board) if(accepts(u,false)) out.push_back({m,from,u.id});
     };
     for(int i=0;i<int(p.hand.size());++i) {
         const auto& slot=p.hand[i];
@@ -214,7 +230,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
-        targets(Move::Play,i,card.kind=="location"?"none":card.target);
+        const bool inactive=(card.effect=="if_equipped" && !p.weapon) || (card.effect=="if_attacked" && !p.attacked);
+        targets(Move::Play,i,card.kind=="location" || inactive?"none":card.target);
         if(out.size()==start && card.trigger=="battlecry" && card.kind=="unit")
             out.push_back({Move::Play,i});
         const auto stop=out.size();
@@ -372,6 +389,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         auto& c=b.cards.at(u->card);
                         u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
                     } else u->flags|=op.flag;
+                    if(op.flag==Charge && !u->attacks) u->ready=true;
                     if(u->attacks==1) u->ready=bool(u->flags&Windfury);
                 }
             } else if constexpr(std::is_same_v<T,Aura>) {

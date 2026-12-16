@@ -32,7 +32,8 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     auto rules=Json::parse(read(root/"config/rules.json"));
     for(const auto& c:rules.at("extras")) rows.push_back(c);
     std::set<std::string> names;
-    const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit"};
+    const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit",
+        "woundedUnit","weakUnit","strongUnit","smallFoe","hero","ownBeast","ownUndead","ownDemon","murloc"};
     const std::set<std::string> triggers{"enter","play","start","end","ambush","death","battlecry","enterDeath","counter","defend"};
     const std::set<std::string> kinds{"unit","spell","secret","relic","power","weapon","location","hero"};
     for(const auto& row:rows) {
@@ -51,7 +52,8 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         if(c.effect=="wounded_three") c.flags|=Enraged;
         for(const auto& tag:row.value("keywords",std::vector<std::string>{}))
             if(flags.contains(tag)) c.flags|=flags.at(tag);
-        for(const auto& race:row.value("races",std::vector<std::string>{})) if(race=="BEAST") c.flags|=Beast;
+        c.races=row.value("races",std::vector<std::string>{});
+        if(c.isRace("BEAST")) c.flags|=Beast;
         if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
            c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||
            ((c.kind=="unit" || c.kind=="location") && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||

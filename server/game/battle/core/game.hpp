@@ -38,6 +38,11 @@ struct Card {
     int faction{}, cost{}, attack{}, health{}, value{}, count{};
     std::string effect;
     int flags{}, overload{};
+    std::vector<std::string> races;
+    bool isRace(const std::string& name) const {
+        for(const auto& race:races) if(race==name || race=="ALL") return true;
+        return false;
+    }
 };
 struct Bundle {
     std::map<Id,Card> cards;
@@ -128,7 +133,8 @@ struct Advance { Phase phase; FIELDS(phase) };
 enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
 struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
 struct Expire { int side; FIELDS(side) };
-enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll };
+enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll,
+                    SetAttack, SetHealth, SwapStats };
 struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
