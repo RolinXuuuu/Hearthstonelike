@@ -113,10 +113,11 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             pick.MouseExited+=()=>pick.Modulate=Colors.White;
         }
     }
-    void Grid() {
+    void Grid(int changed=0) {
         ui.HidePreview();int scroll=GodotObject.IsInstanceValid(library)?library!.ScrollVertical:0;
         if(grid!=null) {grid.Hide();grid.QueueFree();}
         grid=ui.Group(0,0,1600,900);
+        var drag=DeckDrag.Attach(ui,grid);
         ui.Btn("实战牌",396,25,138,53,()=>Filter(query with{Live=true}),query.Live==true,19,grid);
         ui.Btn("全卡池",537,25,138,53,()=>Filter(query with{Live=null}),query.Live==null,19,grid);
         var pool=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0).ToList();
@@ -140,10 +141,12 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         offset=Math.Clamp(offset,0,Math.Max(0,(result.Count-1)/size*size));
         foreach(var (c,k) in result.Skip(offset).Take(size).Select((c,k)=>(c,k))) {
             int count=draft.Cards.Count(id=>id==c.Id);
-            var b=ui.Hit(52+211*(k%5),188+292*(k/5),183,259,()=>{
-                if(draft.Add(c,book)){ui.Sound("select");Grid();}
+            var b=ui.Hit(52+211*(k%5),188+292*(k/5),183,259,parent:grid);
+            b.Name=$"Library{c.Id}";
+            drag.Bind(b,c,false,()=>draft.AddError(c,book),()=>{
+                if(draft.Add(c,book)){ui.Sound("select");Grid(c.Id);}
                 else ui.Notify(draft.AddError(c,book)!);
-            },grid);
+            });
             ui.Face(c,0,0,183,b,count);ui.Hover(b,c);
             if(!c.Implemented) {
                 ui.Plate(40,78,103,32,Ink,b,5,2,false,Brass);
@@ -164,17 +167,26 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             ui.Text(i==7?"7+":$"{i}",x,238,38,26,17,Dim,grid,face:ui.digits);
         }
         library=ui.Put(new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled},1154,277,419,447,grid);
+        library.Name="DeckList";
         var list=new VBoxContainer{CustomMinimumSize=new(398,0)};library.AddChild(list);
         list.AddThemeConstantOverride("separation",3);
         foreach(var g in draft.Cards.GroupBy(x=>x).OrderBy(g=>book.Cards.GetValueOrDefault(g.Key)?.Cost??-1).ThenBy(g=>g.Key)) {
             var c=book.Cards.GetValueOrDefault(g.Key);
-            var row=ui.Hit(0,0,398,44,()=>{draft.Cards.Remove(g.Key);ui.Sound("tab_in");Grid();},list);row.CustomMinimumSize=new(398,44);
+            void Remove(){if(draft.Cards.Remove(g.Key)){ui.Sound("tab_in");Grid(g.Key);}}
+            var row=ui.Hit(0,0,398,44,parent:list);row.CustomMinimumSize=new(398,44);
+            row.Name=$"DeckRow{g.Key}";
+            if(c==null)row.Pressed+=Remove;
+            else drag.Bind(row,c,true,()=>null,Remove);
             ui.Plate(0,0,398,44,Suit(c?.Faction??0),row,6,2);
             if(c!=null) {ui.Art($"Art/{c.Id}",48,2,40,40,row);ui.Hover(row,c);}
             ui.Stat("energy",c?.Cost??0,22,22,38,row);
             ui.Text(c?.Name??$"失效卡牌 {g.Key}",102,0,184,43,18,c!=null&&c.Implemented&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
             ui.Text($"× {g.Count()}",291,0,52,44,18,Gold,row,face:ui.digits);ui.Icon("minus",357,11,22,row);
             row.MouseEntered+=()=>row.Modulate=new Color(1.28f,1.23f,1.17f);row.MouseExited+=()=>row.Modulate=Colors.White;
+            if(g.Key==changed) {
+                var flash=ui.RectAt(0,0,398,44,new Color(Gold,.48f),row);
+                flash.CreateTween().TweenProperty(flash,"modulate:a",0,.36);
+            }
         }
         library.SetDeferred(ScrollContainer.PropertyName.ScrollVertical,scroll);
         bool valid=draft.Playable(book);
