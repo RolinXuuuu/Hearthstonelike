@@ -17,8 +17,10 @@ void strike(State& s,const Bundle&,Combat op,Events& ev,std::vector<Action>& out
     auto it=std::ranges::find(p.board,op.source,&Unit::id);
     auto target=s.find(op.target);
     if(it==p.board.end() || it->absent() || (op.target>2 && (!target || target->absent()))) return;
-    const bool automatic=op.rounds!=0;
+    const bool automatic=op.mode!=AttackMode::Normal;
     if(automatic && (it->flags&(Frozen|Pacifist) || s.power(it->id)<=0)) return;
+    if(op.mode==AttackMode::Duel && (!target || (target->flags&Immune) ||
+       (target->hp==1 && !(target->flags&Shield) && s.players[1-op.side].lastStand))) return;
     if(automatic) {
         it->flags&=~Hidden;
         ev.push_back({"attack",it->id,op.target});
@@ -45,7 +47,6 @@ void strike(State& s,const Bundle&,Combat op,Events& ev,std::vector<Action>& out
         }
     }
     out.emplace_back(std::move(batch));
-    if(op.rounds>1) out.emplace_back(Combat{op.side,op.source,op.target,op.rounds-1});
 }
 
 void afterStrike(State& s,const Damage& hit,std::vector<Action>& out) {
@@ -55,7 +56,7 @@ void afterStrike(State& s,const Damage& hit,std::vector<Action>& out) {
     auto attacker=std::ranges::find(p.board,hit.attacker,&Unit::id);
     if(hit.attacker<=2) {
         for(auto& u:p.board) if(u.card==1066176 && !(u.flags&Muted) && u.hp>0)
-            out.emplace_back(Combat{hit.owner,u.id,target,1});
+            out.emplace_back(Combat{hit.owner,u.id,target,AttackMode::Forced});
     } else if(attacker!=p.board.end()) {
         if(beside(p,attacker->id,1127407,true)) out.emplace_back(AddCard{hit.owner,1069625});
         if(victim && victim->hp<=0 && attacker->hp>0 && !(attacker->flags&Muted)) {

@@ -425,6 +425,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 s.queue=std::move(deferred);
             } else if constexpr(std::is_same_v<T,Combat>) {
                 strike(s,b,op,ev,children);
+                // A duel repeats at the same depth, after all consequences of the
+                // previous exchange. Global action limits still apply.
+                if(op.mode==AttackMode::Duel && !children.empty()) s.queue.push_back({op,depth});
             } else if constexpr(std::is_same_v<T,Damage>) {
                 std::array<int,2> healing{};
                 for(size_t hit=0;hit<op.hits.size();++hit) {

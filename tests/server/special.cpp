@@ -142,6 +142,16 @@ TEST(Special, ForcedAttackAndTemporaryAuras) {
     Table w; w.add(w.me,1000009); w.add(w.me,1000237); w.me.faction=5;
     ASSERT_TRUE(w.act({Move::Power,0,2})); EXPECT_EQ(w.foe.hp,26);
 }
+TEST(Special, DuelRunsPastFortyEightStrikesButStopsAtTheOriginalInstance) {
+    Table t; auto defender=t.add(t.foe,1102228);
+    auto& victim=t.foe.board[0]; victim.attack=0; victim.hp=victim.maxHp=80; victim.flags|=Shield;
+    ASSERT_TRUE(t.play(1127474,defender)); EXPECT_EQ(t.count("attack"),81);
+    ASSERT_EQ(t.foe.board.size(),1); EXPECT_NE(t.foe.board.front().id,defender);
+    EXPECT_EQ(t.foe.board.front().hp,1); EXPECT_FALSE(t.foe.board.front().flags&Reborn);
+    EXPECT_TRUE(t.s.queue.empty()); EXPECT_EQ(t.me.board[0].hp,10);
+    Table z; auto counter=z.add(z.foe); ASSERT_TRUE(z.play(1127474,counter));
+    EXPECT_TRUE(z.me.board.empty()); EXPECT_EQ(z.count("attack"),3); EXPECT_EQ(z.s.find(counter)->hp,2);
+}
 TEST(Special, ResumedEffectsUseTheSameMagicModifiersAsDirectCasts) {
     Table t; t.add(t.me,1000009); t.add(t.me,1069655);
     ASSERT_TRUE(t.play(1076289)); ASSERT_TRUE(answer(t,1)); ASSERT_TRUE(answer(t,2));

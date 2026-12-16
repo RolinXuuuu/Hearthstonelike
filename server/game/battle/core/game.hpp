@@ -226,7 +226,8 @@ struct ZoneChange {
 struct Mechanic { Skill skill; FIELDS(skill) };
 enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation, TradeIn };
 struct Reaction { Timing timing; int side; Id subject; FIELDS(timing,side,subject) };
-struct Combat { int side; Id source,target; int rounds{}; FIELDS(side,source,target,rounds) };
+enum class AttackMode : uint8_t { Normal, Forced, Duel };
+struct Combat { int side; Id source,target; AttackMode mode{}; FIELDS(side,source,target,mode) };
 struct FreePlay { int side; Id card; FIELDS(side,card) };
 using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction,Combat,FreePlay>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
