@@ -55,7 +55,11 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
     if(card.script=="legacy") return resolveLegacy(s,b,k,ev,out);
-    if(e=="duel") {
+    if(e=="bananas") {
+        for(int i=0;i<2;++i) out.emplace_back(AddCard{1-side,9358});
+    } else if(e=="chords") {
+        for(int i:{side,1-side}) out.emplace_back(AddCard{i,card.offers[s.random(uint32_t(card.offers.size()))]});
+    } else if(e=="duel") {
         if(k.target) out.emplace_back(Combat{side,k.source,k.target,48});
     } else if(e=="challenge") {
         for(auto& u:foe.board) if(!u.absent()) out.emplace_back(Combat{1-side,u.id,k.source,1});

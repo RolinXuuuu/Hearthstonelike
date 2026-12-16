@@ -1,4 +1,12 @@
 {
+  "动物伙伴": {"script":"special","effect":"companion","outputs":{"summon":[9350,9351,9352]}},
+  "兽群呼唤": {"script":"special","effect":"companions","outputs":{"summon":[9350,9351,9352]}},
+  "初始之火": {"script":"special","effect":"fire_chain","target":"unit","value":2,"outputs":{"gain":[9359]}},
+  "穆克拉": {"script":"special","effect":"bananas","outputs":{"gain":[9358]}},
+  "格尔宾·梅卡托克": {"script":"special","effect":"invent","outputs":{"summon":[9360,9361,9362,9363]}},
+  "伊瑟拉": {"script":"special","trigger":"end","effect":"dream_pair","outputs":{"gain":[9353,9354,9355,9356,9357]}},
+  "沉睡者伊瑟拉": {"script":"special","effect":"dreams","outputs":{"gain":[9353,9354,9355,9356,9357]}},
+  "精英牛头人酋长": {"script":"special","effect":"chords","outputs":{"gain":[9365,9366,9367]}},
   "智慧祝福": {"script":"sequence","effect":"wisdom","target":"unit"},
   "十字军光环": {"script":"sequence","effect":"crusade"},
   "战槌挑战者": {"script":"sequence","effect":"duel","target":"foeUnit"},
