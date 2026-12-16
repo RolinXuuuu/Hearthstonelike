@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -60,6 +61,7 @@ struct Bundle {
     std::map<std::string,std::string> scripts;
     std::string hash;
     Roster roster;
+    std::set<Id> core;
     const Card& power(int hero) const {return cards.at(roster.heroes.at(hero).power);}
     std::array<Deck,2> presets(int left,int right) const {
         return {roster.heroes.at(left).deck,roster.heroes.at(right).deck};
@@ -129,6 +131,8 @@ struct Player {
     bool healed{},heroHealed{},freeDemon{};
     Deck inserted;
     Deck crusades;
+    bool signature{},beastTurn{},beastLast{};
+    Id lastDraw{};
     bool invulnerable() const {return immune || has(1126887);}
     bool paysLife(const HandCard& h) const {return h.blood || (h.card==1117395 && heroHealed);}
     void insert(int index,Id id,bool generated=true);
@@ -143,7 +147,7 @@ struct Player {
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
            armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
            swings,powerTax,heroCard,powerOverride,soulbound,immune,undeadTurn,lastPlayed,previousSpells,spells,returns,grave,fallen,
-           inheritance,endBurn,recruits,healed,heroHealed,freeDemon,inserted,crusades)
+           inheritance,endBurn,recruits,healed,heroHealed,freeDemon,inserted,crusades,signature,beastTurn,beastLast,lastDraw)
 };
 struct Skill {
     int side{};
@@ -223,7 +227,8 @@ struct Mechanic { Skill skill; FIELDS(skill) };
 enum class Timing { PlayedUnit, PlayedSpell, Third, Death, Retaliation, TradeIn };
 struct Reaction { Timing timing; int side; Id subject; FIELDS(timing,side,subject) };
 struct Combat { int side; Id source,target; int rounds{}; FIELDS(side,source,target,rounds) };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction,Combat>;
+struct FreePlay { int side; Id card; FIELDS(side,card) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction,Combat,FreePlay>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -283,4 +288,5 @@ void refreshAuras(State&,const Bundle&);
 void shieldLost(State&,const Bundle&,Id);
 void strike(State&,const Bundle&,Combat,Events&,std::vector<Action>&);
 void afterStrike(State&,const Damage&,std::vector<Action>&);
+void special(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 }

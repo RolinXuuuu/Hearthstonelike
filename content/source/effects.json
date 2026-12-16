@@ -1,4 +1,13 @@
 {
+  "神圣愤怒": {"script":"special","effect":"holy_wrath","target":"unit"},
+  "无面操纵者": {"script":"special","effect":"faceless","target":"unit"},
+  "虚空恐魔": {"script":"special","effect":"devour"},
+  "报警机器人": {"script":"special","trigger":"start","effect":"swap_bot"},
+  "高阶女巫维洛": {"script":"special","effect":"demon_pair"},
+  "哈斯·石酒": {"script":"special","effect":"signature"},
+  "展馆茶杯": {"script":"special","effect":"tea"},
+  "具象炉石": {"script":"special","effect":"pack"},
+  "女巫森林灰熊": {"script":"special","effect":"grizzly"},
   "动物伙伴": {"script":"special","effect":"companion","outputs":{"summon":[9350,9351,9352]}},
   "兽群呼唤": {"script":"special","effect":"companions","outputs":{"summon":[9350,9351,9352]}},
   "初始之火": {"script":"special","effect":"fire_chain","target":"unit","value":2,"outputs":{"gain":[9359]}},

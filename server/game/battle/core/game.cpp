@@ -96,15 +96,15 @@ Id reveal(State& s,const Bundle& b,int owner,const std::string& trigger,Id targe
     ev.push_back({"reveal",leader(owner),target,card});
     return card;
 }
-void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
+void execute(State& s,const Bundle& b,int side,Command c,Events& ev,Id freeCard=0) {
     auto& p=s.players[side];
     auto schedule=[&](const std::string& window,Id subject,Id card=0) {
         std::vector<Action> reactions;
         notify(s,b,reactions,window,side,subject,card);
         for(auto it=reactions.rbegin();it!=reactions.rend();++it) push(s,std::move(*it));
     };
-    if(!s.prompt()) { s.steps=0; s.births=0; }
-    if(c.target && (c.kind==Move::Play || c.kind==Move::Attack || c.kind==Move::Power) &&
+    if(!freeCard && !s.prompt()) { s.steps=0; s.births=0; }
+    if(!freeCard && c.target && (c.kind==Move::Play || c.kind==Move::Attack || c.kind==Move::Power) &&
         (p.has(1130320) || s.players[1-side].has(1130320))) {
         Deck ids;
         if(c.kind==Move::Attack) {
@@ -128,15 +128,16 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         break;
     }
     case Move::Play: {
-        const auto slot=p.hand.at(c.source);
+        const auto slot=freeCard?HandCard{freeCard}:p.hand.at(c.source);
         const Card& card=b.cards.at(slot.card);
-        const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
-        const int price=s.cost(b,side,c.source);
+        const bool edge=!freeCard && (c.source==0 || c.source==int(p.hand.size())-1);
+        const int price=freeCard?0:s.cost(b,side,c.source);
         if(p.paysLife(slot)) {p.hp-=price; ev.push_back({"life_cost",leader(side),0,price});}
         else p.mana-=price;
         ++p.played;
         p.lastPlayed=card.id;
-        p.hand.erase(p.hand.begin()+c.source);
+        if(card.isRace("BEAST")) p.beastTurn=true;
+        if(!freeCard) p.hand.erase(p.hand.begin()+c.source);
         const bool spell=card.kind=="spell" || card.kind=="secret";
         if(spell) p.prices.spell=0;
         if(card.kind=="secret") p.prices.secretFree=false;
@@ -240,6 +241,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         break;
     }
     }
+    if(freeCard) return;
     resolve(s,b,ev);
     ++s.version;
 }
@@ -382,7 +384,19 @@ void resolve(State& s,const Bundle& b,Events& ev) {
         if(++s.steps>512 || depth>64) throw std::runtime_error("resolution budget exceeded");
         std::vector<Action> children;
         std::visit([&]<class T>(const T& op) {
-            if constexpr(std::is_same_v<T,Combat>) {
+            if constexpr(std::is_same_v<T,FreePlay>) {
+                State view=s;
+                auto& owner=view.players[op.side];
+                owner.hand={{op.card,1,1000}};
+                auto moves=legal(view,b,op.side);
+                std::erase_if(moves,[](auto& cmd){return cmd.kind!=Move::Play;});
+                if(moves.empty()) return;
+                auto deferred=std::move(s.queue); s.queue.clear();
+                execute(s,b,op.side,moves[s.random(uint32_t(moves.size()))],ev,op.card);
+                if(s.phase==Phase::Finished) return;
+                for(auto it=s.queue.rbegin();it!=s.queue.rend();++it) children.push_back(std::move(it->action));
+                s.queue=std::move(deferred);
+            } else if constexpr(std::is_same_v<T,Combat>) {
                 strike(s,b,op,ev,children);
             } else if constexpr(std::is_same_v<T,Damage>) {
                 std::array<int,2> healing{};
@@ -549,6 +563,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Draw>) {
                 auto& p=s.players.at(op.side);
+                p.lastDraw=p.deck.empty()?0:p.deck.back();
                 if(p.deck.empty()) children.emplace_back(Damage{{{leader(op.side),++p.fatigue}}});
                 else if(p.deck.back()==9341 || p.deck.back()==9343) {
                     const auto id=p.deck.back(); p.remove(int(p.deck.size())-1);
@@ -681,6 +696,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.locked=std::min(p.crystals,std::exchange(p.overload,0));
                     p.mana=p.crystals-p.locked;
                     p.played=0;
+                    p.beastLast=std::exchange(p.beastTurn,false);
                     for(auto& seat:s.players) seat.fallen.clear();
                     p.previousSpells=std::move(p.spells); p.spells.clear();
                     for(auto card:p.returns) children.emplace_back(AddCard{s.active,card});

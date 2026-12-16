@@ -55,6 +55,7 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
     if(card.script=="offers") return discover(s,b,k,out);
     if(card.script=="decisions") return chooseEffect(s,b,k,out);
     if(card.script=="legacy") return resolveLegacy(s,b,k,ev,out);
+    if(card.script=="special" && e!="bananas" && e!="chords") return special(s,b,k,ev,out);
     if(e=="bananas") {
         for(int i=0;i<2;++i) out.emplace_back(AddCard{1-side,9358});
     } else if(e=="chords") {

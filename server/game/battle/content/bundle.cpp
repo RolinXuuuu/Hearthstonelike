@@ -46,6 +46,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         GET(trigger); GET(script); GET(target); GET(value); GET(count); GET(art);
 #undef GET
         c.effect=row.value("effect","");
+        if(row.value("core",false)) b->core.insert(c.id);
         if(c.kind=="location") c.flags|=Location;
         c.overload=row.value("overload",0);
         static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},

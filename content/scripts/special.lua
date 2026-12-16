@@ -3,7 +3,8 @@ return {resolve = function(ctx,p)
     local function buff(id,n)
         ctx:modify_attack(id,n); ctx:modify_life(id,n)
     end
-    if e == 'companions' then
+    if e == 'holy_wrath' and ctx.step==0 then ctx:draw(1); ctx:resume(1)
+    elseif e == 'companions' then
         for i=9350,9352 do ctx:summon(i) end
     elseif e == 'companion' then ctx:summon(ctx:sample({9350,9351,9352},1)[1])
     elseif e == 'invent' then ctx:summon(ctx:sample({9360,9361,9362,9363},1)[1])

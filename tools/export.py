@@ -98,6 +98,8 @@ def compile_cards():
                       {'implemented': row['script'] != 'pending'})
         if source:
             public[-1].update(pack=source['pack'], artist=artist)
+            if source['pack'] == 'core':
+                row['core'] = True
         battle.append(row)
     add_links(battle, public)
     return classes, battle[:len(cards)], battle[len(cards):], public
