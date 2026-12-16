@@ -115,6 +115,11 @@ struct Damage {
     FIELDS(hits,drain,counterDrain,harvest)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
+enum class Pool { Enemies, FoeUnits, Others, Injured };
+struct Pulse {
+    int side; Pool pool; int amount; Id exclude{}, drain{};
+    FIELDS(side,pool,amount,exclude,drain)
+};
 struct Draw { int side; FIELDS(side) };
 struct Summon {
     int side; Id card, target; bool enter;
@@ -139,7 +144,7 @@ struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
 };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange>;
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;

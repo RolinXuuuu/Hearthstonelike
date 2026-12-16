@@ -52,9 +52,18 @@ struct Invocation {
         if(key.starts_with("race:")) return u && b.cards.at(u->card).isRace(key.substr(5));
         throw std::runtime_error("unknown entity query");
     }
-    std::vector<int> allies() const {
+    std::vector<int> units(const std::string& scope,Id anchor=0) const {
         std::vector<int> ids;
-        for(auto& u:state.players[skill.side].board) if(!u.location()) ids.push_back(u.id);
+        for(int seat:{skill.side,1-skill.side}) {
+            if((scope=="own" && seat!=skill.side) || (scope=="foe" && seat==skill.side)) continue;
+            const auto& board=state.players[seat].board;
+            for(int i=0;i<int(board.size());++i) {
+                if(board[i].location()) continue;
+                if(scope=="adjacent" && !(i>0 && board[i-1].id==anchor) &&
+                   !(i+1<int(board.size()) && board[i+1].id==anchor)) continue;
+                ids.push_back(board[i].id);
+            }
+        }
         return ids;
     }
     template<class T> void ask(int step,int carry,std::vector<int> options,std::vector<std::string> labels={}) {
@@ -72,6 +81,21 @@ struct Invocation {
             return n+int(std::ranges::count_if(state.players[side].board,[](const Unit& u){return u.flags&SpellPower;}));
         };
         if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
+        else if(op=="batch_hit") {
+            if(result.empty() || !std::holds_alternative<Damage>(result.back()))
+                result.emplace_back(Damage{{},card.flags&LifeSteal?leader(side):0});
+            auto& batch=std::get<Damage>(result.back());
+            if(batch.hits.size()>=2*fieldCap+2) throw std::runtime_error("target budget");
+            batch.hits.emplace_back(id,damage());
+        } else if(op=="missiles" || op=="unit_missiles" || op=="bombs" || op=="rain" || op=="random_foe" || op=="random_unit") {
+            const bool single=op=="random_foe" || op=="random_unit";
+            const Pool pool=op=="bombs"?Pool::Others:op=="rain"?Pool::Injured:
+                (op=="unit_missiles" || op=="random_unit")?Pool::FoeUnits:Pool::Enemies;
+            const int count=single?1:op=="rain"?n:damage();
+            if(count>64 || result.size()+count>128) throw std::runtime_error("pulse budget");
+            for(int i=0;i<count;++i) result.emplace_back(Pulse{side,pool,single?damage():1,
+                pool==Pool::Others?skill.source:0,card.flags&LifeSteal?leader(side):0});
+        }
         else if(op=="harvest") result.emplace_back(Damage{{{id,damage()}},0,-1,leader(side)});
         else if(op=="spend") result.emplace_back(Gain{side,Resource::Corpses,-n});
         else if(op=="bounce") result.emplace_back(ZoneChange{side,ZoneOp::Bounce,id,n});
@@ -123,7 +147,7 @@ struct Invocation {
             if(!b.cards.contains(n) || b.cards.at(n).kind=="power" || b.cards.at(n).script=="pending")
                 throw std::runtime_error("invalid generated card");
             result.emplace_back(AddCard{side,n});
-        } else if(op=="target") ask<ChooseTarget>(n,id,allies());
+        } else if(op=="target") ask<ChooseTarget>(n,id,units("own"));
         else if(op=="discover") {
             Deck pool;
             for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction)) pool.push_back(cid);
@@ -143,7 +167,7 @@ struct Invocation {
 // All capabilities cross this boundary as primitives. The script cannot access
 // libraries, global tables, the engine object or the RNG implementation.
 constexpr auto prelude=R"lua(
-return function(emit, random, allies, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect, query, inspect)
+return function(emit, random, units, prototype, source, target, foe, step, answer, carry, value, count, ipairs, choose, effect, query, inspect)
     local _ENV <const> = nil
     local ctx = {source=source,target=target,foe=foe,self=3-foe,step=step,answer=answer,carry=carry}
     function ctx:restore(id,n) emit('restore',id,n) end
@@ -154,7 +178,11 @@ return function(emit, random, allies, prototype, source, target, foe, step, answ
     function ctx:corpse(n) emit('corpse',0,n) end
     function ctx:equip(id) emit('equip',0,id) end
     function ctx:totem() emit('totem',0,0) end
-    function ctx:friendly_units() return allies() end
+    function ctx:friendly_units() return units('own',0) end
+    function ctx:enemy_units() return units('foe',0) end
+    function ctx:all_units() return units('all',0) end
+    function ctx:adjacent(id) return units('adjacent',id) end
+    function ctx:hit(id,n) emit('batch_hit',id,n) end
     function ctx:prototype(id) return prototype(id) end
     function ctx:sample(list, n)
         local out = {}
@@ -245,7 +273,7 @@ struct VM {
         lua_sethook(raw.get(),stop,LUA_MASKCOUNT,30000);
         auto res=cache.at(c.script)([&call](std::string op,int id,int n){call.emit(op,id,n);},
             [&call](uint32_t n){return call.state.random(n);},
-            [&call](){return sol::as_table(call.allies());},
+            [&call](std::string scope,int anchor){return sol::as_table(call.units(scope,anchor));},
             [&call](int id){auto u=call.state.find(id); return u?u->card:0;},
             sk.source,sk.target,leader(1-sk.side),sk.step,sk.answer,sk.carry,c.value,c.count,lua["ipairs"],
             [&call](int step,std::string a,std::string b){

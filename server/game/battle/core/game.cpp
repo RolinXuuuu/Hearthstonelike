@@ -312,6 +312,21 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(n) ev.push_back({"heal",0,leader(i),n});
                 }
                 deaths(s,b,ev,children);
+            } else if constexpr(std::is_same_v<T,Pulse>) {
+                // Rebuild after each hit: shields, deaths and rebirth can change the next roll.
+                Deck ids;
+                for(int seat:{1-op.side,op.side}) {
+                    const auto& p=s.players[seat];
+                    const bool heal=op.pool==Pool::Injured;
+                    if(heal ? seat!=op.side : seat==op.side && op.pool!=Pool::Others) continue;
+                    if(op.pool!=Pool::FoeUnits && (!heal || p.hp<hpCap)) ids.push_back(leader(seat));
+                    for(const auto& u:p.board)
+                        if(!u.location() && u.id!=op.exclude && (!heal || u.hp<u.maxHp)) ids.push_back(u.id);
+                }
+                if(ids.empty()) return;
+                const Id id=ids[s.random(uint32_t(ids.size()))];
+                if(op.pool==Pool::Injured) children.emplace_back(Heal{id,op.amount});
+                else children.emplace_back(Damage{{{id,op.amount}},op.drain});
             } else if constexpr(std::is_same_v<T,Heal>) {
                 auto heal=[&](int& hp,int cap){
                     int n=std::min(cap-hp,op.n);

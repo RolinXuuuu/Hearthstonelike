@@ -164,3 +164,82 @@ TEST(Production, ConditionalBuffsAndSacrifice) {
     ASSERT_TRUE(t.play(1069634,t.me.board.front().id)); EXPECT_EQ(t.me.hp,13);
     ASSERT_TRUE(t.play(1113196,t.add(t.foe))); EXPECT_EQ(t.me.hp,10);
 }
+
+TEST(Production, SplashLocksTargetsBeforeDeaths) {
+    Table t; t.add(t.me,1000672);
+    auto l=t.add(t.foe),c=t.add(t.foe),r=t.add(t.foe,1000757),x=t.add(t.foe);
+    ASSERT_TRUE(t.play(1000394,c)); EXPECT_EQ(t.s.find(l)->hp,2); EXPECT_FALSE(t.s.find(c));
+    EXPECT_EQ(t.s.find(r)->flags,0); EXPECT_EQ(t.s.find(x)->hp,5);
+    ASSERT_TRUE(t.play(1000064,x)); EXPECT_EQ(t.foe.hp,28); EXPECT_TRUE(t.foe.board.empty());
+    auto a=t.add(t.foe),site=t.add(t.foe,1111459),b=t.add(t.foe),d=t.add(t.foe);
+    ASSERT_TRUE(t.play(1000430,b)); EXPECT_FALSE(t.s.find(a)->flags&Frozen); EXPECT_FALSE(t.s.find(site)->flags&Frozen);
+    for(Id id:{b,d}) {EXPECT_EQ(t.s.find(id)->hp,3); EXPECT_TRUE(t.s.find(id)->flags&Frozen);}
+    ASSERT_TRUE(t.play(1102212,a)); EXPECT_EQ(t.me.hp,25); EXPECT_FALSE(t.s.find(a));
+    ASSERT_TRUE(t.play(1121787,2)); EXPECT_EQ(t.me.hp,23); EXPECT_EQ(t.foe.hp,26);
+    ASSERT_TRUE(t.play(1000064,2)); EXPECT_EQ(t.foe.hp,21); EXPECT_EQ(t.s.find(b)->hp,1);
+    ASSERT_TRUE(t.play(1000636)); EXPECT_EQ(t.foe.board.size(),1); EXPECT_TRUE(t.me.board.size()==1);
+}
+
+TEST(Production, SampleIsDistinctAndPulsesRetarget) {
+    for(auto card:{1000292,1000299,1000940,1057732}) {
+        for(int seed=1;seed<=8;++seed) {
+            Table t(7,seed); t.me.hp=12; t.add(t.me,1000672);
+            t.add(t.foe,1111459); t.add(t.foe); t.add(t.foe); t.add(t.foe);
+            ASSERT_TRUE(t.play(card)); EXPECT_EQ(t.count("damage"),2);
+            EXPECT_EQ(std::ranges::count(t.foe.board,card==1000292?1:2,&Unit::hp),2);
+            EXPECT_EQ(t.me.hp,card==1057732?18:12); EXPECT_EQ(t.me.overload,card==1000299?2:0);
+        }
+    }
+    Table t; t.add(t.me,1000672);
+    ASSERT_TRUE(t.play(1000564)); EXPECT_EQ(t.count("damage"),4);
+    ASSERT_TRUE(t.play(1001174)); EXPECT_EQ(t.foe.hp,17);
+    auto cursor=t.s.cursor; ASSERT_TRUE(t.play(1130582)); EXPECT_EQ(t.s.cursor,cursor);
+    t.me.hp=12; t.add(t.foe,1102228); ASSERT_TRUE(t.play(1130582)); EXPECT_EQ(t.me.hp,14);
+    EXPECT_EQ(t.count("death"),2); EXPECT_TRUE(t.foe.board.empty());
+    ASSERT_TRUE(t.play(1069662)); EXPECT_EQ(t.count("damage"),3);
+    EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1069662).health);
+    Table z; z.me.hp=28; z.add(z.me); z.me.board.front().hp=1;
+    ASSERT_TRUE(z.play(1127471)); EXPECT_EQ(z.count("heal"),6); EXPECT_EQ(z.s.cursor,6);
+    EXPECT_EQ(z.me.hp,30); EXPECT_EQ(z.me.board.front().hp,5);
+    z.me.corpses=7; ASSERT_TRUE(z.play(1111323)); EXPECT_EQ(z.foe.hp,20); EXPECT_EQ(z.me.corpses,2);
+}
+
+TEST(Production, BoardShapesAndTurnTriggers) {
+    Table t;
+    ASSERT_TRUE(t.play(1001019)); EXPECT_EQ(t.foe.hp,29); EXPECT_EQ(t.me.hp,29);
+    ASSERT_TRUE(t.play(1076327)); EXPECT_EQ(t.me.board.front().hp,t.b.cards.at(1001019).health-2);
+    ASSERT_TRUE(t.play(1120573)); EXPECT_EQ(t.me.board[1].hp,t.b.cards.at(1076327).health-1);
+    EXPECT_EQ(t.me.board.back().hp,t.b.cards.at(1120573).health);
+    auto death=t.add(t.me,1000440); t.one(Damage{{{death,8}}}); EXPECT_EQ(t.foe.hp,27);
+    Table z; ASSERT_TRUE(z.play(1086731)); EXPECT_EQ(z.foe.hp,28);
+    z.one(Damage{{{z.me.board.front().id,8}}}); EXPECT_EQ(z.foe.hp,26);
+    ASSERT_TRUE(z.play(1000979)); ASSERT_TRUE(z.play(1120878)); ASSERT_TRUE(z.play(1000336));
+    ASSERT_TRUE(z.act({Move::End})); EXPECT_EQ(z.foe.hp,16); EXPECT_EQ(z.me.hp,28);
+    ASSERT_TRUE(z.act({Move::End})); EXPECT_EQ(z.foe.hp,14);
+    Table w; w.add(w.foe,1069654); ASSERT_TRUE(w.play(1121240));
+    ASSERT_TRUE(w.act({Move::End})); EXPECT_TRUE(w.foe.board.empty());
+}
+
+TEST(Production, FormationEffectsIgnoreSitesAndUseRealPositions) {
+    Table t; auto a=t.add(t.me),b=t.add(t.me,9004),c=t.add(t.me,1102228);
+    ASSERT_TRUE(t.play(1000763,0,1)); EXPECT_EQ(t.s.power(a),5); EXPECT_EQ(t.s.power(b),1); EXPECT_EQ(t.s.power(c),1);
+    ASSERT_TRUE(t.play(1120578,0,3)); EXPECT_TRUE(t.s.find(c)->flags&Guard);
+    ASSERT_TRUE(t.play(1000830)); EXPECT_EQ(t.s.find(b)->hp,5);
+    ASSERT_TRUE(t.play(1069666)); EXPECT_EQ(t.s.find(c)->hp,3); EXPECT_EQ(t.me.board.back().hp,3);
+    ASSERT_TRUE(t.play(1054833)); ASSERT_TRUE(t.play(1054834));
+    for(const auto& u:t.me.board) {EXPECT_TRUE(u.flags&Shield); EXPECT_TRUE(u.flags&Guard);}
+    t.me.corpses=4; ASSERT_TRUE(t.play(1080645)); EXPECT_EQ(t.s.power(c),4); EXPECT_EQ(t.me.corpses,4);
+    t.me.corpses=5; ASSERT_TRUE(t.play(1080645)); EXPECT_EQ(t.s.power(c),7); EXPECT_EQ(t.me.corpses,0);
+    auto site=t.add(t.foe,1111459),foe=t.add(t.foe); t.add(t.foe,1069654);
+    ASSERT_TRUE(t.play(1000587)); EXPECT_TRUE(t.foe.board.back().flags&Frozen);
+    ASSERT_TRUE(t.play(1001366)); EXPECT_EQ(t.foe.board.back().flags,Muted); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1076273)); EXPECT_TRUE(t.s.find(foe)->flags&Frozen); EXPECT_EQ(t.s.find(foe)->hp,3);
+    ASSERT_TRUE(t.play(1102745)); EXPECT_EQ(t.s.find(foe)->hp,2); EXPECT_EQ(t.me.hand.size(),1);
+    t.me.hp=10; t.me.board.front().hp=1; ASSERT_TRUE(t.play(1001362));
+    EXPECT_EQ(t.s.find(foe)->hp,5); EXPECT_EQ(t.s.find(a)->hp,5); EXPECT_EQ(t.me.hp,10);
+    ASSERT_TRUE(t.play(1000582)); EXPECT_EQ(t.me.hp,12); EXPECT_EQ(t.s.find(a)->hp,7);
+    ASSERT_TRUE(t.play(1069614)); EXPECT_EQ(t.s.find(a)->hp,1); EXPECT_EQ(t.s.find(foe)->hp,1);
+    EXPECT_EQ(t.s.find(site)->hp,3); EXPECT_EQ(t.s.find(site)->flags,Location);
+    Table z; z.me.hp=15; z.add(z.me); z.me.board.front().hp=1;
+    z.one(Damage{{{z.add(z.me,1120787),20}}}); EXPECT_EQ(z.me.hp,23); EXPECT_EQ(z.me.board.front().hp,5);
+}
