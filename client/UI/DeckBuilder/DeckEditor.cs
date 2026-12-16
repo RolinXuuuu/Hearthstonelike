@@ -32,7 +32,52 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         var change=ui.Btn($"{hero.Name}   ·   {hero.Hero}",1156,99,332,51,()=>ChooseClass(false),true,19,icon:"shuffle");
         change.TooltipText=$"切换职业\n{hero.Power.Name}  {hero.Power.Cost} 费\n{hero.Power.Text}";
         ui.Tool("rotate-ccw","清空套牌",1506,97,54,()=>ui.Confirm("清空套牌？","清空",()=>{draft.Cards.Clear();Grid();}));
+        ui.Btn("套牌码",48,803,168,54,Share,false,19,icon:"layers").Name="DeckCode";
         Grid();
+    }
+    void Share() {
+        var panel=ui.Dialog("套牌码",882,661);
+        string code=DeckCode.Encode(draft);
+        ui.Text(draft.Name,54,97,510,54,23,Ivory,panel,HorizontalAlignment.Left,ui.bold,2);
+        var note=ui.Text("",50,499,782,41,19,Gold,panel,face:ui.bold);
+        ui.Btn("复制当前套牌码",566,95,258,55,()=>{
+            DisplayServer.ClipboardSet(code);note.Text="已复制套牌码";
+        },false,19,panel,"copy");
+        var field=ui.Field("","粘贴套牌码",55,170,620,54,DeckCode.MaxLength+17,panel);
+        field.Alignment=HorizontalAlignment.Left;
+        var preview=ui.Group(53,244,776,248,panel);
+        Deck? next=null;
+        var accept=ui.Btn("导入为新套牌",457,554,325,66,()=>{
+            if(next==null)return;
+            draft=next;creating=true;allCards=draft.Cards.Any(id=>!book.Cards[id].Implemented);
+            group=filter=-1;offset=0;term="";ui.CloseModal();Editor();
+        },true,22,panel,"check");
+        ui.Btn("取消",100,554,325,66,ui.CloseModal,false,22,panel);
+        void Read(string text) {
+            preview.Hide();preview.QueueFree();preview=ui.Group(53,244,776,248,panel);
+            next=null;
+            var issue=string.IsNullOrWhiteSpace(text)?"":DeckCode.Import(text,book,out next);
+            Disable(accept,next==null);
+            if(next==null){note.Text=issue??"";return;}
+            var deck=next;
+            ui.Cameo(deck.Faction,10,60,111,preview);
+            ui.Text(Factions[deck.Faction],0,173,138,40,22,Gold,preview,face:ui.bold);
+            var scroll=ui.Put(new ScrollContainer{HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled},151,4,625,238,preview);
+            var list=new VBoxContainer{CustomMinimumSize=new(597,0)};scroll.AddChild(list);
+            foreach(var g in deck.Cards.GroupBy(id=>id).OrderBy(g=>book.Cards[g.Key].Cost).ThenBy(g=>g.Key)) {
+                var c=book.Cards[g.Key];var row=ui.Group(0,0,597,43,list);row.CustomMinimumSize=new(597,43);
+                ui.Plate(0,0,597,43,Suit(c.Faction),row,6,2);
+                ui.Stat("energy",c.Cost,27,21,36,row);ui.Art($"Art/{c.Id}",58,2,39,39,row);
+                ui.Text(c.Name,113,0,370,43,19,c.Implemented?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
+                ui.Text($"× {g.Count()}",490,0,90,43,19,Gold,row,face:ui.digits);
+            }
+            note.Text=$"{deck.Cards.Count} / 30     ·     {deck.EntryIssue(book)??"可用"}";
+        }
+        ui.Btn("粘贴",692,170,133,54,()=>{
+            string raw=DisplayServer.ClipboardGet();
+            field.Text=raw.Length>field.MaxLength?"":raw;Read(raw);
+        },false,19,panel);
+        field.TextChanged+=Read;Read("");field.GrabFocus();
     }
     void ChooseClass(bool newDeck) {
         var frame=ui.Dialog(newDeck?"新建套牌":"切换职业",1232,750);
