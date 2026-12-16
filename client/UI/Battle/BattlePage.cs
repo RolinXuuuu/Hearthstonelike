@@ -108,9 +108,10 @@ internal sealed partial class BattlePage
             back.PivotOffset=new(52,68);back.RotationDegrees=-gap*5;
         }
         DrawSide(v,other);DrawSide(v,v.Side);
-        ui.Text(training?"陪练对局":$"房间 {code}",20,21,198,34,21,Gold,face:ui.bold);
+        ui.Text(code=="DEMO"?"战斗演示":training?"陪练对局":$"房间 {code}",20,21,198,34,21,Gold,face:ui.bold);
         ui.Text(keep?"起手阶段":$"第 {v.Turn} 回合",20,53,198,31,17,Dim);
         var concede=ui.Tool("flag","认输",1524,21,55,Concede);
+        if(code=="DEMO")concede.Hide();
         Disable(concede,over);
         var end=ui.Hit(1369,365,198,66,()=>{ui.Sound("select");input.Submit(new Cmd{Kind=Kind.End});});
         end.Name="EndTurn";

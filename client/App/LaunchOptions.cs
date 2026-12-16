@@ -14,6 +14,8 @@ internal sealed class LaunchOptions
     public string? Scene {get;}=Arg("--scene");
     public string? Hero {get;}=Arg("--hero");
     public bool Second {get;}=Args.Contains("--second");
+    public bool Benchmark {get;}=Args.Contains("--benchmark");
+    public string? Screens {get;}=Arg("--shots");
     public bool Autoplay {get;}=Args.Contains("--autoplay");
     public bool FastForward=>Autoplay && !Args.Contains("--animate");
     readonly string? capture=Arg("--capture");

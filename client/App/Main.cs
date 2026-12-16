@@ -24,6 +24,7 @@ public partial class Main : Control
     PlayerHub player=null!;
     Op? mode;
     bool restarting;
+    Showcase? demo;
 
     public override void _Ready() {
         GetTree().AutoAcceptQuit=false;
@@ -48,7 +49,7 @@ public partial class Main : Control
         ui=new UiSkin(this,launch.FastForward);
         ui.Illustrations.Configure(source.Cards);
         settings=new SettingsDialog(ui,launch.Server,launch.PlayerServer,()=>book.Account!=null);
-        settings.LoadDisplay();
+        if(!launch.Benchmark)settings.LoadDisplay();
         player=new PlayerHub(ui,book,settings,()=>home.Show());
         lobby=new LobbyPage(ui,Join,Back);
         var editor=new DeckEditor(ui,book,()=>home.Show(),Store);
@@ -63,6 +64,7 @@ public partial class Main : Control
         };
         net.Received+=Receive;
         home.Show();
+        if(launch.Scene=="showcase")demo=new Showcase(Receive,launch.Benchmark,launch.Screens);
         if(issue!="") ui.Notify(issue);
         if(launch.Scene=="builder") editor.Edit();
         if(launch.Scene is "play" or "field" || launch.Autoplay) Join(Op.Bot);
@@ -136,9 +138,13 @@ public partial class Main : Control
         var frame=timeline.Next(battle.Busy,skip||resync);
         if(frame!=null) {battle.Show(frame,skip||resync);resync=false;}
         battle.Tick(delta,skip,timeline.Pending);
+        demo?.Tick(this,delta,battle.Busy);
         launch.Tick(this,delta,timeline,frame!=null,net.Busy||battle.Busy,ui.Page,Submit);
     }
     public override void _Input(InputEvent e) {
+        if(demo!=null && e is InputEventKey {Keycode:Key.Escape,Pressed:true,Echo:false}){
+            demo=null;Back();return;
+        }
         if(player.Busy || (net.Busy && ui.Page=="home")) {GetViewport().SetInputAsHandled();return;}
         if(e is InputEventKey{Keycode:Key.Escape,Pressed:true,Echo:false}) {
             if(ui.ModalOpen) ui.CloseModal();
