@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['Bindery','Journal','TableSign','carvings','wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
+  for(const mode of ['Orrery','Bindery','Journal','TableSign','carvings','wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -31,6 +31,7 @@ try {
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
     const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
+      Orrery:['Cabinet','Filigree','LensBed','Iris','Register','Aperture','TrunnionLeft','TrunnionRight','RegisterCase','ReverseKey','ResetKey'],
       Bindery:['Joinery','Recesses','Register','Binding','Rewind','Advance','Signet','Vial0','Vial7'],
       Card:['Setting'],Reverse:['Setting'],TableSign:['Inscription'],
       Journal:['Spine','Runner',...Array.from({length:6},(_,i)=>`Memory${i}`)],
@@ -55,7 +56,7 @@ try {
         const award=mode==='Laurel';
         const paper=mode==='Card'||mode==='Reverse';
         const board=mode==='Meridian';
-        const press=mode==='Bindery';
+        const press=mode==='Bindery'||mode==='Orrery';
         if(size.z<.29||size.y>(press?12:board?11:mode==='Journal'?5.9:award?5:paper?3.4:2)||size.x>(press?19:board?17.5:award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
         obj.position.sub(box.getCenter(new T.Vector3()));
         const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/Math.max(size.x,size.y));
@@ -77,7 +78,11 @@ try {
         const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
         obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
         obj.rotation.y=angle;
-        if(mode==='Bindery') {
+        if(mode==='Orrery') {
+          obj.getObjectByName('Aperture').rotation.z=angle*2.;
+          obj.getObjectByName('Register').rotation.z=-angle;
+          obj.getObjectByName('Iris').rotation.z=angle*.3;
+        } else if(mode==='Bindery') {
           obj.getObjectByName('Advance').rotation.z=angle*4.;
           obj.getObjectByName('Rewind').rotation.z=-angle*4.;
           for(let j=0;j<8;j++)obj.getObjectByName(`Vial${j}`).scale.y=.55+angle;
