@@ -78,6 +78,7 @@ Id reveal(State& s,const Bundle& b,int owner,const std::string& trigger,Id targe
     if(it==secrets.end()) return 0;
     const Id card=*it;
     secrets.erase(it);
+    if(s.players[owner].weapon==1001662) ++s.players[owner].durability;
     ev.push_back({"reveal",leader(owner),target,card});
     return card;
 }
@@ -119,7 +120,10 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             ev.push_back({"play",leader(side),c.target,card.id});
             if(card.kind=="unit" || card.kind=="location")
                 push(s,Summon{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health});
-            else if(card.kind=="weapon") push(s,Gain{side,Resource::Equip,card.id});
+            else if(card.kind=="weapon") {
+                if(card.trigger=="battlecry") push(s,Skill{side,card.id,0,c.target});
+                push(s,Gain{side,Resource::Equip,card.id});
+            }
             else if(card.kind=="relic") p.relic=card.id;
             else push(s,Skill{side,card.id,0,c.target,0,0,0,edge});
         }
@@ -142,15 +146,18 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             attacker->ready=(attacker->flags&Windfury) && attacker->attacks<2;
             attacker->flags &= ~Hidden;
             attacker->concealUntil=0;
-        } else p.attacked=true;
+        } else {p.attacked=true; ++p.swings;}
         ev.push_back({"attack",c.source,c.target});
         if(!attacker) schedule("heroAttack",c.source);
         Damage batch{{{c.target,s.power(c.source)}}};
+        batch.attacker=c.source;
+        batch.owner=side;
+        if(!attacker) batch.weapon=p.weapon;
         if(attacker) batch.strikeFlags=attacker->flags;
         if((attacker && (attacker->flags&LifeSteal)) || (!attacker && p.weapon && (b.cards.at(p.weapon).flags&LifeSteal)))
             batch.drain=leader(side);
         if(auto defender=unit(s,c.target)) {
-            batch.hits.emplace_back(c.source,s.power(c.target));
+            batch.hits.emplace_back(c.source,batch.weapon==1000311?0:s.power(c.target));
             batch.counterDrain=defender->flags&LifeSteal?leader(1-side):0;
             batch.counterFlags=defender->flags;
             if(attacker && attacker->trait==Trait::Cleave) {
@@ -160,11 +167,8 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
                 if(center+1!=defenders.end() && !(center+1)->location()) batch.hits.emplace_back((center+1)->id,s.power(c.source));
             }
         }
-        if(!attacker && p.weapon && --p.durability==0) {
-            ev.push_back({"unequip",c.source,0,p.weapon});
-            p.weapon=p.weaponAttack=0;
-        }
         push(s,std::move(batch));
+        if(c.source<=2 && p.weapon==1000847) push(s,Heal{leader(side),3});
         break;
     }
     case Move::Activate: {
@@ -180,10 +184,11 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         break;
     }
     case Move::Power:
-        p.mana-=b.power(p.faction).cost;
+        p.mana-=p.powerCost(b);
+        p.powerTax=0;
         p.usedPower=true;
         schedule("powerUsed",leader(side));
-        push(s,Skill{side,b.power(p.faction).id,leader(side),c.target});
+        push(s,Skill{side,p.power(b).id,leader(side),c.target});
         break;
     case Move::Choose: {
         auto resume=s.prompt()->resume;
@@ -267,7 +272,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
         const bool permanent=card.kind=="unit" || card.kind=="location";
-        if(card.script=="pending" || s.cost(b,side,i)>p.mana || (permanent && p.board.size()>=fieldCap) ||
+        if((!p.weapon && (card.effect=="poison_blade" || card.effect=="flurry")) ||
+            card.script=="pending" || s.cost(b,side,i)>p.mana || (permanent && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
@@ -285,9 +291,9 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
             }
         }
     }
-    const auto& power=b.power(p.faction);
-    const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit";
-    if(!p.usedPower && p.mana>=power.cost && (!summons || p.board.size()<fieldCap) &&
+    const auto& power=p.power(b);
+    const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit" || power.effect=="infernal";
+    if(!p.usedPower && p.mana>=p.powerCost(b) && (!summons || p.board.size()<fieldCap) &&
         (power.effect!="totem" || !availableTotems(p).empty())) targets(Move::Power,0,power.target);
     const bool blocked=std::ranges::none_of(p.board,[](auto& u){return u.flags&IgnoreGuard;}) &&
         std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&(Hidden|Immune));});
@@ -300,7 +306,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         if(u.location()) targets(Move::Activate,u.id,b.cards.at(u.card).target);
         else attack(u.id,u.fresh && !(s.flags(side,u)&Charge));
     }
-    if(!p.attacked && !p.frozen) attack(leader(side));
+    if(!p.frozen && (!p.attacked || (p.weapon && (b.cards.at(p.weapon).flags&Windfury) && p.swings<2)))
+        attack(leader(side),p.weapon==1129222);
     out.push_back({Move::End});
     return out;
 }
@@ -334,6 +341,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(n<=0) continue;
                     if(id==1 || id==2) {
                         auto& victim=s.players[id-1];
+                        if(victim.weapon==1116718) {
+                            if(!--victim.durability) breakWeapon(s,id-1,ev,children);
+                            ev.push_back({"block",0,id}); continue;
+                        }
                         const int absorb=std::min(n,victim.armor);
                         victim.armor-=absorb;
                         victim.hp-=n-absorb;
@@ -372,6 +383,22 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         rewards.emplace_back(Summon{op.owner,u->card,0,false});
                     if((op.outcome==OnHit::DrawOnKill && u->hp<=0) || (op.outcome==OnHit::DrawOnSurvival && u->hp>0))
                         rewards.emplace_back(Draw{op.owner});
+                }
+                if(op.weapon && s.players[op.owner].weapon==op.weapon) {
+                    auto& wielder=s.players[op.owner];
+                    const Id victim=op.hits.front().first;
+                    if(op.weapon==1111316) if(auto u=s.find(victim); u && u->hp<=0) wielder.soulbound.push_back(u->card);
+                    if(op.weapon==1113193) {
+                        Deck eligible;
+                        for(int j=0;j<int(wielder.hand.size());++j) {
+                            const auto& c=b.cards.at(wielder.hand[j].card);
+                            if(c.kind=="spell" || c.kind=="secret") eligible.push_back(j);
+                        }
+                        if(!eligible.empty()) ++wielder.hand[eligible[s.random(uint32_t(eligible.size()))]].discount;
+                    }
+                    if(op.weapon==1000810 && victim>2) --wielder.weaponAttack;
+                    else --wielder.durability;
+                    if(!wielder.durability || (op.weapon==1000810 && wielder.weaponAttack<=0)) breakWeapon(s,op.owner,ev,rewards);
                 }
                 deaths(s,b,ev,children);
                 for(auto& reward:rewards) children.push_back(std::move(reward));
@@ -414,6 +441,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 case Resource::Equip: {
                     const auto& item=b.cards.at(op.n);
                     if(item.kind!="weapon" || item.health<1) throw std::logic_error("invalid equipment");
+                    breakWeapon(s,op.side,ev,children);
                     p.weapon=item.id; p.durability=item.health; p.weaponAttack=item.attack;
                     ev.push_back({"equip",hero,0,item.id});
                     break;
@@ -487,6 +515,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
                     children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge,
                         at+1<p.board.size()?p.board[at+1].id:0});
+                if(p.weapon==1000643) {
+                    children.emplace_back(Modify{id,1,1});
+                    if(!--p.durability) breakWeapon(s,op.side,ev,children);
+                }
                 notify(s,b,children,"summoned",op.side,id,op.card);
                 if(auto revealed=reveal(s,b,1-op.side,"ambush",id,ev)) {
                     children.emplace_back(Skill{1-op.side,revealed,0,id});
@@ -522,6 +554,9 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     u->trait=c.trait; u->tribes=c.tribes;
                     ev.push_back({"transform",0,u->id,c.id});
                 }
+            } else if constexpr(std::is_same_v<T,Mechanic>) {
+                useMechanic(s,b,op.skill,ev,children);
+                deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,ZoneChange>) {
                 changeZone(s,b,op,ev);
                 deaths(s,b,ev,children);
@@ -546,6 +581,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     p.mana=p.crystals-p.locked;
                     p.played=0;
                     p.attacked=false;
+                    p.swings=0;
                     p.usedPower=false;
                     for(auto& u:p.board) {
                         if(u.cooldown>0) --u.cooldown;

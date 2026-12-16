@@ -107,8 +107,14 @@ struct Player {
     int played{}, overload{}, locked{};
     bool lastStand{};
     Prices prices;
+    int swings{},powerTax{};
+    Id heroCard{},powerOverride{};
+    Deck soulbound;
+    const Card& power(const Bundle& b) const {return powerOverride?b.cards.at(powerOverride):b.power(faction);}
+    int powerCost(const Bundle& b) const {return power(b).cost+powerTax;}
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
-           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices)
+           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices,
+           swings,powerTax,heroCard,powerOverride,soulbound)
 };
 struct Skill {
     int side{};
@@ -138,7 +144,8 @@ struct Damage {
     OnHit outcome{};
     int owner{};
     int strikeFlags{},counterFlags{};
-    FIELDS(hits,drain,counterDrain,harvest,outcome,owner,strikeFlags,counterFlags)
+    Id attacker{},weapon{};
+    FIELDS(hits,drain,counterDrain,harvest,outcome,owner,strikeFlags,counterFlags,attacker,weapon)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
 enum class Pool { Enemies, FoeUnits, Others, Injured };
@@ -178,7 +185,8 @@ struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
 };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange>;
+struct Mechanic { Skill skill; FIELDS(skill) };
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -222,4 +230,6 @@ void notify(const State&,const Bundle&,std::vector<Action>&,const std::string& w
 void expireEffects(State&,Events&,bool start);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
+void breakWeapon(State&,int,Events&,std::vector<Action>&);
+void useMechanic(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 }

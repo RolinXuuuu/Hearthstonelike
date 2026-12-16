@@ -88,7 +88,8 @@ struct Invocation {
             if(card.kind!="spell") return n;
             return n+state.spellPower(side);
         };
-        if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
+        if(op=="mechanic") result.emplace_back(Mechanic{skill});
+        else if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
         else if(op=="kill_draw" || op=="survive_draw" || op=="kill_copy") {
             if(result.empty() || !std::holds_alternative<Damage>(result.back())) throw std::runtime_error("missing damage group");
             auto& batch=std::get<Damage>(result.back());
@@ -224,6 +225,7 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     local _ENV <const> = nil
     local ctx = {source=source,target=target,foe=foe,self=3-foe,step=step,answer=answer,carry=carry}
     function ctx:restore(id,n) emit('restore',id,n) end
+    function ctx:mechanic() emit('mechanic',0,0) end
     function ctx:armor(n) emit('armor',0,n) end
     function ctx:hero_attack(n) emit('hero_attack',0,n) end
     function ctx:mana(n) emit('mana',0,n) end

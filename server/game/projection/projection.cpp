@@ -27,7 +27,8 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_secret_count(int(p.secrets.size())); player->set_fatigue(p.fatigue);
         player->set_armor(p.armor); player->set_attack(s.power(leader(i)));
         player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(s.weaponPower(i));
-        player->set_corpses(p.corpses); player->set_power_id(b.power(p.faction).id);
+        player->set_corpses(p.corpses); player->set_power_id(p.power(b).id);
+        player->set_hero_card(p.heroCard); player->set_power_cost(p.powerCost(b)); player->set_swings(p.swings);
         player->set_power_used(p.usedPower); player->set_hero_attacked(p.attacked); player->set_frozen(p.frozen);
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {

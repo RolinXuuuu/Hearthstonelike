@@ -117,7 +117,7 @@ bool State::canAct(int side,const Unit& u) const {
 int State::weaponPower(int side) const {
     const auto& p=players[side];
     if(!p.weapon) return 0;
-    int attack=p.weaponAttack;
+    int attack=p.weaponAttack+(p.weapon==1129222?p.armor:0);
     for(const auto& u:p.board) if(u.trait==Trait::Blacksmith && u.hp<u.maxHp) attack+=2;
     return attack;
 }

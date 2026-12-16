@@ -23,6 +23,8 @@ def related(row):
     """Public, fixed outputs of the rule. A crop source is never a rule link."""
     script, effect = row['script'], row.get('effect', '')
     base = row['value']
+    if 'outputs' in row:
+        return [(kind, target) for kind, targets in row['outputs'].items() for target in targets]
     if script == 'hero_power':
         outputs = {'recruit': [9001], 'dagger': [9002], 'totem': [9003, 9004, 9005, 9006], 'ghoul': [9007]}
         return [('equip' if effect == 'dagger' else 'summon', target) for target in outputs.get(effect, [])]
@@ -92,7 +94,7 @@ def compile_cards():
             row['script'] = 'pending'
         if row['script'] != 'pending' and not (ROOT/'content/scripts'/f"{row['script']}.lua").is_file():
             raise ValueError(f"Missing script: {row['script']}")
-        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect')} |
+        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect', 'outputs')} |
                       {'implemented': row['script'] != 'pending'})
         if source:
             public[-1].update(pack=source['pack'], artist=artist)
