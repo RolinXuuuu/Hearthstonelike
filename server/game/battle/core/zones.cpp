@@ -140,7 +140,9 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
                 ev.push_back({"power_delta",hero,u.id,s.power(u.id)-atk});
             }
             if(action.op!=ZoneOp::SetAttack) {
-                u.maxHp=u.hp=action.op==ZoneOp::SwapStats?atk:action.amount;
+                // Set the intrinsic health, then reapply live auras. Removing an aura
+                // later must never subtract a bonus the replacement value did not get.
+                u.maxHp=u.hp=(action.op==ZoneOp::SwapStats?atk:action.amount)+u.auraLife;
                 ev.push_back({"life_delta",hero,u.id,u.hp-life});
             }
         }

@@ -136,6 +136,13 @@ TEST(Special, DormantUnitCannotBeTargetedOrCleared) {
     ASSERT_TRUE(t.s.find(id)); EXPECT_EQ(t.s.find(id)->sleep,0); EXPECT_FALSE(t.act({Move::Attack,id,2}));
     ASSERT_TRUE(t.act({Move::Attack,id,t.add(t.foe,9001)}));
 }
+TEST(Special, HealthResetFollowedByAuraRemovalKeepsBaseLife) {
+    Table t; auto aura=t.add(t.me,1069544),id=t.add(t.me,1069655);
+    t.one(Modify{id,0,0}); ASSERT_EQ(t.s.find(id)->auraLife,1);
+    t.one(ZoneChange{0,ZoneOp::SetHealth,id,1}); EXPECT_EQ(t.s.find(id)->maxHp,2);
+    t.one(ZoneChange{0,ZoneOp::Destroy,aura}); ASSERT_TRUE(t.s.find(id));
+    EXPECT_EQ(t.s.find(id)->maxHp,1); EXPECT_EQ(t.s.find(id)->hp,1);
+}
 TEST(Special, GeneratedPacksFinishAcrossSelectionSuspension) {
     for(int seed=1;seed<=128;++seed) {
         SCOPED_TRACE(seed); Table t(3,seed); t.add(t.foe); t.add(t.me,9001);
