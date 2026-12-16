@@ -7,7 +7,8 @@ namespace Ember.Presentation;
 internal sealed class BattleCards(IReadOnlyDictionary<int, Card> defaults)
 {
     IReadOnlyDictionary<int, Card>? room;
-    public Card this[int id] => (room ?? defaults)[id];
+    public Card this[int id] => room?.GetValueOrDefault(id) ?? defaults.GetValueOrDefault(id)
+        ?? new Card(id,$"卡牌 #{id}",0,"",0,0,0,"","");
     public void Reset() => room = null;
 
     public void Accept(Reply reply)

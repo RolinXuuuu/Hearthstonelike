@@ -56,6 +56,8 @@ public class DeckBookTests
         cards.Accept(new Reply { Token = "host", Faces = { new Face { Id = id, Name = "room", Faction = 2 } } });
         cards.Accept(new Reply { View = new View { Phase = "mulligan" } });
         Assert.Equal("room", cards[id].Name);
+        Assert.Same(book.Cards[9101],cards[9101]);
+        Assert.Equal(80500,cards[80500].Id);
         Assert.True(book.Current.Playable(book));
         Assert.Same(original, book.Cards[id]);
         cards.Reset();
