@@ -51,6 +51,34 @@ $server=Start-Process -FilePath "$release/ember_server.exe" -WorkingDirectory $r
     -ArgumentList "--port $port --metrics 0 --replays replays" -RedirectStandardOutput "$folder/room.log" -RedirectStandardError "$folder/room.err"
 try {
     $env:APPDATA=(New-Item -ItemType Directory -Path "$folder/profile").FullName
+    # A field capture disconnects mid-match. Its room can archive up to 90 s later.
+    # Verify autoplay before opening any such rooms, never by file modification time.
+    $before=@(Get-ChildItem "$release/replays" -Filter '*.json' -File -ErrorAction SilentlyContinue).Name
+    Start-Client 'match' '--autoplay --animate'
+    $summary=Get-Content -Raw -LiteralPath "$folder/match.log"
+    if($summary -notmatch 'match complete (\d+) steps hero=(\d+) opponent=(\d+) winner=([012])\b') {
+        throw "No completed client match: $folder"
+    }
+    $steps,$hero,$opponent,$winner=$Matches[1],$Matches[2],$Matches[3],$Matches[4]
+    $records=@(Get-ChildItem "$release/replays" -Filter '*.json' -File | Where-Object Name -NotIn $before)
+    if($records.Count -ne 1){throw "Expected exactly one practice replay: $folder"}
+    $record=$records[0]
+    $data=Get-Content -Raw -LiteralPath $record.FullName | ConvertFrom-Json
+    if(!$data.steps.Count -or $data.steps.Count -ne $steps -or $data.factions[0] -ne $hero -or $data.factions[1] -ne $opponent) {
+        throw "Replay and client disagree: $record"
+    }
+    foreach($step in $data.steps) {
+        if($step[7] -notin 'beam','human' -or $step[1] -eq 7){throw "Unexpected fallback or concession in $record"}
+    }
+    $hash=$data.steps[-1][-1]
+    Push-Location $release
+    try {
+        $result=& ./ember_sim.exe replay $record.FullName -1 "$folder/final.bin" . | Tee-Object -FilePath "$folder/replay.log"
+        if($LASTEXITCODE -or $hash -notmatch '^[0-9a-f]{64}$' -or $result[-1] -ne "verified steps=$steps winner=$winner hash=$hash") {
+            throw "Replay verification failed: $folder"
+        }
+        Write-Host "PASS $($record.Name) hero=$hero opponent=$opponent $($result[-1])"
+    } finally {Pop-Location}
     for($run=0;$run -le $FieldRuns;$run++) {
         $scene=if($run -eq 0){'home'}else{'field'}
         $sample=if($run -le 1){$scene}else{"field-$run"}
@@ -58,15 +86,6 @@ try {
         Start-Client $sample "--scene=$scene `"--capture=$image`""
         if((Get-Item -LiteralPath $image).Length -lt 50000){throw "Empty game capture: $scene"}
     }
-    $before=@(Get-ChildItem "$release/replays" -Filter '*.json' -File -ErrorAction SilentlyContinue).Name
-    Start-Client 'match' '--autoplay --animate'
-    $record=Get-ChildItem "$release/replays" -Filter '*.json' -File | Where-Object Name -NotIn $before | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if(!$record){throw "No new replay: $folder"}
-    Push-Location $release
-    try {
-        & ./ember_sim.exe replay $record.FullName -1 "$folder/final.bin" . | Tee-Object -FilePath "$folder/replay.log"
-        if($LASTEXITCODE){throw 'Replay failed'}
-    } finally {Pop-Location}
     Write-Host "PASS extracted release: $folder"
     Get-FileHash -LiteralPath $zipFile.FullName
 } finally {
