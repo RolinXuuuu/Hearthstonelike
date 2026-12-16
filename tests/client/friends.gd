@@ -28,18 +28,23 @@ func expect(text):
     return false
 
 func click(x,y):
-    var at = Vector2(x,y)*Vector2(root.size)/Vector2(1600,900)
+    # A headless window gets no OS pointer-enter event. Route the same local
+    # viewport coordinates through _Input and GUI hit-testing in both modes.
+    if DisplayServer.get_name() == "headless": root.notify_mouse_entered()
+    var at = Vector2(x,y)
     var mouse = InputEventMouseMotion.new()
     mouse.position=at
     mouse.global_position=at
-    root.push_input(mouse)
+    root.push_input(mouse,true)
+    print("Input ",at," hover=",root.gui_get_hovered_control()," viewport=",root.get_visible_rect())
     for down in [true,false]:
         var button=InputEventMouseButton.new()
         button.position=at
         button.global_position=at
         button.button_index=MOUSE_BUTTON_LEFT
         button.pressed=down
-        root.push_input(button)
+        button.button_mask=MOUSE_BUTTON_MASK_LEFT if down else 0
+        root.push_input(button,true)
     await create_timer(.28).timeout
 
 func enter(prefix,value):
