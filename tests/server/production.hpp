@@ -24,6 +24,7 @@ struct Table {
     Id add(Player& p,Id card=1000090) {
         const auto& c=b.cards.at(card);
         p.board.push_back({s.nextId++,card,c.attack,c.health,c.health,c.flags,0,true});
+        p.board.back().trait=c.trait; p.board.back().tribes=c.tribes;
         return p.board.back().id;
     }
     bool act(Command cmd) {

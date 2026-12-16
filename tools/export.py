@@ -5,7 +5,8 @@ from roster import ROOT, build, export, read, write
 
 
 PASSIVES = {'嘲讽': 'TAUNT', '冲锋': 'CHARGE', '圣盾': 'DIVINE_SHIELD', '风怒': 'WINDFURY',
-            '潜行': 'STEALTH', '吸血': 'LIFESTEAL', '复生': 'REBORN', '突袭': 'RUSH', '法术伤害+1': 'SPELLPOWER'}
+            '潜行': 'STEALTH', '吸血': 'LIFESTEAL', '复生': 'REBORN', '突袭': 'RUSH', '法术伤害+1': 'SPELLPOWER',
+            '剧毒': 'POISONOUS', '扰魔': 'ELUSIVE', '无法攻击': 'CANT_ATTACK'}
 PASSIVE_TEXT = re.compile('|'.join(map(re.escape, PASSIVES)))
 
 

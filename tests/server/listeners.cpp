@@ -136,3 +136,73 @@ TEST(Listeners, AddedDeathEffectsBelongToTheInstance) {
     ASSERT_TRUE(t.play(1000404,t.me.board.front().id)); ASSERT_TRUE(t.play(1000415,t.me.board.front().id));
     EXPECT_EQ(t.count("death"),0); EXPECT_EQ(t.me.hand.front().card,9207);
 }
+
+TEST(Listeners, CombatKeywordsRequireActualHits) {
+    for(auto card:{1001098,1001133,1000395}) {
+        Table t; auto id=t.add(t.me,card),defender=t.add(t.foe); t.one(Modify{id,0,10});
+        t.one(Status{defender,Shield}); ASSERT_TRUE(t.act({Move::Attack,id,defender}));
+        ASSERT_TRUE(t.s.find(defender)); EXPECT_EQ(t.s.find(defender)->hp,5); EXPECT_FALSE(t.s.find(defender)->flags&Frozen);
+        ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::Attack,defender,id}));
+        if(card==1000395) {ASSERT_TRUE(t.s.find(defender)); EXPECT_TRUE(t.s.find(defender)->flags&Frozen);}
+        else EXPECT_FALSE(t.s.find(defender));
+    }
+    Table t; auto ally=t.add(t.me),undead=t.add(t.me,1102228);
+    EXPECT_FALSE(t.play(1117308,ally)); ASSERT_TRUE(t.play(1117308,undead)); EXPECT_TRUE(t.s.find(undead)->flags&Poison);
+    ASSERT_TRUE(t.play(1054863,ally)); EXPECT_TRUE(t.s.find(ally)->flags&Poison);
+    ASSERT_TRUE(t.play(1126976,2)); EXPECT_TRUE(t.foe.frozen); EXPECT_EQ(t.me.board.back().card,1000395);
+    for(auto card:{1089148,1129176}) {
+        Table z; auto id=z.add(z.me,card); z.add(z.foe); auto center=z.add(z.foe); z.add(z.foe);
+        ASSERT_TRUE(z.act({Move::Attack,id,center})); EXPECT_EQ(z.count("damage"),4);
+    }
+}
+
+TEST(Listeners, TargetRestrictionsAndAttackBudget) {
+    Table t(2); auto fairy=t.add(t.foe,1076329); t.add(t.foe,1112925);
+    EXPECT_FALSE(t.play(1069501,fairy)); EXPECT_FALSE(t.act({Move::Power,0,fairy}));
+    ASSERT_TRUE(t.play(1000339,fairy)); EXPECT_EQ(t.s.find(fairy)->hp,t.b.cards.at(1076329).health-1);
+    ASSERT_TRUE(t.play(1078342)); EXPECT_TRUE(t.me.board.front().flags&Elusive);
+    EXPECT_FALSE(t.play(1000727,t.me.board.front().id));
+    auto watcher=t.add(t.me,1000605); EXPECT_FALSE(t.act({Move::Attack,watcher,2}));
+    t.one(Status{watcher,Muted}); t.add(t.foe,1000048); EXPECT_FALSE(t.act({Move::Attack,watcher,2}));
+    t.add(t.me,1102184); ASSERT_TRUE(t.act({Move::Attack,watcher,2}));
+    Table z; auto fire=z.add(z.me,1000374); EXPECT_FALSE(z.act({Move::Attack,fire,2}));
+    ASSERT_TRUE(z.act({Move::End})); EXPECT_EQ(z.foe.hp,22);
+    Table w; auto wolf=w.add(w.me,1001155); auto enemy=w.add(w.foe,1000648);
+    ASSERT_TRUE(w.act({Move::Attack,wolf,enemy})); EXPECT_EQ(w.s.power(wolf),4);
+    EXPECT_TRUE(project(w.s,w.b,0,{}).players(0).board(0).ready());
+    w.one(Heal{wolf,1}); EXPECT_FALSE(w.act({Move::Attack,wolf,2}));
+    w.one(Damage{{{wolf,1}}}); ASSERT_TRUE(w.act({Move::Attack,wolf,2})); EXPECT_FALSE(w.act({Move::Attack,wolf,2}));
+}
+
+TEST(Listeners, AurasTrackBothTribesAndRemoval) {
+    Table t; auto a=t.add(t.me,1000736); t.add(t.me,1076270); t.add(t.me,1000510); auto foe=t.add(t.foe,1102228);
+    EXPECT_EQ(t.s.power(a),8); t.one(Status{a,Muted}); EXPECT_EQ(t.s.power(a),5);
+    t.one(Damage{{{foe,1}}}); EXPECT_EQ(t.s.power(a),5);
+    auto beast=t.add(t.me,1000606); auto far=t.add(t.me,1000648); t.add(t.me,1001008); auto team=t.add(t.me,1069537);
+    EXPECT_EQ(t.s.power(far),5); EXPECT_EQ(t.s.power(team),t.b.cards.at(1069537).attack+2);
+    t.one(Status{beast,Muted}); EXPECT_EQ(t.s.power(far),4);
+    Table z; auto demon=z.add(z.me,1000048); z.add(z.me,1054835); EXPECT_EQ(z.s.power(demon),2);
+    ASSERT_TRUE(z.play(1000606)); auto summoned=z.me.board.back().id;
+    EXPECT_FALSE(z.act({Move::Attack,summoned,2})); ASSERT_TRUE(z.play(1000699));
+    auto rhino=z.me.board.back().id; EXPECT_TRUE(z.s.canAct(0,z.me.board[2]));
+    z.one(Status{rhino,Muted}); EXPECT_FALSE(z.act({Move::Attack,summoned,2}));
+    z.add(z.me,1000699); ASSERT_TRUE(z.act({Move::Attack,summoned,2}));
+}
+
+TEST(Listeners, ConditionalPowerAndSpellPowerStack) {
+    for(auto [card,delta]:std::vector<std::pair<Id,int>>{{1000790,3},{1076303,3},{1001688,5},{1069643,6}}) {
+        Table t; auto id=t.add(t.me,card); int before=t.s.power(id); t.one(Modify{id,0,2});
+        t.one(Damage{{{id,1}}}); EXPECT_EQ(t.s.power(id),before+delta); t.one(Heal{id,1}); EXPECT_EQ(t.s.power(id),before);
+    }
+    Table t; auto self=t.add(t.me,1000886); t.one(Damage{{{self,1}}}); EXPECT_EQ(t.s.power(self),t.s.find(self)->hp);
+    auto tar=t.add(t.me,1076319); ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(tar),3);
+    Table z; auto mage=z.add(z.me,1000436); ASSERT_TRUE(z.play(1062442)); ASSERT_TRUE(z.play(1000915,0,1));
+    EXPECT_EQ(z.s.spellPower(0),8); ASSERT_TRUE(z.play(1069501,2)); EXPECT_EQ(z.foe.hp,16);
+    z.one(Status{mage,Muted}); EXPECT_EQ(z.s.spellPower(0),2); ASSERT_TRUE(z.play(1000618)); EXPECT_EQ(z.me.overload,3);
+    z.me.hp=15; auto blocker=z.add(z.foe,1113197); z.one(Heal{1,3}); EXPECT_EQ(z.me.hp,15);
+    z.one(Status{blocker,Muted}); z.one(Heal{1,3}); EXPECT_EQ(z.me.hp,18);
+    Table w; auto smith=w.add(w.me,1000061),pirate=w.add(w.me,1127089); ASSERT_TRUE(w.play(1000724));
+    auto deckhand=w.me.board.back().id; EXPECT_FALSE(w.act({Move::Attack,deckhand,2}));
+    w.one(Gain{0,Resource::Equip,9002}); w.one(Damage{{{smith,1}}}); EXPECT_EQ(w.s.weaponPower(0),3);
+    EXPECT_EQ(w.s.power(pirate),w.b.cards.at(1127089).attack+2); ASSERT_TRUE(w.act({Move::Attack,deckhand,2}));
+}

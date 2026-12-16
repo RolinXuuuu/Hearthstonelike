@@ -26,7 +26,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_hand_count(int(p.hand.size())); player->set_relic(p.relic); player->set_kept(p.kept);
         player->set_secret_count(int(p.secrets.size())); player->set_fatigue(p.fatigue);
         player->set_armor(p.armor); player->set_attack(s.power(leader(i)));
-        player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(p.weaponAttack);
+        player->set_weapon(p.weapon); player->set_durability(p.durability); player->set_weapon_attack(s.weaponPower(i));
         player->set_corpses(p.corpses); player->set_power_id(b.power(p.faction).id);
         player->set_power_used(p.usedPower); player->set_hero_attacked(p.attacked); player->set_frozen(p.frozen);
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
@@ -42,7 +42,7 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         for(const auto& u:p.board) {
             auto unit=player->add_board();
             unit->set_id(u.id); unit->set_card(u.card); unit->set_hp(u.hp); unit->set_max_hp(u.maxHp);
-            unit->set_attack(s.power(u.id)); unit->set_flags(u.flags); unit->set_ready(u.ready);
+            unit->set_attack(s.power(u.id)); unit->set_flags(s.flags(i,u)); unit->set_ready(s.canAct(i,u));
             unit->set_location(u.location()); unit->set_cooldown(u.cooldown);
         }
     }

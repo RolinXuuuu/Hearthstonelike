@@ -11,6 +11,7 @@ return {resolve = function(ctx,p)
         return
     elseif kind == 'fill' then count = ctx:resource('slots')
     elseif kind == 'match' then count = #ctx:enemy_units()
+    elseif kind == 'freeze_summon' then ctx:status(ctx.target,'freeze')
     elseif kind == 'frostwyrm' then
         ctx:damage(ctx.target,5)
         for _,id in ipairs(ctx:enemy_units()) do ctx:status(id,'freeze') end

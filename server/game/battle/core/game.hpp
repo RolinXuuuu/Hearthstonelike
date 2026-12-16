@@ -23,7 +23,12 @@ enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, F
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
                   Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
-                  Adjacent=4096, Enraged=8192, Location=16384, Rush=32768, Immune=65536 };
+                  Adjacent=4096, Enraged=8192, Location=16384, Rush=32768, Immune=65536,
+                  Poison=131072, Elusive=262144, Chill=524288, Pacifist=1048576, IgnoreGuard=2097152 };
+enum class Trait : uint8_t { None, WoundedOne, WoundedFive, WoundedSix, HealthPower, EnemyTurn,
+    WeaponTwo, WeaponCharge, AdjacentTwo, TribeWolf, TribeDemon, TribeMurloc, TribeMurlocTwo,
+    TribeCharge, AllMurlocs, Team, SpellFive, Cleave, Blacksmith, NoHeal };
+enum Tribe : int { Animal=1, Demon=2, Murloc=4 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -40,6 +45,8 @@ struct Card {
     int flags{}, overload{};
     std::vector<std::string> races;
     std::string school, rarity;
+    Trait trait{};
+    int tribes{};
     bool isRace(const std::string& name) const {
         for(const auto& race:races) if(race==name || race=="ALL") return true;
         return false;
@@ -67,8 +74,10 @@ struct Unit {
     bool fresh{};
     int temporary{}, concealUntil{}, doomedAt{}, returnTo{};
     Deck legacies;
+    Trait trait{};
+    int tribes{},spellBonus{};
     bool location() const { return flags&Location; }
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies)
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies,trait,tribes,spellBonus)
 };
 struct HandCard {
     Id card{}, instance{};
@@ -121,7 +130,8 @@ struct Damage {
     Id harvest{};
     OnHit outcome{};
     int owner{};
-    FIELDS(hits,drain,counterDrain,harvest,outcome,owner)
+    int strikeFlags{},counterFlags{};
+    FIELDS(hits,drain,counterDrain,harvest,outcome,owner,strikeFlags,counterFlags)
 };
 struct Heal { Id target; int n; FIELDS(target,n) };
 enum class Pool { Enemies, FoeUnits, Others, Injured };
@@ -177,6 +187,11 @@ struct State {
     int actor() const;
     const Unit* find(Id id) const;
     int power(Id id) const;
+    int flags(int side,const Unit&) const;
+    bool canAct(int side,const Unit&) const;
+    int weaponPower(int side) const;
+    int spellPower(int side) const;
+    bool healable(int side) const;
 };
 #undef FIELDS
 struct Event { std::string type; Id source{}, target{}; int value{}; };

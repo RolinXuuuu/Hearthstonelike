@@ -49,7 +49,18 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         c.overload=row.value("overload",0);
         static const std::map<std::string,int> flags{{"TAUNT",Guard},{"DIVINE_SHIELD",Shield},
             {"STEALTH",Hidden},{"CHARGE",Charge},{"EPHEMERAL",Ephemeral},{"WINDFURY",Windfury},
-            {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower},{"RUSH",Rush}};
+            {"REBORN",Reborn},{"LIFESTEAL",LifeSteal},{"SPELLPOWER",SpellPower},{"RUSH",Rush},
+            {"POISONOUS",Poison},{"ELUSIVE",Elusive},{"CANT_ATTACK",Pacifist}};
+        static const std::map<std::string,Trait> traits{{"wounded_one",Trait::WoundedOne},{"wounded_five",Trait::WoundedFive},
+            {"wounded_six",Trait::WoundedSix},{"health_power",Trait::HealthPower},{"enemy_turn",Trait::EnemyTurn},
+            {"weapon_two",Trait::WeaponTwo},{"weapon_charge",Trait::WeaponCharge},{"adjacent_two",Trait::AdjacentTwo},
+            {"wolf",Trait::TribeWolf},{"demons",Trait::TribeDemon},{"murlocs_one",Trait::TribeMurloc},
+            {"murlocs_two",Trait::TribeMurlocTwo},{"beast_charge",Trait::TribeCharge},{"all_murlocs",Trait::AllMurlocs},
+            {"team",Trait::Team},{"spell_five",Trait::SpellFive},{"cleave",Trait::Cleave},{"blacksmith",Trait::Blacksmith},
+            {"no_heal",Trait::NoHeal}};
+        if(traits.contains(c.effect)) c.trait=traits.at(c.effect);
+        if(c.effect=="chill") c.flags|=Chill;
+        if(c.effect=="ignore_guard") c.flags|=IgnoreGuard;
         if(c.effect=="adjacent_one") c.flags|=Adjacent;
         if(c.effect=="wounded_three") c.flags|=Enraged;
         for(const auto& tag:row.value("keywords",std::vector<std::string>{}))
@@ -58,6 +69,9 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         c.school=row.value("school","");
         c.rarity=row.value("rarity","");
         if(c.isRace("BEAST")) c.flags|=Beast;
+        if(c.isRace("BEAST")) c.tribes|=Animal;
+        if(c.isRace("DEMON")) c.tribes|=Demon;
+        if(c.isRace("MURLOC")) c.tribes|=Murloc;
         const bool reference=c.script=="conjure" || (c.script=="piles" && (c.effect=="add" || c.effect=="fill_hand"));
         if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
            c.value<0 || (!reference && c.value>1000000) || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||

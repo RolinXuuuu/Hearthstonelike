@@ -29,7 +29,7 @@ struct Invocation {
         const auto& p=state.players[skill.side];
         if(key=="beast") return std::ranges::any_of(p.board,[&](const Unit& u){return b.cards.at(u.card).isRace("BEAST");});
         if(key=="hero_attack") return state.power(leader(skill.side));
-        if(key=="weapon_attack") return p.weaponAttack;
+        if(key=="weapon_attack") return state.weaponPower(skill.side);
         if(key=="armor") return p.armor;
         if(key=="hp") return p.hp;
         if(key=="foe_hand") return int(state.players[1-skill.side].hand.size());
@@ -86,7 +86,7 @@ struct Invocation {
         const auto& card=b.cards.at(skill.card);
         auto damage=[&] {
             if(card.kind!="spell") return n;
-            return n+int(std::ranges::count_if(state.players[side].board,[](const Unit& u){return u.flags&SpellPower;}));
+            return n+state.spellPower(side);
         };
         if(op=="damage") result.emplace_back(Damage{{{id,damage()}},card.flags&LifeSteal?leader(side):0});
         else if(op=="kill_draw" || op=="survive_draw" || op=="kill_copy") {
@@ -203,7 +203,8 @@ struct Invocation {
             ask<ChooseCard>(n,0,std::move(options));
         } else {
             static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},
-                {"windfury",Windfury},{"charge",Charge},{"immune",Immune},{"ephemeral",Ephemeral}};
+                {"windfury",Windfury},{"charge",Charge},{"immune",Immune},{"ephemeral",Ephemeral},
+                {"poison",Poison},{"elusive",Elusive},{"spell_power",SpellPower}};
             result.emplace_back(Status{id,flags.at(op)});
         }
     }

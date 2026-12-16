@@ -17,6 +17,12 @@ return {resolve = function(ctx,p)
     elseif kind == 'grave' then
         local value = ctx:spend(5) and 3 or 1
         for _,id in ipairs(ctx:friendly_units()) do ctx:modify_attack(id,value) end
+    elseif kind == 'spell_power' then
+        for _,id in ipairs(ctx:adjacent(ctx.source)) do ctx:status(id,'spell_power') end
+    elseif kind == 'elusive' then
+        for _,id in ipairs(ctx:friendly_units()) do
+            ctx:modify_attack(id,1); ctx:modify_life(id,1); ctx:status(id,'elusive')
+        end
     elseif kind == 'shield' then
         for _,id in ipairs(ctx:friendly_units()) do ctx:status(id,'shield') end
     elseif kind == 'murlocs' or kind == 'totems' then
