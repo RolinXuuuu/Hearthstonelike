@@ -14,9 +14,10 @@ internal sealed class BattleAnimation(UiSkin ui)
     readonly HitFeedback hits=new(ui);
     readonly SpellArc bolts=new(ui);
     readonly StrikeWake wake=new();
-    public void Reset(){bolts.Clear();hits.Clear();wake.Clear();stage.Reset();}
-    public void Sync(View v,bool skip){if(skip){bolts.Clear();hits.Clear();wake.Clear();}stage.Sync(v,skip);}
-    public void Tick(double dt){bolts.Advance(dt);wake.Advance(dt);}
+    readonly Metamorphosis change=new();
+    public void Reset(){change.Clear();bolts.Clear();hits.Clear();wake.Clear();stage.Reset();}
+    public void Sync(View v,bool skip){if(skip){change.Clear();bolts.Clear();hits.Clear();wake.Clear();}stage.Sync(v,skip);}
+    public void Tick(double dt){change.Tick(dt);bolts.Advance(dt);wake.Advance(dt);}
     public double Launch(View before,View v) {
         var cast=v.Events.FirstOrDefault(e=>e.Type is "play" or "cast" && e.Target!=0);
         if(cast==null && before.Actor is 0 or 1 && !before.Players[before.Actor].PowerUsed && v.Players[before.Actor].PowerUsed &&
@@ -90,7 +91,13 @@ internal sealed class BattleAnimation(UiSkin ui)
                     if(!attacking && !landed && impacts.Add(ev.Target) && (ev.Type is "damage" or "block" || ev.Value<0))
                         ui.Sound("f1_general_attack_impact",-17);
                     break;
-                case "summon" or "transform" when target!=null:
+                case "transform" when before!=null && stage.Get(ev.Target) is {} into && into.Card==ev.Value:
+                    var previous=before.Players.SelectMany(p=>p.Board).FirstOrDefault(u=>u.Id==ev.Target);
+                    if(previous==null)break;
+                    change.Start(stage.World,ev.Target,previous.Card,previous.Flags,into);
+                    ui.Sound("f1_transmute",-11);
+                    break;
+                case "summon" when target!=null:
                     stage.Get(ev.Target)?.Play("Spawn");
                     target.CreateTween().TweenProperty(target,"scale",V.One,.24).From(V.One*1.36f)
                         .SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);

@@ -6,13 +6,20 @@ uniform float flash = 0.0;
 uniform float ash = 0.0;
 uniform float ice = 0.0;
 uniform float ink = 0.0;
+uniform float transmute = 0.0;
+uniform float horizon = 0.0;
+uniform vec4 prism_color : source_color = vec4(.22,.96,.78,1.);
+varying vec2 position_on_table;
 uniform bool tabletop = false;
 uniform vec4 enamel : source_color = vec4(.18,.28,.32,1.);
 uniform bool portrait = false;
 uniform sampler2D illustration : source_color,filter_linear_mipmap;
 varying vec3 local;
 
-void vertex() { local = VERTEX; }
+void vertex() {
+    local = VERTEX;
+    position_on_table=(MODEL_MATRIX*vec4(VERTEX,1.)).xy;
+}
 float grain(vec2 p) {
     vec3 s=fract(p.xyx*vec3(.1031,.1030,.0973));
     s+=dot(s,s.yzx+33.33);
@@ -87,6 +94,11 @@ void fragment() {
     }
     float crystal=step(.5,kind)*(1.-step(1.5,kind));
     vec3 glow=bounce+paint*crystal*(.37+.17*sin(TIME*2.4+p.y*4.))+hover*vec3(.22,.13,.055);
+    if(transmute!=0.) {
+        float edge=position_on_table.y-horizon+.09*(noise2(position_on_table*28.)-.5);
+        if(edge*transmute<0.)discard;
+        glow+=prism_color.rgb*band(edge,0.,13.)*1.4+vec3(.98,.98,.91)*band(edge,0.,56.);
+    }
     float breakup=(local.y+2.)*.25+patina*.22;
     if(ash>0. && breakup<ash)discard;
     if(ash>0. && breakup<ash+.055)glow+=vec3(.87,.42,.04);

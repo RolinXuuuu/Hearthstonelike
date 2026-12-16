@@ -14,10 +14,14 @@ internal sealed class BattlePiece
     readonly CarvingMotion? joints;
     readonly bool hero;
     readonly string frame;
+    readonly UiSkin skin;
     int currentFlags;
+    public int CurrentFlags=>currentFlags;
+    public BattlePiece Recreate(Node host,int card,int flags)=>new(skin,host,card,flags,false);
     Tween? pose;
     public static string Setting(int flags)=>(flags&1)!=0?"Sentinel":(flags&1024)!=0?"Spire":"Soldier";
     public BattlePiece(UiSkin ui,Node host,int card,int flags,bool leader) {
+        skin=ui;
         Card=card;hero=leader;
         Root.Name=leader?$"Hero{card}":$"Piece{card}";host.AddChild(Root);
         frame=leader?$"Warden{card}":Setting(flags);

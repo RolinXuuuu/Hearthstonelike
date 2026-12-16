@@ -85,6 +85,10 @@ internal sealed class BattleStage3D(UiSkin ui)
         a.Flags(flags);
         return a;
     }
+    public BattlePiece Change(View v,int id,int card) {
+        var final=v.Players.SelectMany(p=>p.Board).FirstOrDefault(u=>u.Id==id && u.Card==card);
+        return Place(id,card,At(id),final?.Flags??0);
+    }
     public BattlePiece Spawn(View v,int side,int id,int card,int source) {
         var board=v.Players[side].Board;
         var index=board.ToList().FindIndex(u=>u.Id==id);
