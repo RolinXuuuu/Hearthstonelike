@@ -203,6 +203,50 @@ async def melee(socket, v, cards):
     await socket.wait_closed()
 
 
+async def transmute(socket, v, cards):
+    me, foe = v.players
+    me.faction, me.power_id, me.mana = 7, 9107, 10
+    del me.hand[:]
+    me.hand_count = 3
+    me.board[4].hp = 2
+    me.durability = 1
+    foe.secret_count = 1
+    for i, name in enumerate(['变形术', '妖术', '妖术']):
+        me.hand.add(instance=701+i, card=cards[name]['id'], cost=2)
+    v.events.add(type='secret', source=2, value=cards['火球术']['id'])
+    v.legal.add(kind=p.PLAY, instance=701, target=23)
+    await socket.send(p.Reply(view=v, room='291030', token='forms', training=True).SerializeToString())
+    for seq, (victim, form) in enumerate(((foe.board[2], 9201), (me.board[3], 9202), (foe.board[2], 9202)), 1):
+        req = p.Request.FromString(await socket.recv())
+        assert req.seq == seq and req.version == seq-1 and req.command == p.Command(
+            kind=p.PLAY, instance=700+seq, target=victim.id), req
+        cast = me.hand.pop(0)
+        me.mana -= cast.cost
+        me.hand_count -= 1
+        v.version += 1
+        del v.events[:]
+        del v.legal[:]
+        victim.card = form
+        victim.attack = int(form == 9201)
+        victim.hp = victim.max_hp = 1
+        victim.flags = int(form == 9202)
+        for kind in ('play', 'cast', 'transform'):
+            v.events.add(type=kind, source=0 if kind == 'transform' else 1, target=victim.id,
+                         value=form if kind == 'transform' else cast.card)
+        if me.hand:
+            v.legal.add(kind=p.PLAY, instance=me.hand[0].instance, target=14 if seq == 1 else 23)
+        else:
+            v.legal.add(kind=p.END)
+        await socket.send(p.Reply(view=v, room='291030', ack=seq, training=True).SerializeToString())
+    req = p.Request.FromString(await socket.recv())
+    assert req.seq == 4 and req.command.kind == p.END, req
+    del v.events[:]
+    v.turn = 13
+    v.version += 1
+    await socket.send(p.Reply(view=v, room='291030', ack=4, token='restored', training=True).SerializeToString())
+    await socket.wait_closed()
+
+
 async def battle(socket, scenario):
     req = p.Request.FromString(await socket.recv())
     assert req.op == p.BOT and len(req.deck) == 30
@@ -228,6 +272,8 @@ async def battle(socket, scenario):
          [2, 4, 1, 4096, 8, 512, 128])
     army(other, 21, '扛包收尸人 鱼人木乃伊 石牙野猪 堕寒男爵 食人魔法师 牛头人战士 银色指挥官',
          [0, 256, 32, 8, 1024, 8193, 34])
+    if scenario in ('transmute', 'simple'):
+        return await transmute(socket, v, cards)
     if scenario == 'placement':
         return await placement(socket, v, cards)
     if scenario == 'melee':
@@ -431,6 +477,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses', 'journal', 'awards'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses', 'journal', 'awards', 'transmute', 'simple'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

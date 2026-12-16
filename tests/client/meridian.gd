@@ -636,13 +636,105 @@ func draw_result():
     print("PASS draw, pose, restored without repeating, return home")
     quit(0)
 
+func right(at):
+    pointer(at,"move")
+    pointer(at,"right",true)
+    pointer(at,"right")
+    pointer(Vector2(850,655),"move")
+    await create_timer(.32).timeout
+
+func open_print(at, label, change=""):
+    await right(at)
+    var name_label=root.find_child("PrintName",true,false)
+    if not name_label or name_label.text!=label: return fail("Missing print: "+label)
+    if not change.is_empty():
+        var stat=root.find_child("PrintChanges",true,false)
+        if not stat or not stat.text.contains(change): return fail("Missing stat: "+change)
+    return true
+
+func transmute(stage,simple):
+    var hand=Vector2(638,820)
+    var victim=Vector2(643,300)
+    if not simple:
+        for at in [Vector2(83,202),Vector2(700,78)]:
+            await right(at)
+            if root.find_child("Orrery",true,false): return fail("Secret disclosure")
+        if not await open_print(Vector2(965,667),"引灵"): return
+        if root.find_children("Follow*","Button",true,false).size()!=4: return fail("Wrong totem count")
+        await screenshot("totems")
+        await right(Vector2(455,460))
+        if not await open_print(Vector2(644,674),"奥达奇战刃","耐久"): return
+        await right(Vector2(455,460))
+        if not await open_print(Vector2(957,494),"冰风雪人","生命"): return
+        await right(Vector2(455,460))
+        if not await open_print(hand,"变形术","费用"): return
+        await screenshot("changes")
+        await right(Vector2(455,460))
+        click(hand)
+        await right(victim)
+        if root.find_child("Orrery",true,false): return fail("Cancel opened inspection")
+    for i in 3:
+        var target=Vector2(800,494) if i==1 else victim
+        var target_id=14 if i==1 else 23
+        await drag(hand+Vector2(73*i,0),target)
+        pointer(target,"left")
+        pointer(Vector2(361,673),"move")
+        var found=false
+        for frame in 160:
+            await process_frame
+            var light=stage.find_child("Transmute"+str(target_id),true,false)
+            if simple:
+                if light: return fail("High detail in simple mode")
+                if not root.find_child("Hand"+str(701+i),true,false): break
+                continue
+            if not light or light.material_override.get_shader_parameter("phase")<.41: continue
+            var old=stage.find_child("Former"+str(target_id),true,false)
+            if not old or old.position.distance_to(Vector3((target.x-800)*.01,(450-target.y)*.01,.43))>.01: return fail("Wrong socket")
+            found=true
+            if i<2: await screenshot("sweep-"+str(i))
+            else:
+                var e=InputEventKey.new()
+                e.keycode=KEY_SPACE
+                e.pressed=true
+                Input.parse_input_event(e)
+                await create_timer(.09).timeout
+                if is_instance_valid(light) or is_instance_valid(old): return fail("Skip retained old form")
+                e=e.duplicate()
+                e.pressed=false
+                Input.parse_input_event(e)
+            break
+        if not found and not simple: return fail("No transition: "+str(i))
+        await create_timer(.62).timeout
+        if stage.find_child("Former*",true,false) or stage.find_child("Transmute*",true,false): return fail("Leaked transition")
+        if stage.find_children("Piece*","Node3D",true,false).size()!=14: return fail("Board count changed")
+        if not simple and i==0:
+            if not await open_print(Vector2(83,202),"变形术"): return
+            await right(Vector2(455,460))
+            if not await open_print(victim,"绵羊"): return
+            await right(Vector2(455,460))
+    click(Vector2(1470,398))
+    await create_timer(.71).timeout
+    var world=root.find_child("MeridianView",true,false)
+    if world.find_children("Piece9202*","Node3D",true,false).size()!=2 or world.find_child("Transmute*",true,false):
+        return fail("Wrong final forms")
+    var turns=root.find_children("*","Label",true,false).map(func(n):return n.text)
+    if not turns.has("第 13 回合"): return fail("No reconnect")
+    await screenshot("restored")
+    print("PASS ","simple" if simple else "transmute",", friendly and enemy forms, repeated target and restore")
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+
 func run():
+    if OS.get_environment("BATTLE_TEST")=="simple":
+        var config=ConfigFile.new()
+        config.set_value("display","simple_fx",true)
+        config.save("user://display.cfg")
     root.add_child(load("res://Main.tscn").instantiate())
     for i in 120:
         if root.find_child("MeridianView",true,false) != null: break
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage and OS.get_environment("BATTLE_TEST") in ["transmute","simple"]: return await transmute(stage,OS.get_environment("BATTLE_TEST")=="simple")
     if stage != null and OS.get_environment("BATTLE_TEST") == "awards": return await awards()
     if stage != null and OS.get_environment("BATTLE_TEST") == "rival": return await rival()
     if stage != null and OS.get_environment("BATTLE_TEST") == "powers": return await powers(stage)
