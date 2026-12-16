@@ -13,16 +13,13 @@ internal sealed class MechanicalDesk
     readonly Node3D machine,console,ratchet,gauge;
     readonly SubViewport view;
     readonly Dictionary<string,MeshInstance3D> parts;
-    readonly Shader varnish=GD.Load<Shader>("res://Presentation/Shaders/lacquer.gdshader");
-    readonly List<(SubViewport view,Node3D leaf,Button hit)> leaves=[];
+    readonly List<(Node3D leaf,Button hit)> leaves=[];
     Node3D? piece;
     Tween? turn;
     float rotation;
 
     public MechanicalDesk(UiSkin skin) {
         ui=skin;
-        // The atlas must render before the first one-shot paper viewport samples it.
-        ui.PrepareFrames();
         view=new SubViewport{Name="ConsoleView",Size=new(1920,1080),OwnWorld3D=true,
             RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible,GuiDisableInput=true,
             Msaa3D=Viewport.Msaa.Msaa2X};
@@ -88,8 +85,8 @@ internal sealed class MechanicalDesk
         turn.TweenProperty(piece,"rotation:y",.13f,.52).From((direction==0?1:direction)*1.6f);
         turn.TweenProperty(piece,"position:z",1.24f,.46).From(.26f);
         WardenMotion.Attach(piece,deck.Faction,true);
-        foreach(var (texture,leaf,hit) in leaves) {
-            hit.Hide();hit.QueueFree();leaf.Hide();leaf.QueueFree();texture.QueueFree();
+        foreach(var (leaf,hit) in leaves) {
+            hit.Hide();hit.QueueFree();leaf.Hide();leaf.QueueFree();
         }
         leaves.Clear();
         var choices=deck.Cards.Distinct().Select(id=>book.Cards[id]).OrderByDescending(c=>c.Faction!=0)
@@ -100,35 +97,45 @@ internal sealed class MechanicalDesk
         }
     }
 
-    // Render the live rules text once per selection, then move the card entirely in 3D.
+    // Depth separates the metal frames even along the overlapping edge of the fan.
     void PlaceCard(Card card,float offset,Action edit) {
-        var paper=new SubViewport{Size=new(402,556),TransparentBg=true,Disable3D=true,GuiDisableInput=true,
-            RenderTargetUpdateMode=SubViewport.UpdateMode.Once};
-        ui.Stage.AddChild(paper);
-        var canvas=new Control{Size=new(402,556)};paper.AddChild(canvas);
-        ui.Face(card,13,13,376,canvas);
-        float x=1148+offset*134,y=288+Math.Abs(offset)*37,z=.48f-Math.Abs(offset)*.30f;
-        var home=Point(x,y,z);var pose=new Vector3(.12f,offset*.09f,-offset*.245f);
-        var leaf=new Node3D{Name=$"Leaf{card.Id}",Position=home,Rotation=pose};machine.AddChild(leaf);
-        var paperEdge=new StandardMaterial3D {AlbedoColor=new("a9743e"),Metallic=.31f,Roughness=.44f};
-        leaf.AddChild(new MeshInstance3D{Mesh=new BoxMesh{Size=new(1.99f,2.82f,.083f)},MaterialOverride=paperEdge});
-        var sheen=new ShaderMaterial{Shader=varnish};sheen.SetShaderParameter("face",paper.GetTexture());
-        sheen.SetShaderParameter("lift",0f);
-        leaf.AddChild(new MeshInstance3D{Mesh=new QuadMesh{Size=new(2.18f,3.016f)},Position=new(0,0,.043f),MaterialOverride=sheen});
+        float x=1148+offset*139,y=281+Math.Abs(offset)*37,z=.48f-Math.Abs(offset)*.51f;
+        var home=Point(x,y,z);var pose=new Vector3(.135f,-offset*.073f,-offset*.245f);
+        var leaf=new DisplayLeaf{Name=$"Leaf{card.Id}",Position=home,Rotation=pose};machine.AddChild(leaf);
+        var print=ui.DisplayCard(leaf,card);
+        leaf.Print=print;
+        print.Scale=new(.86f,.86f,.73f);
         var hit=ui.Hit(x-99,y-135,198,270,edit);hit.Name=$"Inspect{card.Id}";
-        hit.Rotation=-pose.Z;hit.TooltipText=card.Name;
+        hit.Rotation=-pose.Z;
         Tween? motion=null;
         void Lift(bool raised) {
             motion?.Kill();motion=leaf.CreateTween().SetParallel().SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
-            motion.TweenProperty(leaf,"position",raised?Point(x,274,1.34f):home,.21);
-            motion.TweenProperty(leaf,"rotation",raised?new Vector3(Tilt,.04f*offset,0):pose,.21);
-            motion.TweenProperty(leaf,"scale",Vector3.One*(raised?1.14f:1),.21);
-            motion.TweenProperty(sheen,"shader_parameter/lift",raised?1f:0f,.21);
+            motion.TweenProperty(leaf,"position",raised?Point(x,267,1.56f):home,.21);
+            motion.TweenProperty(leaf,"rotation",raised?new Vector3(Tilt,0,0):pose,.21);
+            motion.TweenProperty(leaf,"scale",Vector3.One*(raised?1.16f:1),.21);
+            if(!raised)leaf.TiltTo(Vector3.Zero);
         }
         hit.MouseEntered+=()=>{Lift(true);ui.Sound("in_game_hover",-18);};
+        hit.GuiInput+=e=>{
+            if(e is not InputEventMouseMotion m || !hit.IsHovered())return;
+            var p=(m.Position/hit.Size-V.One*.5f)*2;
+            leaf.TiltTo(new(-p.Y*.16f,-p.X*.26f,-p.X*.04f));
+        };
         hit.MouseExited+=()=>Lift(false);
         leaf.Position=home+new Vector3(-offset*1.29f,-.61f,0);leaf.Rotation=new(.22f,-.67f,0);
         Lift(false);
-        leaves.Add((paper,leaf,hit));
+        leaves.Add((leaf,hit));
+    }
+}
+
+internal sealed partial class DisplayLeaf : Node3D
+{
+    public Node3D Print=null!;
+    Vector3 target;
+    public void TiltTo(Vector3 aim) {target=aim;SetProcess(true);}
+    public override void _Process(double delta) {
+        var next=Print.Rotation.Lerp(target,1-Mathf.Exp(-23*(float)delta));
+        if(next.DistanceSquaredTo(target)<.000001f){next=target;SetProcess(false);}
+        Print.Rotation=next;
     }
 }

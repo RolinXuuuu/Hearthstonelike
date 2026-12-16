@@ -41,19 +41,21 @@ func shot(name):
     await RenderingServer.frame_post_draw
     if root.get_texture().get_image().save_png(folder.path_join(name + ".png")) != OK: quit(1)
 
-func check_paper():
-    var papers = root.find_children("*", "SubViewport", true, false).filter(func(p): return p.size == Vector2i(402,556))
-    if papers.size() != 3: return false
-    for paper in papers:
-        var texture = paper.get_texture().get_image()
-        var parchment = 0
-        for x in range(113,290,8):
-            for y in range(357,451,8):
-                var pixel = texture.get_pixel(x,y)
-                if pixel.a > .95 and pixel.r > .38 and pixel.r > pixel.b: parchment += 1
-        if parchment < 120:
-            push_error("Incomplete card frame: %d visible samples" % parchment)
-            return false
+func check_paper(view, cards):
+    var leaves = view.find_children("Leaf*", "Node3D", true, false)
+    if leaves.size() != 3 or view.find_children("Typeset", "SubViewport", true, false).size() != 3: return false
+    for leaf in leaves:
+        var id = int(str(leaf.name).trim_prefix("Leaf"))
+        var frame = leaf.get_node_or_null("Print" + str(id))
+        if not frame or not frame.find_child("Setting", true, false): return false
+        var window = frame.get_node("Glass")
+        var text = frame.get_node("Inscriptions")
+        if window.position.z >= text.position.z or not window.material_override.get_shader_parameter("art"): return false
+        var paper = leaf.get_node("Typeset")
+        var labels = paper.find_children("*", "Label", true, false).map(func(n): return n.text)
+        if not labels.has(cards[id].name) or not labels.has(str(int(cards[id].cost))): return false
+        var bounds = paper.get_texture().get_image().get_used_rect()
+        if bounds.size.y < 605 or bounds.size.x < 310: return false
     return true
 
 func esc():
@@ -92,6 +94,8 @@ func check_audio():
 
 func run():
     var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
+    var cards = {}
+    for card in data.cards: cards[int(card.id)] = card
     root.add_child(load("res://Main.tscn").instantiate())
     await create_timer(.86).timeout
     await shot("home")
@@ -100,7 +104,7 @@ func run():
     var first = dial.rotation.z
     for i in data.classes.size():
         var hero = data.classes[i]
-        if not check_paper():
+        if not check_paper(view, cards):
             push_error("Missing printed frame for " + hero.name)
             quit(1)
             return
@@ -144,6 +148,18 @@ func run():
         quit(1)
         return
     await shot("lift")
+    var face=leaf.find_child("Print*",true,false)
+    move(1078,231)
+    await create_timer(.19).timeout
+    var yaw=face.rotation.y
+    move(1216,335)
+    await create_timer(.19).timeout
+    if yaw-face.rotation.y<.28: return fail_card("Missing relief motion")
+    await shot("lean")
+    move(841,382)
+    await create_timer(.29).timeout
+    if absf(leaf.position.z-z)>.01 or face.rotation.length()>.01: return fail_card("Display did not settle")
+    print("PASS relief, 33 prints, responsive depth, lift and return")
     for entry in [[1148,285,"保存套牌"],[1020,733,"创建房间"],[157,56,"账号登录"],[1144,55,"账号登录"],
             [1284,55,"账号登录"],[1424,55,"账号登录"],[1542,55,"设置"],[1276,733,"保存套牌"]]:
         await click(entry[0],entry[1])
@@ -166,3 +182,7 @@ func run():
         await shot("mulligan")
     print("PASS console")
     quit(0)
+
+func fail_card(message):
+    push_error(message)
+    quit(1)
