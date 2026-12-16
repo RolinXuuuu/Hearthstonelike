@@ -380,7 +380,15 @@ void resolve(State& s,const Bundle& b,Events& ev) {
             } else if constexpr(std::is_same_v<T,Draw>) {
                 auto& p=s.players.at(op.side);
                 if(p.deck.empty()) children.emplace_back(Damage{{{leader(op.side),++p.fatigue}}});
-                else { ev.push_back({p.hand.size()==handCap?"burn":"draw",leader(op.side)}); take(p); }
+                else {
+                    const bool burn=p.hand.size()==handCap;
+                    ev.push_back({burn?"burn":"draw",leader(op.side)});
+                    take(p);
+                    if(!burn) p.hand.back().discount=op.discount;
+                }
+            } else if constexpr(std::is_same_v<T,PileChange>) {
+                changePile(s,b,op,ev,children);
+                deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Summon>) {
                 auto& p=s.players.at(op.side);
                 if(p.board.size()>=fieldCap) return;

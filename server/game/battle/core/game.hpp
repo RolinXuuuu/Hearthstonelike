@@ -39,6 +39,7 @@ struct Card {
     std::string effect;
     int flags{}, overload{};
     std::vector<std::string> races;
+    std::string school, rarity;
     bool isRace(const std::string& name) const {
         for(const auto& race:races) if(race==name || race=="ALL") return true;
         return false;
@@ -125,7 +126,12 @@ struct Pulse {
     int side; Pool pool; int amount; Id exclude{}, drain{};
     FIELDS(side,pool,amount,exclude,drain)
 };
-struct Draw { int side; FIELDS(side) };
+struct Draw { int side; int discount{}; FIELDS(side,discount) };
+enum class PileOp { CopyDeck, Mill, Tutor, Recruit, PullHand, CopyBoard, Generate, Reforge, DestroyMinions };
+struct PileChange {
+    int side; PileOp op; std::string filter; int count{1};
+    FIELDS(side,op,filter,count)
+};
 struct Summon {
     int side; Id card, target; bool enter;
     int position{-1}; bool reborn{};
@@ -150,7 +156,7 @@ struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
 };
-using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse>;
+using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange>;
 struct Frame { Action action; int depth; FIELDS(action,depth) };
 struct State {
     std::string content;
@@ -183,6 +189,7 @@ std::vector<Command> legal(const State&, const Bundle&, int side);
 bool apply(State&, const Bundle&, int side, Command, Events* events = nullptr);
 void resolve(State&, const Bundle&, Events&);
 void changeZone(State&,const Bundle&,const ZoneChange&,Events&);
+void changePile(State&,const Bundle&,const PileChange&,Events&,std::vector<Action>&);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
 }

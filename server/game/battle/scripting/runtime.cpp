@@ -34,6 +34,11 @@ struct Invocation {
         if(key=="hp") return p.hp;
         if(key=="foe_hand") return int(state.players[1-skill.side].hand.size());
         if(key=="slots") return fieldCap-int(p.board.size());
+        if(key=="mana") return p.mana;
+        if(key=="hand_dragon" || key=="hand_shadow") return std::ranges::any_of(p.hand,[&](const HandCard& slot){
+            const auto& c=b.cards.at(slot.card);
+            return key=="hand_dragon"?c.isRace("DRAGON"):c.school=="SHADOW";
+        });
         if(key=="hand") return int(p.hand.size());
         if(key=="at_cap") return p.crystals>=manaCap;
         if(key=="combo") return p.played>1;
@@ -112,6 +117,7 @@ struct Invocation {
         else if(op=="copy_hand") result.emplace_back(ZoneChange{side,ZoneOp::CopyHand});
         else if(op=="discard") result.emplace_back(ZoneChange{side,ZoneOp::Discard});
         else if(op=="hand_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,0,n});
+        else if(op=="guard_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,Guard,n});
         else if(op=="steal") result.emplace_back(ZoneChange{side,ZoneOp::Steal,id});
         else if(op=="destroy") result.emplace_back(ZoneChange{side,ZoneOp::Destroy,id});
         else if(op=="set_attack") result.emplace_back(ZoneChange{side,ZoneOp::SetAttack,id,n});
@@ -137,9 +143,18 @@ struct Invocation {
             auto free=availableTotems(state.players[side]);
             if(!free.empty()) result.emplace_back(Summon{side,free[state.random(uint32_t(free.size()))],0,false});
         }
-        else if(op=="draw") {
+        else if(op.starts_with("pile:")) {
+            static const std::map<std::string,PileOp> ops{{"copy",PileOp::CopyDeck},{"mill",PileOp::Mill},
+                {"tutor",PileOp::Tutor},{"recruit",PileOp::Recruit},{"pull",PileOp::PullHand},
+                {"clone",PileOp::CopyBoard},{"generate",PileOp::Generate},{"reforge",PileOp::Reforge},
+                {"remove",PileOp::DestroyMinions}};
+            auto sep=op.find(':',5);
+            if(sep==std::string::npos || op.size()>64 || n<1 || n>handCap) throw std::runtime_error("invalid pile command");
+            result.emplace_back(PileChange{side,ops.at(op.substr(5,sep-5)),op.substr(sep+1),n});
+        } else if(op=="draw_discount") result.emplace_back(Draw{side,n});
+        else if(op=="draw" || op=="foe_draw") {
             if(n>32) throw std::runtime_error("draw budget");
-            for(int i=0;i<n;i++) result.emplace_back(Draw{side});
+            for(int i=0;i<n;i++) result.emplace_back(Draw{op=="draw"?side:1-side});
         } else if(op=="wave" || op=="enemies" || op=="all_units" || op=="everyone") {
             Damage batch;
             const int amount=damage();
@@ -165,7 +180,7 @@ struct Invocation {
         } else if(op=="target") ask<ChooseTarget>(n,id,units("own"));
         else if(op=="discover") {
             Deck pool;
-            for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction)) pool.push_back(cid);
+            for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction) && b.cards.at(cid).script!="pending") pool.push_back(cid);
             Deck options;
             while(options.size()<3 && !pool.empty()) {
                 int k=state.random(uint32_t(pool.size()));
@@ -245,6 +260,10 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
         return true
     end
     function ctx:draw(n) emit('draw',0,n) end
+    function ctx:foe_draw(n) emit('foe_draw',0,n) end
+    function ctx:draw_discount(n) emit('draw_discount',0,n) end
+    function ctx:guard_buff(n) emit('guard_buff',0,n) end
+    function ctx:pile(op,filter,count) emit('pile:'..op..':'..filter,0,count or 1) end
     function ctx:heal(n) emit('heal',0,n) end
     function ctx:status(id,flag) emit(flag,id,0) end
     function ctx:modify_attack(id,n) emit('attack',id,n) end

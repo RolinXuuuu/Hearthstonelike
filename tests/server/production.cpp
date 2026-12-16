@@ -386,3 +386,91 @@ TEST(Production, BranchesResumeExactlyOnce) {
         else EXPECT_EQ(t.me.board.back().card,card==1000036?9238:9217);
     }
 }
+
+TEST(Production, DrawAndCopyHaveSeparatePrivateInstances) {
+    Table t; t.foe.deck={1000090,1000090};
+    ASSERT_TRUE(t.play(1000030)); ASSERT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.foe.deck.size(),2);
+    EXPECT_NE(t.me.hand.front().instance,t.me.hand.back().instance);
+    auto view=project(t.s,t.b,1,t.events); EXPECT_TRUE(view.players(0).hand().empty());
+    for(auto& e:view.events()) if(e.type()=="copy") EXPECT_EQ(e.value(),0);
+    ASSERT_TRUE(t.play(1069566)); EXPECT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.foe.deck.size(),2);
+    ASSERT_TRUE(t.play(1095710)); EXPECT_EQ(t.foe.deck.size(),1); EXPECT_EQ(t.foe.fatigue,0);
+    ASSERT_TRUE(t.play(1000233,t.add(t.me))); EXPECT_EQ(t.foe.hand.size(),1); EXPECT_EQ(t.foe.fatigue,1);
+    ASSERT_TRUE(t.play(1001016)); EXPECT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.foe.fatigue,3);
+    t.foe.deck=Deck(5,1000090); ASSERT_TRUE(t.play(1120429)); EXPECT_EQ(t.foe.hand.size(),2);
+    t.one(Damage{{{t.me.board.back().id,20}}}); EXPECT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.foe.hand.size(),3);
+    ASSERT_TRUE(t.play(1000679)); EXPECT_EQ(t.me.hand.size(),3);
+    t.me.hp=18; t.me.board.front().hp=1; ASSERT_TRUE(t.play(1000400)); EXPECT_EQ(t.me.hand.size(),2);
+    t.me.deck={1000090}; ASSERT_TRUE(t.play(1076293)); EXPECT_EQ(t.me.hand.front().cost(t.b.cards.at(1000090)),1);
+    t.foe.deck=Deck(4,9001); while(t.foe.hand.size()<handCap) t.foe.hand.push_back(t.foe.fresh(9001));
+    ASSERT_TRUE(t.play(1001016)); EXPECT_EQ(t.count("burn"),2); EXPECT_EQ(t.me.fatigue,2);
+}
+
+TEST(Production, TutorChoosesOnlyMatchingDeckEntries) {
+    Table t(11); t.me.deck={1000090,1000048,1000048,1066854,1000401,1000172,1069501,1000834};
+    ASSERT_TRUE(t.play(1000860)); EXPECT_EQ(t.me.hand.size(),2); EXPECT_EQ(t.me.deck.size(),6);
+    ASSERT_TRUE(t.play(1000530)); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand.front().card,1066854);
+    t.me.corpses=1; ASSERT_TRUE(t.play(1113188)); EXPECT_EQ(t.me.corpses,0);
+    ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand.front().card,1000401); EXPECT_EQ(t.me.hand.front().discount,1);
+    t.me.corpses=1; ASSERT_TRUE(t.play(1113188)); EXPECT_EQ(t.me.corpses,1); EXPECT_TRUE(t.me.hand.empty());
+    t.one(Damage{{{t.add(t.me,1081972),20}}}); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand.back().card,1000172);
+    auto taelan=t.add(t.me,1066856); t.one(Damage{{{taelan,1}}}); t.one(Damage{{{taelan,30}}});
+    EXPECT_EQ(t.me.hand.back().card,1000834);
+    t.me.deck={1000648,1000825,1102228,1069607,1069501};
+    ASSERT_TRUE(t.play(1120180)); EXPECT_EQ(t.me.hand.size(),3); EXPECT_EQ(t.me.deck.size(),2);
+    ASSERT_TRUE(t.play(1120580,0,-1,Deck(9,9001))); EXPECT_EQ(t.me.hand.size(),10); EXPECT_EQ(t.me.deck.size(),1);
+    t.me.deck.clear(); ASSERT_TRUE(t.play(1000860)); EXPECT_EQ(t.me.fatigue,0);
+}
+
+TEST(Production, RecruitingIsNotPlaying) {
+    Table t; t.me.deck={1000834,1000339,1069501}; t.foe.deck={1069501,1000339};
+    ASSERT_TRUE(t.play(1111355)); EXPECT_EQ(t.me.armor,6); EXPECT_EQ(t.me.deck.size(),2);
+    ASSERT_TRUE(t.play(1000145)); EXPECT_EQ(t.me.board.size(),2); EXPECT_EQ(t.foe.deck.size(),2);
+    EXPECT_EQ(t.foe.hp,30); EXPECT_EQ(t.me.hp,30);
+    t.foe.hand={t.foe.fresh(1000783),t.foe.fresh(1069501)}; t.foe.hand.front().attack=2;
+    ASSERT_TRUE(t.play(1102225)); ASSERT_EQ(t.foe.board.size(),1); EXPECT_EQ(t.foe.hp,30);
+    EXPECT_EQ(t.foe.board.front().attack,t.b.cards.at(1000783).attack+2);
+    t.foe.hand.push_back(t.foe.fresh(1000090)); ASSERT_TRUE(t.play(1113199));
+    EXPECT_EQ(t.foe.hand.size(),1); EXPECT_EQ(t.foe.deck,Deck{1069501}); EXPECT_TRUE(t.foe.board.empty());
+    while(t.me.board.size()<fieldCap) t.add(t.me);
+    t.me.deck={1000090}; ASSERT_TRUE(t.play(1111355)); EXPECT_EQ(t.me.deck.size(),1); EXPECT_EQ(t.me.armor,12);
+}
+
+TEST(Production, HandGainsAndCostOfDiscard) {
+    Table t; Deck extras{1000090,1000048,1069501};
+    ASSERT_TRUE(t.play(1102196,0,-1,extras)); EXPECT_EQ(t.me.hand[0].attack,1); EXPECT_EQ(t.me.hand[2].health,0);
+    ASSERT_TRUE(t.play(1127469,0,-1,extras)); EXPECT_EQ(t.me.hand[0].attack,0); EXPECT_EQ(t.me.hand[1].health,2);
+    ASSERT_TRUE(t.play(1000592,0,-1,extras)); EXPECT_EQ(t.count("discard"),1);
+    ASSERT_TRUE(t.play(1111457,0,-1,extras)); EXPECT_EQ(t.count("discard"),2); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1111469)); ASSERT_EQ(t.me.hand.size(),1); EXPECT_EQ(t.me.hand.front().card,9243);
+    ASSERT_TRUE(t.play(1126891,0,-1,extras)); EXPECT_EQ(t.me.hand.size(),10); EXPECT_EQ(t.me.hand.back().card,9244);
+    ASSERT_TRUE(t.play(1129166,0,-1,{1069553})); EXPECT_EQ(t.me.board.back().attack,t.b.cards.at(1129166).attack+1);
+    Table z; z.me.hand={z.me.fresh(1000825)}; auto id=z.add(z.me);
+    z.one(Damage{{{z.add(z.me,1120524),30}}}); EXPECT_EQ(z.s.find(id)->hp,2);
+    z.one(Damage{{{z.add(z.me,1120971),30}}}); EXPECT_EQ(z.me.hand.back().card,1000564);
+    ASSERT_TRUE(z.play(1000513)); ASSERT_TRUE(z.play(1129170)); ASSERT_TRUE(z.act({Move::End})); EXPECT_EQ(z.me.hand.size(),2);
+}
+
+TEST(Production, RandomGenerationOnlyReturnsEligibleImplementedCards) {
+    for(auto card:{1052262,1052263,1052264,1069672,1069742,1089145,1097376,1117307,1127088,1127470,1130790,1111364}) {
+        for(int seed=0;seed<12;++seed) {
+            Table t(6,seed); SCOPED_TRACE(t.b.cards.at(card).name);
+            ASSERT_TRUE(t.play(card));
+            if(card==1111364) {ASSERT_EQ(t.me.board.size(),3); t.one(Damage{{{t.me.board.front().id,3}}});}
+            ASSERT_EQ(t.me.hand.size(),card==1089145?3:card==1111364?1:t.b.cards.at(card).count);
+            const auto view=project(t.s,t.b,1,t.events); EXPECT_TRUE(view.players(0).hand().empty());
+            for(auto& event:view.events()) if(event.type()=="generate") EXPECT_EQ(event.value(),0);
+            for(const auto& slot:t.me.hand) {
+                const auto& c=t.b.cards.at(slot.card); EXPECT_NE(c.script,"pending"); EXPECT_TRUE(t.b.roster.cards.contains(c.id));
+                if(card==1052262 || card==1117307 || card==1130790) {
+                    EXPECT_EQ(c.faction,card==1130790?7:2); EXPECT_TRUE(c.kind=="spell" || c.kind=="secret");
+                } else if(card==1052263) EXPECT_TRUE(c.isRace("DEMON"));
+                else if(card==1069672) EXPECT_EQ(c.rarity,"LEGENDARY");
+                else if(card==1089145) EXPECT_EQ(c.faction,1);
+                else if(card==1097376 || card==1111364) EXPECT_TRUE(c.isRace("BEAST"));
+                else if(card==1127088) EXPECT_TRUE(c.isRace("PIRATE"));
+                else {EXPECT_FALSE(t.b.roster.cards.at(c.id).allows(6)); if(card==1127470) EXPECT_GE(c.cost,5);}
+            }
+        }
+    }
+}

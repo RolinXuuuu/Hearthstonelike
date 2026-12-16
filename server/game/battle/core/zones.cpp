@@ -43,7 +43,8 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         p.hand.clear();
         break;
     case ZoneOp::HandBuff:
-        for(auto& slot:p.hand) if(b.cards.at(slot.card).kind=="unit") {
+        for(auto& slot:p.hand) if(b.cards.at(slot.card).kind=="unit" &&
+            (!action.target || (b.cards.at(slot.card).flags&action.target))) {
             slot.attack+=action.amount;
             slot.health+=action.amount;
         }

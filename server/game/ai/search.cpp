@@ -18,7 +18,7 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     sim.cursor=0;
     auto& opp=sim.players[1-side];
     Deck pool,secrets;
-    for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction)) {
+    for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction) && b.cards.at(id).script!="pending") {
         pool.insert(pool.end(),rule.limit,id);
         if(b.cards.at(id).kind=="secret" && b.cards.at(id).script!="pending") secrets.push_back(id);
     }
