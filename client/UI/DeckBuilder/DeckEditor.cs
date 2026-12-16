@@ -150,15 +150,17 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 else ui.Notify(draft.AddError(c,book)!);
             });
             bench.Bind(b,c.Id);ui.Hover(b,c);
-            if(count>0) {
-                ui.Plate(137,0,46,32,Ink,b,7,3,false,Gold);
-                ui.Text($"×{count}",137,0,46,32,17,Gold,b,face:ui.digits,outline:2);
+            if(count>0 || book.Account!=null) {
+                int owned=book.Owned(c.Id);
+                var tint=count==owned?Jade:count==0?Dim:Gold;
+                string tally=book.Account==null?$"×{count}":$"{count}/{owned}";
+                ui.Plate(131,-3,52,32,Ink,b,7,3,false,tint);
+                ui.Text(tally,131,-3,52,32,17,tint,b,face:ui.digits,outline:2);
             }
             if(!c.Implemented) {
                 ui.Plate(40,78,103,32,Ink,b,5,2,false,Brass);
                 ui.Text("仅供构筑",40,78,103,32,17,Gold,b,face:ui.bold);
             }
-            if(book.Account!=null)ui.Text($"已用 {count} / {book.Owned(c.Id)}",0,258,183,30,16,Dim,b,face:ui.bold,outline:3);
         }
         if(result.Count==0) {
             ui.Plate(334,368,460,130,Ink,grid,23,5);

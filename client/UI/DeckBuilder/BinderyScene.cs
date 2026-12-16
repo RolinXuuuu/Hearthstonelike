@@ -69,6 +69,8 @@ internal sealed class BinderyScene
         var vial=parts[$"Vial{i}"];
         glass[i].SetShaderParameter("enamel",selected?Gold:new Color("2cccca"));
         fills[i]?.Kill();
+        vial.Visible=fraction>0;
+        if(!vial.Visible){vial.Scale=new(1,.01f,1);fills[i]=null;return;}
         fills[i]=vial.CreateTween().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         fills[i]!.TweenProperty(vial,"scale:y",Math.Max(.01f,fraction),.25);
     }
