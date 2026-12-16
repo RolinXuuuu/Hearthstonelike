@@ -121,6 +121,18 @@ struct Invocation {
         else if(op=="hand_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,0,n});
         else if(op=="guard_buff") result.emplace_back(ZoneChange{side,ZoneOp::HandBuff,Guard,n});
         else if(op=="steal") result.emplace_back(ZoneChange{side,ZoneOp::Steal,id});
+        else if(op=="borrow") result.emplace_back(ZoneChange{side,ZoneOp::Borrow,id});
+        else if(op=="temporary") result.emplace_back(ZoneChange{side,ZoneOp::Temporary,id,n});
+        else if(op=="conceal") result.emplace_back(ZoneChange{side,ZoneOp::Conceal,id});
+        else if(op=="doom") result.emplace_back(ZoneChange{side,ZoneOp::Doom,id});
+        else if(op=="last_stand") result.emplace_back(ZoneChange{side,ZoneOp::LastStand});
+        else if(op=="expose") result.emplace_back(ZoneChange{side,ZoneOp::Expose});
+        else if(op=="legacy") {
+            if(!n && !state.find(id)) return;
+            Id token=n?n:state.find(id)->card;
+            if(b.cards.at(token).kind!="unit" || b.cards.at(token).script=="pending") throw std::runtime_error("invalid legacy");
+            result.emplace_back(ZoneChange{side,ZoneOp::Legacy,id,token});
+        }
         else if(op=="destroy") result.emplace_back(ZoneChange{side,ZoneOp::Destroy,id});
         else if(op=="set_attack") result.emplace_back(ZoneChange{side,ZoneOp::SetAttack,id,n});
         else if(op=="set_health") result.emplace_back(ZoneChange{side,ZoneOp::SetHealth,id,n});
@@ -190,7 +202,8 @@ struct Invocation {
             }
             ask<ChooseCard>(n,0,std::move(options));
         } else {
-            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},{"windfury",Windfury},{"charge",Charge}};
+            static const std::map<std::string,int> flags{{"guard",Guard},{"shield",Shield},{"hidden",Hidden},{"freeze",Frozen},{"mute",Muted},
+                {"windfury",Windfury},{"charge",Charge},{"immune",Immune},{"ephemeral",Ephemeral}};
             result.emplace_back(Status{id,flags.at(op)});
         }
     }
@@ -249,6 +262,8 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     function ctx:discard() emit('discard',0,0) end
     function ctx:hand_buff(n) emit('hand_buff',0,n) end
     function ctx:steal(id) emit('steal',id,0) end
+    function ctx:temporary(id,n) emit('temporary',id,n) end
+    function ctx:legacy(id,card) emit('legacy',id,card) end
     function ctx:destroy(id) emit('destroy',id,0) end
     function ctx:destroy_random() emit('destroy_random',0,0) end
     function ctx:destroy_all() emit('destroy_all',0,0) end

@@ -33,7 +33,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     for(const auto& c:rules.at("extras")) rows.push_back(c);
     std::set<std::string> names;
     const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit",
-        "woundedUnit","weakUnit","strongUnit","smallFoe","hero","ownBeast","ownUndead","ownDemon","murloc"};
+        "woundedUnit","weakUnit","strongUnit","smallFoe","hero","ownBeast","ownUndead","ownDemon","murloc","borrow"};
     const std::set<std::string> triggers{"enter","play","start","end","ambush","death","battlecry","enterDeath","counter","defend",
         "hurt","fallen","restored","overheal","castSpell","afterSpell","secretPlayed","played","heroAttack","powerUsed",
         "summoned","eachEnd","eachStart","drew"};

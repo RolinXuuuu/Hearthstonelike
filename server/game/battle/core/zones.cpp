@@ -2,6 +2,40 @@
 #include <algorithm>
 
 namespace ember {
+void expireEffects(State& s,Events& ev,bool start) {
+    if(!start) s.players[s.active].lastStand=false;
+    for(int seat:{0,1}) {
+        auto& board=s.players[seat].board;
+        for(auto it=board.begin();it!=board.end();) {
+            auto& u=*it;
+            if(start) {
+                if(u.doomedAt && u.doomedAt<=s.turn) u.hp=0;
+                if(u.concealUntil && u.concealUntil<=s.turn) {
+                    u.flags&=~Hidden; u.concealUntil=0;
+                    ev.push_back({"status_remove",0,u.id,Hidden});
+                }
+                ++it; continue;
+            }
+            if(u.temporary) {
+                ev.push_back({"power_delta",0,u.id,-u.temporary}); u.temporary=0;
+            }
+            if(u.flags&Immune) {u.flags&=~Immune; ev.push_back({"status_remove",0,u.id,Immune});}
+            if(u.returnTo && u.returnTo!=leader(seat) && u.hp>0) {
+                const Id hero=u.returnTo;
+                auto& dest=s.players.at(hero-1).board;
+                u.returnTo=0;
+                if(dest.size()>=fieldCap) u.hp=0;
+                else {
+                    u.ready=false; u.fresh=true;
+                    ev.push_back({"control",hero,u.id,u.card});
+                    dest.push_back(std::move(u)); it=board.erase(it); continue;
+                }
+            }
+            ++it;
+        }
+    }
+}
+
 void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     const int side=action.side;
     auto& p=s.players.at(side);
@@ -50,10 +84,13 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         }
         ev.push_back({"hand_buff",hero,0,action.amount});
         break;
+    case ZoneOp::Borrow:
     case ZoneOp::Steal: {
         auto it=std::ranges::find(foe.board,action.target,&Unit::id);
         if(it==foe.board.end() || p.board.size()>=fieldCap) return;
         it->ready=(it->flags&(Charge|Rush))!=0; it->attacks=0; it->fresh=true;
+        it->returnTo=0;
+        if(action.op==ZoneOp::Borrow) {it->returnTo=leader(1-side); it->ready=true; it->fresh=false;}
         p.board.push_back(*it);
         ev.push_back({"control",hero,it->id,it->card});
         foe.board.erase(it);
@@ -61,6 +98,30 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     }
     case ZoneOp::Destroy:
         for(auto& owner:s.players) for(auto& u:owner.board) if(!u.location() && u.id==action.target) u.hp=0;
+        break;
+    case ZoneOp::LastStand: p.lastStand=true; break;
+    case ZoneOp::Expose:
+        for(auto& player:s.players) for(auto& u:player.board) if(u.flags&Hidden) {
+            u.flags&=~Hidden; u.concealUntil=0; ev.push_back({"status_remove",hero,u.id,Hidden});
+        }
+        for(Id id:foe.secrets) ev.push_back({"reveal",leader(1-side),0,id});
+        foe.secrets.clear();
+        break;
+    case ZoneOp::Temporary:
+    case ZoneOp::Conceal:
+    case ZoneOp::Doom:
+    case ZoneOp::Legacy:
+        for(auto& player:s.players) for(auto& u:player.board) if(!u.location() && u.id==action.target) {
+            if(action.op==ZoneOp::Temporary) {
+                u.temporary+=action.amount; ev.push_back({"power_delta",hero,u.id,action.amount});
+            } else if(action.op==ZoneOp::Legacy) {
+                if(u.legacies.size()>=64) throw std::runtime_error("legacy limit");
+                u.legacies.push_back(action.amount);
+            } else if(action.op==ZoneOp::Doom) u.doomedAt=s.turn+2;
+            else if(!(u.flags&Hidden) || u.concealUntil) {
+                u.flags|=Hidden; u.concealUntil=s.turn+2; ev.push_back({"status_add",hero,u.id,Hidden});
+            }
+        }
         break;
     case ZoneOp::SetAttack:
     case ZoneOp::SetHealth:
@@ -74,6 +135,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         for(auto& owner:s.players) for(auto& u:owner.board) if(u.id==action.target && !u.location()) {
             const int atk=s.power(u.id),life=u.hp;
             if(action.op!=ZoneOp::SetHealth) {
+                u.temporary=0;
                 u.attack=action.op==ZoneOp::SwapStats?life:action.amount;
                 ev.push_back({"power_delta",hero,u.id,s.power(u.id)-atk});
             }

@@ -45,6 +45,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
             const Id right=next==board.end()?0:next->id;
             if (!(u.flags&Muted) && (trigger=="death" || trigger=="enterDeath"))
                 out.emplace_back(Skill{side,u.card,u.id,0,0,0,0,false,right});
+            for(Id card:u.legacies) out.emplace_back(Summon{side,card,0,false,-1,false,false,0,0,right});
             if(u.flags&Reborn) out.emplace_back(Summon{side,u.card,0,false,-1,true,false,0,0,right});
         }
         std::erase_if(board,[](const Unit& u){return u.hp<=0;});
@@ -134,6 +135,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             ++attacker->attacks;
             attacker->ready=(attacker->flags&Windfury) && attacker->attacks<2;
             attacker->flags &= ~Hidden;
+            attacker->concealUntil=0;
         } else p.attacked=true;
         ev.push_back({"attack",c.source,c.target});
         if(!attacker) schedule("heroAttack",c.source);
@@ -222,7 +224,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         if(rule=="enemy" || rule=="character" || rule=="hero") out.push_back({m,from,leader(1-side)});
         if(rule=="friendly" || rule=="character" || rule=="hero") out.push_back({m,from,leader(side)});
         auto accepts=[&](const Unit& u,bool own) {
-            if(u.location() || (!own && (u.flags&Hidden))) return false;
+            if(u.location() || (!own && (u.flags&(Hidden|Immune)))) return false;
+            if(rule=="borrow") return !own && s.power(u.id)<=3 && p.board.size()<fieldCap;
             if(rule=="unit" || rule=="character") return true;
             if(rule=="ally" || rule=="friendly") return own;
             if(rule=="enemy" || rule=="foeUnit") return !own;
@@ -268,11 +271,11 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit";
     if(!p.usedPower && p.mana>=power.cost && (!summons || p.board.size()<fieldCap) &&
         (power.effect!="totem" || !availableTotems(p).empty())) targets(Move::Power,0,power.target);
-    const bool blocked=std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&Hidden);});
+    const bool blocked=std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&(Hidden|Immune));});
     auto attack=[&](Id id,bool unitsOnly=false) {
         if(s.power(id)<=0) return;
         if(!blocked && !unitsOnly) out.push_back({Move::Attack,id,leader(1-side)});
-        for(auto& v:enemy.board) if(!(v.flags&(Hidden|Location)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
+        for(auto& v:enemy.board) if(!(v.flags&(Hidden|Location|Immune)) && (!blocked || (v.flags&Guard))) out.push_back({Move::Attack,id,v.id});
     };
     for(auto& u:p.board) if(u.ready && !(u.flags&Frozen)) {
         if(u.location()) targets(Move::Activate,u.id,b.cards.at(u.card).target);
@@ -317,9 +320,12 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         if(absorb) ev.push_back({"armor",0,id,-absorb});
                     }
                     else if(auto u=unit(s,id)) {
+                        if(u->flags&Immune) continue;
                         if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
-                        u->hp-=n;
                         const int owner=std::ranges::find(s.players[0].board,id,&Unit::id)==s.players[0].board.end()?1:0;
+                        if(s.players[owner].lastStand) n=std::min(n,u->hp-1);
+                        if(n<=0) continue;
+                        u->hp-=n;
                         notify(s,b,children,"hurt",owner,id,u->card);
                         if(op.harvest && u->hp<=0) ++s.players.at(op.harvest-1).corpses;
                     } else continue;
@@ -403,6 +409,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     ev.push_back({"status_remove",0,leader(op.side),Frozen});
                 }
                 for(auto& u:p.board) if(u.flags&Ephemeral) u.hp=0;
+                expireEffects(s,ev,false);
                 deaths(s,b,ev,children);
             } else if constexpr(std::is_same_v<T,Draw>) {
                 auto& p=s.players.at(op.side);
@@ -458,6 +465,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(op.flag==Muted) {
                         auto& c=b.cards.at(u->card);
                         u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
+                        u->temporary=u->concealUntil=u->doomedAt=0; u->legacies.clear();
                     } else u->flags|=op.flag;
                     if(op.flag==Charge && !u->attacks) u->ready=true;
                     if(op.flag==Muted && u->fresh) u->ready=false;
@@ -502,6 +510,8 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                         u.ready=!u.cooldown; u.attacks=0; u.fresh=false;
                     }
                     ev.push_back({"turn",leader(s.active),0,s.turn});
+                    expireEffects(s,ev,true);
+                    deaths(s,b,ev,children);
                     children.emplace_back(Draw{s.active});
                     triggers(s,b,s.active,"start",children);
                     notify(s,b,children,"eachStart",s.active,leader(s.active));

@@ -23,7 +23,7 @@ enum class Phase : uint8_t { Initializing, Mulligan, TurnStart, Main, TurnEnd, F
 enum class Move : int { Keep=1, Play, Attack, Power, End, Choose, Concede, Activate };
 enum Flag : int { Guard=1, Shield=2, Hidden=4, Frozen=8, Muted=16, Charge=32, Ephemeral=64,
                   Windfury=128, Reborn=256, LifeSteal=512, SpellPower=1024, Beast=2048,
-                  Adjacent=4096, Enraged=8192, Location=16384, Rush=32768 };
+                  Adjacent=4096, Enraged=8192, Location=16384, Rush=32768, Immune=65536 };
 struct Command {
     Move kind{};
     Id source{}, target{}; // hand slot or entity; Keep uses a bit mask
@@ -65,8 +65,10 @@ struct Unit {
     bool ready{};
     int attacks{}, cooldown{};
     bool fresh{};
+    int temporary{}, concealUntil{}, doomedAt{}, returnTo{};
+    Deck legacies;
     bool location() const { return flags&Location; }
-    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh)
+    FIELDS(id,card,attack,hp,maxHp,flags,aura,ready,attacks,cooldown,fresh,temporary,concealUntil,doomedAt,returnTo,legacies)
 };
 struct HandCard {
     Id card{}, instance{};
@@ -88,8 +90,9 @@ struct Player {
     Id weapon{};
     bool attacked{}, frozen{};
     int played{}, overload{}, locked{};
+    bool lastStand{};
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
-           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked)
+           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand)
 };
 struct Skill {
     int side{};
@@ -151,7 +154,8 @@ enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
 struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
 struct Expire { int side; FIELDS(side) };
 enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll,
-                    SetAttack, SetHealth, SwapStats, DestroyUnits, Cull, Brawl, DiscardAll };
+                    SetAttack, SetHealth, SwapStats, DestroyUnits, Cull, Brawl, DiscardAll,
+                    Temporary, Conceal, Doom, Legacy, Borrow, LastStand, Expose };
 struct ZoneChange {
     int side; ZoneOp op; Id target{}; int amount{};
     FIELDS(side,op,target,amount)
@@ -191,6 +195,7 @@ void resolve(State&, const Bundle&, Events&);
 void changeZone(State&,const Bundle&,const ZoneChange&,Events&);
 void changePile(State&,const Bundle&,const PileChange&,Events&,std::vector<Action>&);
 void notify(const State&,const Bundle&,std::vector<Action>&,const std::string& window,int owner,Id subject,Id card=0);
+void expireEffects(State&,Events&,bool start);
 void cast(State&, const Bundle&, Skill, std::vector<Action>&);
 void validate_scripts(const Bundle&);
 }

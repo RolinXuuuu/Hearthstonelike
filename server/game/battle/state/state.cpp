@@ -69,7 +69,7 @@ int State::power(Id id) const {
         auto self=std::ranges::find(p.board,id,&Unit::id);
         if(self==p.board.end()) continue;
         if(self->location()) return 0;
-        int value=self->attack;
+        int value=self->attack+self->temporary;
         if((self->flags&Enraged) && self->hp<self->maxHp) value+=3;
         for(auto it=p.board.begin();it!=p.board.end();++it) if(it!=self) {
             value+=it->aura;

@@ -87,3 +87,52 @@ TEST(Listeners, HeroActionsAndTurnBoundaries) {
     int power=w.s.power(mage); ASSERT_TRUE(w.act({Move::End})); ASSERT_TRUE(w.act({Move::End}));
     EXPECT_EQ(w.me.hp,27); EXPECT_EQ(w.s.power(mage),power+2);
 }
+
+TEST(Listeners, TemporaryAttackExpiresOnBothSides) {
+    Table t; auto addict=t.add(t.me,1000012),enemy=t.add(t.foe),friendId=t.add(t.me);
+    auto initial=t.s.power(addict);
+    ASSERT_TRUE(t.play(1000239,1)); ASSERT_TRUE(t.play(1000239,friendId));
+    ASSERT_TRUE(t.play(1000348,enemy)); ASSERT_TRUE(t.play(1069649,enemy));
+    ASSERT_TRUE(t.play(1000742)); ASSERT_TRUE(t.play(1001171));
+    EXPECT_EQ(t.s.power(addict),initial+13); EXPECT_EQ(t.s.power(friendId),12);
+    EXPECT_EQ(t.s.power(enemy),8); EXPECT_EQ(t.s.power(1),5);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(addict),initial);
+    EXPECT_EQ(t.s.power(friendId),4); EXPECT_EQ(t.s.power(enemy),4); EXPECT_EQ(t.s.power(1),0);
+}
+
+TEST(Listeners, ProtectionAndConcealmentExpireAtDifferentTimes) {
+    Table t; auto beast=t.add(t.me,1000648),ally=t.add(t.me),hidden=t.add(t.me,1069654);
+    ASSERT_TRUE(t.play(1000903,beast)); ASSERT_TRUE(t.play(1001026)); ASSERT_TRUE(t.play(1000990));
+    t.one(Damage{{{beast,5},{ally,9}}}); EXPECT_EQ(t.count("damage"),1); EXPECT_EQ(t.s.find(ally)->hp,1);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_FALSE(t.me.lastStand); EXPECT_FALSE(t.s.find(beast)->flags&Immune);
+    EXPECT_TRUE(t.s.find(beast)->flags&Hidden); ASSERT_TRUE(t.act({Move::End})); EXPECT_FALSE(t.s.find(beast)->flags&Hidden);
+    EXPECT_TRUE(t.s.find(hidden)->flags&Hidden); ASSERT_TRUE(t.play(1000887,ally));
+    t.foe.secrets={1069608}; ASSERT_TRUE(t.play(1000896)); EXPECT_TRUE(t.foe.secrets.empty());
+    EXPECT_FALSE(t.s.find(ally)->flags&Hidden); EXPECT_FALSE(t.s.find(hidden)->flags&Hidden); EXPECT_EQ(t.me.hand.size(),1);
+}
+
+TEST(Listeners, DelayedDestructionAndTemporaryControl) {
+    Table t; auto target=t.add(t.foe),saved=t.add(t.foe),temp=t.add(t.me),small=t.add(t.foe,1000648);
+    ASSERT_TRUE(t.play(1000982,target)); ASSERT_TRUE(t.play(1000982,saved)); ASSERT_TRUE(t.play(1001189,saved));
+    ASSERT_TRUE(t.play(1000846,temp)); EXPECT_EQ(t.s.power(temp),8);
+    EXPECT_FALSE(t.play(1000220,target)); ASSERT_TRUE(t.play(1000220,small)); ASSERT_TRUE(t.act({Move::Attack,small,2}));
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_FALSE(t.s.find(temp)); EXPECT_TRUE(t.s.find(target));
+    EXPECT_EQ(t.foe.board.back().id,small); ASSERT_TRUE(t.act({Move::End}));
+    EXPECT_FALSE(t.s.find(target)); EXPECT_TRUE(t.s.find(saved));
+    Table z; auto borrowed=z.add(z.foe,1000648); ASSERT_TRUE(z.play(1000220,borrowed));
+    while(z.foe.board.size()<fieldCap) z.add(z.foe);
+    ASSERT_TRUE(z.act({Move::End})); EXPECT_FALSE(z.s.find(borrowed)); EXPECT_EQ(z.foe.board.size(),fieldCap);
+}
+
+TEST(Listeners, AddedDeathEffectsBelongToTheInstance) {
+    Table t; auto id=t.add(t.me),right=t.add(t.me);
+    ASSERT_TRUE(t.play(1000381)); ASSERT_TRUE(t.play(1000404,id)); ASSERT_TRUE(t.play(1111369,id));
+    EXPECT_EQ(t.s.find(id)->hp,11); EXPECT_TRUE(t.s.find(id)->flags&Guard);
+    ASSERT_TRUE(t.play(1001189,right)); t.one(Damage{{{id,20},{right,20}}});
+    ASSERT_EQ(t.me.board.size(),3); EXPECT_EQ(t.me.board[0].card,9207); EXPECT_EQ(t.me.board[1].card,1000090);
+    EXPECT_EQ(t.me.board[2].card,9255); EXPECT_TRUE(t.me.board[1].legacies.empty());
+    auto x=t.me.board[1].id; ASSERT_TRUE(t.play(1000404,x)); ASSERT_TRUE(t.play(1000077,x));
+    t.one(Damage{{{x,1}}}); EXPECT_EQ(t.me.board.size(),2);
+    ASSERT_TRUE(t.play(1000404,t.me.board.front().id)); ASSERT_TRUE(t.play(1000415,t.me.board.front().id));
+    EXPECT_EQ(t.count("death"),0); EXPECT_EQ(t.me.hand.front().card,9207);
+}
