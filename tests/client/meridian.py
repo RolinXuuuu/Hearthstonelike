@@ -350,12 +350,51 @@ async def battle(socket, scenario):
     await socket.wait_closed()
 
 
+async def award_match(socket, index, deck):
+    req = p.Request.FromString(await socket.recv())
+    assert req.op == p.BOT and len(req.deck) == 30 and not (req.seq or req.room or req.token), req
+    if not deck:
+        deck.extend(req.deck)
+    assert list(req.deck) == deck
+    if index == 1:
+        await socket.send(p.Reply(error='TICKET').SerializeToString())
+        await socket.wait_closed()
+        return
+    slot = index - int(index > 1)
+    faction, winner = 1 + slot // 3, slot % 3
+    room = str(700000 + slot)
+    v = p.View(phase='main', turn=8, remaining_ms=75000, winner=-1)
+    for side in range(2):
+        hero = faction if side == 0 else 2
+        v.players.add(faction=hero, hp=23, mana=5, crystals=5, deck_size=18, connected=True, power_id=9100+hero, kept=True)
+    v.legal.add(kind=p.END)
+    await socket.send(p.Reply(view=v, room=room, token='seat'+room, training=True).SerializeToString())
+    action = p.Request.FromString(await socket.recv())
+    assert action.seq == 1 and action.version == 0 and action.command == p.Command(kind=p.END), action
+    v.phase, v.winner, v.version = 'over', winner, 1
+    del v.legal[:]
+    v.events.add(type='play', source=2, value=1000090)
+    await socket.send(p.Reply(view=v, room=room, ack=1, training=True).SerializeToString())
+    async for unexpected in socket:
+        raise AssertionError(p.Request.FromString(unexpected))
+
+
 async def run(args):
     done = asyncio.Event()
+    connections, deck, finished = 0, [], set()
 
     async def handler(socket):
-        await battle(socket, args.scenario)
-        done.set()
+        nonlocal connections
+        index = connections
+        connections += 1
+        if args.scenario == 'awards':
+            await award_match(socket, index, deck)
+            finished.add(index)
+            if len(finished) == 34:
+                done.set()
+        else:
+            await battle(socket, args.scenario)
+            done.set()
 
     output = ROOT / 'out' / ('meridian-' + args.resolution + ('-uncapped' if args.uncapped else '')
                              + ('-' + args.scenario if args.scenario else ''))
@@ -373,9 +412,11 @@ async def run(args):
                 '--', '--scene=play', f'--server=ws://127.0.0.1:{port}', env=env,
                 creationflags=0x08000000 if os.name == 'nt' else 0)
             try:
-                result = await asyncio.wait_for(game.wait(), 45)
+                result = await asyncio.wait_for(game.wait(), 210 if args.scenario == 'awards' else 45)
                 assert result == 0, log.read_text('utf-8')[-1600:]
                 await asyncio.wait_for(done.wait(), 3)
+                if args.scenario == 'awards':
+                    assert connections == 34 and finished == set(range(34))
                 report = log.read_text('utf-8')
                 assert 'ERROR:' not in report and ('PASS ' + (args.scenario or 'full board')) in report, report[-1000:]
                 print(report)
@@ -390,6 +431,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses', 'journal'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses', 'journal', 'awards'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

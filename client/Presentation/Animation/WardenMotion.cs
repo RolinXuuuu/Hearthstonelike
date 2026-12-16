@@ -85,8 +85,26 @@ internal sealed partial class WardenMotion : Node
         rig.Crest.RotationDegrees=new(-look.X*.18f,0,tilt*.62f+wave*1.9f);
         rig.Eyes.Scale=new(1,.04f+.96f*open,1);
     }
-    public static Action<float> Defeat(Node3D model,int hero) {
-        var pose=For(hero).Bow;var joints=Read(model);
+    public static Action<float> Award(Node3D model,int hero,bool won,bool draw) {
+        var style=For(hero);var pose=style.Bow;var joints=Read(model);
+        var neck=joints.Mask.Position;
+        var chest=joints.Chest.Position;
+        if(won || draw)return t=>{
+            // The first beat follows the class casting side; the second faces the player.
+            float swing=style.Swing,beat=Mathf.Sin(Mathf.Pi*t);
+            float reach=beat*Mathf.Sin(Mathf.Pi*t*style.Tempo);
+            float nod=Mathf.SmoothStep(.06f,.46f,t)*(1-Mathf.SmoothStep(.46f,.94f,t));
+            var rest=won?new Vector3(-11,-swing*.23f,style.Cast.Z*.22f):new Vector3(0,swing*.13f,0);
+            var start=won?new Vector3(27,swing,-style.Cast.Z):new Vector3(-7,-swing,style.Cast.Z*.28f);
+            var look=start.Lerp(rest,t)+new Vector3(won?-17:18,style.Cast.Y*.5f,style.Cast.Z*.46f)*nod;
+            joints.Mask.RotationDegrees=look;
+            float lift=style.Lift*(won?1.6f:-1.1f)*nod;
+            joints.Mask.Position=neck+Vector3.Up*lift;
+            joints.Chest.Position=chest+Vector3.Up*(lift*.42f);
+            joints.Chest.RotationDegrees=new(look.X*.18f,-swing*reach*.57f,style.Cast.Z*reach*.41f);
+            joints.Crest.RotationDegrees=new(-look.X*.24f,0,swing*reach*.7f);
+            joints.Eyes.Scale=new(1,won?Mathf.SmoothStep(0,.32f,t)*.92f+.08f:1-nod*.8f,1);
+        };
         return t=>{
             joints.Mask.RotationDegrees=new Vector3(-7,11,0).Lerp(pose,t);
             joints.Crest.RotationDegrees=new(-pose.X*.35f*t,0,pose.Z*t);

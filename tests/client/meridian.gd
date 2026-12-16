@@ -557,6 +557,54 @@ func inspect_print():
     print("PASS inspect, responsive depth, full hand, modified cost, wounds, disposal")
     quit(0)
 
+func awards():
+    var titles=["胜利","落败","平局"]
+    var bows=[38,26,29,33,25,33,24,36,27,34,41]
+    for i in 33:
+        var faction=1+floori(i/3.)
+        var result=i%3
+        for j in 200:
+            if not root.find_child("Award",true,false) and root.find_child("EndTurn",true,false): break
+            await process_frame
+        if root.find_child("Award",true,false) or root.find_child("Action0",true,false): return fail("Old result or history survived")
+        await create_timer(.08).timeout
+        click(Vector2(1468,398))
+        for j in 200:
+            if root.find_child("Award",true,false): break
+            await process_frame
+        var award=root.find_child("Award",true,false)
+        var button=root.find_child("RepeatPractice",true,false)
+        if not award or not button or not button.disabled or not root.find_child("Action0",true,false): return fail("Missing entry animation or history %s"%i)
+        var hero=award.find_child("Laureate%d"%faction,true,false)
+        var crest=award.find_child("VerdictSeal%d"%faction,true,false)
+        if not hero or not crest: return fail("Missing award models %s"%i)
+        var face=hero.find_child("Mask",true,false)
+        var start=face.transform
+        await create_timer(.46).timeout
+        if start.is_equal_approx(face.transform): return fail("No pose %s"%i)
+        var audio=root.find_children("*","AudioStreamPlayer",true,false).filter(func(n):return n.stream!=null).map(func(n):return n.stream.resource_path.get_file())
+        var cue=["victory","defeat","draw"][result]
+        if not audio.has("sfx_f1_%s.ogg"%cue) or not audio.has("sfx_f1_power_%d.ogg"%faction): return fail("Wrong sound %s"%i)
+        await create_timer(.66).timeout
+        var pitch=[-11,bows[faction-1],0][result]
+        if absf(face.rotation_degrees.x-pitch)>.1 or absf(crest.rotation.x)>.01 or button.disabled: return fail("Wrong final pose %s"%i)
+        if not root.find_children("*","Label",true,false).any(func(n):return n.text==titles[result]): return fail("Wrong outcome")
+        await screenshot("award-%02d-%s"%[faction,cue])
+        if i==32: break
+        click(Vector2(955,694))
+        if i==0:
+            for j in 200:
+                if root.find_children("*","Label",true,false).any(func(n):return n.text.begins_with("入场凭证失效")): break
+                await process_frame
+            if not is_instance_valid(award): return fail("Lost result after admission failure")
+            click(Vector2(955,694))
+            click(Vector2(955,694))
+    click(Vector2(649,694))
+    await create_timer(.45).timeout
+    if root.find_child("Award",true,false) or not root.find_child("ConsoleView",true,false): return fail("Home not restored")
+    print("PASS awards 33/33, sound, pose, new rooms, failed admission, duplicate click, no stale history")
+    quit(0)
+
 func draw_result():
     click(Vector2(1468,398))
     for i in 120:
@@ -592,6 +640,7 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "awards": return await awards()
     if stage != null and OS.get_environment("BATTLE_TEST") == "rival": return await rival()
     if stage != null and OS.get_environment("BATTLE_TEST") == "powers": return await powers(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)

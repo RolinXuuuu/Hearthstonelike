@@ -10,12 +10,13 @@ internal sealed partial class BattlePage
     void Result(View view,bool snap) {
         int faction=view.Players[view.Side].Faction;
         bool won=view.Winner==view.Side,draw=view.Winner==2;
-        var (title,cue,tint,angle,bow)=won ? ("胜利","victory",Gold,10f,-11f) :
-            draw ? ("平局","draw",Aqua,0f,0f) : ("落败","defeat",Coral,-26f,32f);
+        var (title,cue,tint,angle)=won ? ("胜利","victory",Gold,10f) :
+            draw ? ("平局","draw",Aqua,0f) : ("落败","defeat",Coral,-26f);
         var shade=ui.RectAt(0,0,1600,900,Colors.White);
         shade.Name="BattleResult";shade.ZIndex=61;shade.MouseFilter=Control.MouseFilterEnum.Stop;
         var rays=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/laurel.gdshader")};
         rays.SetShaderParameter("tint",tint);
+        rays.SetShaderParameter("crest",Accent(faction));
         rays.SetShaderParameter("intensity",won?1f:draw?.58f:.34f);
         shade.Material=rays;
 
@@ -30,13 +31,14 @@ internal sealed partial class BattlePage
         if(!won && !draw)finish.SetShaderParameter("ink",.74f);
         var medal=Foundry.Mount(scene,"Laurel",finish);
         Node3D Part(string name)=>(Node3D)medal.FindChild(name,true,false);
-        var seal=Foundry.Mount(medal,$"Seal{faction}",Foundry.Alloy());
+        var inlay=Foundry.Alloy();
+        var seal=Foundry.Mount(medal,$"Seal{faction}",inlay);
+        seal.Name=$"VerdictSeal{faction}";
         seal.Position=new(0,1.88f,.27f);seal.Scale=Vector3.One*.73f;
         var metal=Foundry.Alloy();
         var hero=Foundry.Mount(medal,$"Warden{faction}",metal);
         hero.Name=$"Laureate{faction}";hero.Scale=Vector3.One*.76f;
-        var mask=(Node3D)hero.FindChild("Mask",true,false);
-        var defeat=!won && !draw?WardenMotion.Defeat(hero,faction):null;
+        var salute=WardenMotion.Award(hero,faction,won,draw);
         var port=Part("Port");var starboard=Part("Starboard");var gear=Part("Gear");
         var display=ui.Put(new TextureRect{Texture=scene.GetTexture(),MouseFilter=Control.MouseFilterEnum.Ignore,
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize},200,32,1200,600,shade);
@@ -58,8 +60,13 @@ internal sealed partial class BattlePage
             float wing=Mathf.Lerp(won?-32f:20f,angle,open)+(won?4:-3)*spark;
             port.RotationDegrees=new(0,0,-wing);starboard.RotationDegrees=new(0,0,wing);
             gear.RotationDegrees=new(0,0,(won?1:-1)*107*(1-open));
-            if(defeat!=null)defeat(settle);
-            else mask.RotationDegrees=new(Mathf.Lerp(won?27:-7,bow,settle),11*(1-settle),0);
+            salute(settle);
+            float latch=Mathf.SmoothStep(.14f,.61f,t);
+            seal.RotationDegrees=new(-80*(1-latch),0,(won?49:-34)*(1-latch));
+            seal.Position=new(0,1.88f-.47f*(1-latch),.27f+.25f*spark);
+            inlay.SetShaderParameter("flash",spark*.64f);
+            inlay.SetShaderParameter("ink",won||draw?0f:settle*.65f);
+            rays.SetShaderParameter("opening",open);
             hero.Position=new(0,.12f*(open-1),.17f*open);
             metal.SetShaderParameter("ink",won||draw?0f:settle*.97f);
             finish.SetShaderParameter("flash",spark*.46f);
@@ -75,7 +82,8 @@ internal sealed partial class BattlePage
         if(snap){scene.RenderTargetUpdateMode=SubViewport.UpdateMode.Once;return;}
         ui.Sound("f1_"+cue,-9);
         var intro=shade.CreateTween();
-        intro.TweenMethod(Callable.From<float>(Pose),0f,1f,1);
+        intro.Parallel().TweenCallback(Callable.From(()=>ui.Sound($"f1_power_{faction}",won?-19:-24))).SetDelay(.40);
+        intro.Parallel().TweenMethod(Callable.From<float>(Pose),0f,1f,1);
         intro.TweenCallback(Callable.From(()=>scene.RenderTargetUpdateMode=SubViewport.UpdateMode.Once));
     }
 }

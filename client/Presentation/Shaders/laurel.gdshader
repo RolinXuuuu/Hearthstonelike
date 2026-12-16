@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform vec4 tint : source_color;
+uniform vec4 crest : source_color;
+uniform float opening = 0.0;
 uniform float intensity = 1.0;
 uniform float pulse = 0.0;
 
@@ -23,6 +25,11 @@ void fragment() {
         bits+=max(0.,1.-abs(d.x)*260.-abs(d.y)*79.)*(1.-u)*2.;
     }
     vec3 base=vec3(.036,.037,.068);
+    float dial=abs(r-(.395+.14*opening));
+    float teeth=pow(max(0.,cos(60.*a+opening*3.14)),6.);
+    float engraved=exp(-dial*370.)*.14+teeth*exp(-dial*47.)*.19;
+    float wave=exp(-abs(r-.17-opening*.81)*39.)*(1.-opening);
     vec3 col=base+tint.rgb*intensity*(shine+bits);
+    col+=crest.rgb*(wave*.57+engraved*opening+exp(-dial*6.)*.12)*(.54+.46*intensity);
     COLOR=vec4(col,(.82+.14*smoothstep(.75,1.7,r))*COLOR.a);
 }
