@@ -4,4 +4,5 @@ return {resolve = function(ctx,p)
     ctx:modify_attack(ctx.target,p.value)
     ctx:modify_life(ctx.target,p.count)
     if p.effect == 'guard' then ctx:status(ctx.target,'guard') end
+    if p.effect == 'draw' then ctx:draw(1) end
 end}
