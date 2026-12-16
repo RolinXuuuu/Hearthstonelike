@@ -26,12 +26,31 @@ struct Coverage {
         cards.insert(c.cards.begin(),c.cards.end());
     }
 };
-int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={},Coverage* coverage=nullptr) {
+Deck constructed(const Bundle& b,int hero,pcg32& rng) {
+    Deck choices,deck;
+    for(const auto& [id,rule]:b.roster.cards) {
+        if(!rule.allows(hero) || b.cards.at(id).script=="pending") continue;
+        choices.insert(choices.end(),rule.limit,id);
+    }
+    while(deck.size()<30 && !choices.empty()) {
+        const auto i=rng(uint32_t(choices.size()));
+        deck.push_back(choices[i]);
+        choices[i]=choices.back(); choices.pop_back();
+        if(!b.roster.valid(hero,deck,false)) deck.pop_back();
+    }
+    if(!b.valid(hero,deck)) throw std::runtime_error("cannot construct legal deck");
+    return deck;
+}
+int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={},Coverage* coverage=nullptr,bool draft=false) {
     const auto& heroes=b.roster.heroes;
     auto hero=[&](uint64_t k){return std::next(heroes.begin(),k%heroes.size())->first;};
     const auto pair=seed?seed-1:0;
     const std::array<int,2> sides{hero(pair/heroes.size()),hero(pair)};
     auto decks=b.presets(sides[0],sides[1]);
+    if(draft) {
+        pcg32 picker(seed,91);
+        for(int side:{0,1}) decks[side]=constructed(b,sides[side],picker);
+    }
     State s=create(b,seed,sides,decks);
     Record record{seed,sides,decks,b.hash,s.active};
     const bool audit=coverage || !file.empty();
@@ -85,7 +104,7 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
 }
 }
 int main(int argc,char** argv) try {
-    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs|audit N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
+    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs|audit|draft|draft-ai N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
     std::string mode=argv[1];
     const auto root=contentRoot(mode=="replay" && argc>=6 ? argv[5] : ".");
     const auto bundle=Bundle::load(root);
@@ -98,8 +117,9 @@ int main(int argc,char** argv) try {
     }
     const auto weights=ai::Weights::load(root/"config/ai.json");
     if(mode=="record") {game(b,weights,argc>=4?std::stoull(argv[3]):42,-1,argv[2]);return 0;}
-    const bool pairs=mode=="pairs";
-    const bool audit=pairs || mode=="audit";
+    const bool pairs=mode=="pairs" || mode=="draft-ai";
+    const bool draft=mode=="draft" || mode=="draft-ai";
+    const bool audit=pairs || draft || mode=="audit";
     if(!audit && mode!="fuzz") throw std::invalid_argument("unknown mode");
     const int n=std::stoi(argv[2]),workers=argc>=4?std::stoi(argv[3]):4;
     const uint64_t first=argc>=5?std::stoull(argv[4]):1;
@@ -118,10 +138,10 @@ int main(int argc,char** argv) try {
             try {
                 if(pairs) {
                     for(int beam:{0,1}) {
-                        const int win=game(b,weights,first+ix,beam,{},&report);
+                        const int win=game(b,weights,first+ix,beam,{},&report,draft);
                         wins+=int(win==beam); draws+=int(win==2);
                     }
-                } else game(b,weights,first+ix,-1,{},audit?&report:nullptr);
+                } else game(b,weights,first+ix,-1,{},audit?&report:nullptr,draft);
                 if(++done%std::max(1,n/10)==0) std::cout<<"completed="<<done.load()<<std::endl;
             } catch(const std::exception& e) {failed=true; std::cerr<<"seed="<<first+ix<<" "<<e.what()<<std::endl;}
         }
@@ -131,6 +151,10 @@ int main(int argc,char** argv) try {
     threads.clear();
     if(failed) return 1;
     if(audit) {
+        if(draft) {
+            for(auto [id,rule]:b.roster.cards) if(b.cards.at(id).script!="pending")
+                std::cout<<"card="<<id<<" played="<<total.cards.contains(id)<<'\n';
+        }
         for(const auto& [heroes,count]:total.matches)
             std::cout<<"left="<<heroes[0]<<" right="<<heroes[1]<<" games="<<count<<'\n';
         for(const auto& [hero,uses]:total.powers) std::cout<<"hero="<<hero<<" powers="<<uses<<'\n';

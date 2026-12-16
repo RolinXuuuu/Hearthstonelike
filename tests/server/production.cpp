@@ -474,3 +474,37 @@ TEST(Production, RandomGenerationOnlyReturnsEligibleImplementedCards) {
         }
     }
 }
+
+TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
+    const auto& b=library();
+    int playable=0,blocked=0;
+    for(const auto& [id,rule]:b.roster.cards) {
+        const auto& def=b.cards.at(id); SCOPED_TRACE(id); SCOPED_TRACE(def.name);
+        Table t(def.faction?def.faction:1);
+        t.add(t.me,1102228); t.add(t.me,1000048); t.add(t.me,1000648); t.add(t.me);
+        t.add(t.foe); t.foe.board.back().attack=6; t.foe.board.back().hp=4;
+        t.add(t.foe,1000648); t.add(t.foe,1069654); t.add(t.foe,1111459);
+        t.me.hand={t.me.fresh(id)};
+        t.me.corpses=t.me.faction==11?6:0;
+        t.foe.hand={t.foe.fresh(1000090)};
+        auto moves=legal(t.s,b,0);
+        auto move=std::ranges::find(moves,Move::Play,&Command::kind);
+        if(def.script=="pending") {
+            ++blocked; EXPECT_EQ(move,moves.end()); continue;
+        }
+        ++playable;
+        ASSERT_NE(move,moves.end());
+        auto invalid=*move; invalid.target=999999; EXPECT_FALSE(t.act(invalid));
+        if(def.cost) {
+            t.me.mana=def.cost-1; EXPECT_FALSE(t.act(*move)); t.me.mana=manaCap;
+        }
+        ASSERT_TRUE(t.act(*move));
+        EXPECT_FALSE(t.act(*move));
+        for(int i=0;t.s.prompt() && i<12;++i) {
+            auto choices=legal(t.s,b,t.s.actor()); ASSERT_FALSE(choices.empty());
+            ASSERT_TRUE(t.act(choices.front()));
+        }
+        EXPECT_FALSE(t.s.prompt());
+    }
+    EXPECT_EQ(playable+blocked,673); EXPECT_GE(playable,364);
+}
