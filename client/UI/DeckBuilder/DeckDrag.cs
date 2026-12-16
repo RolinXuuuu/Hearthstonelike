@@ -60,7 +60,7 @@ internal sealed partial class DeckDrag : Node
         if(ghost==null)Lift();
         bool inside=target.HasPoint(point);
         zone!.Modulate=new Color(1,1,1,inside?1:.52f);
-        ghost!.Position=(point-new V(110,132)).Clamp(new(40,6),new(1341,575));
+        ghost!.Position=(point-new V(110,132)).Clamp(new V(40,6),new V(1341,575));
         float tilt=Math.Clamp((point.X-start.X)/440,-1,1);
         engraving.Rotation=new(.16f,-tilt*.34f,tilt*.065f);
         if(error==null)hint.Text=inside?(removing?"移出 1 张":"加入 1 张"):(removing?"移出套牌":"加入套牌");

@@ -10,7 +10,7 @@ public class CardQueryTests
         Assert.Equal(673,all.Count);
         Assert.Equal(all.Count,all.Count(new CardQuery(Live:true).Matches)+all.Count(new CardQuery(Live:false).Matches));
         Assert.Equal(all.Where(c=>c.Cost>=7),cards.Where(new CardQuery(Cost:7).Matches));
-        Assert.NotEmpty(all.Where(new CardQuery(Kind:"secret").Matches));
+        Assert.Contains(all,new CardQuery(Kind:"secret").Matches);
         Assert.All(all.Where(new CardQuery(Kind:"secret").Matches),c=>Assert.True(new CardQuery(Kind:"spell").Matches(c)));
         foreach(var c in all) {
             var q=new CardQuery(c.ClassIds[0],Math.Min(c.Cost,7),c.Name,c.Kind,c.Rarity,c.Races.FirstOrDefault()??"",c.School,c.Implemented);
