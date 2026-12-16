@@ -79,7 +79,8 @@ struct Invocation {
         result.emplace_back(Ask{T{Prompt{state.nextRequest++,next,std::move(options),std::move(labels)}}});
     }
     void emit(const std::string& op,int id,int n) {
-        if(result.size()>=128 || n<0 || n>1000000 || id<0) throw std::runtime_error("invalid action");
+        const bool reference=op=="summon" || op=="summon_foe" || op=="transform" || op=="equip" || op=="add";
+        if(result.size()>=128 || n<0 || (!reference && n>1000000) || id<0) throw std::runtime_error("invalid action");
         int side=skill.side;
         const auto& card=b.cards.at(skill.card);
         auto damage=[&] {

@@ -56,12 +56,24 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         c.school=row.value("school","");
         c.rarity=row.value("rarity","");
         if(c.isRace("BEAST")) c.flags|=Beast;
+        const bool reference=c.script=="conjure" || (c.script=="piles" && (c.effect=="add" || c.effect=="fill_hand"));
         if(c.id<=0 || (c.faction && !b->roster.heroes.contains(c.faction)) || c.cost<0 || c.cost>100 || c.count<1 || c.count>32 ||
-           c.value<0 || c.value>1000000 || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||
+           c.value<0 || (!reference && c.value>1000000) || c.attack<0 || c.attack>100 || c.health>100 || c.overload<0 || c.overload>10 ||
            ((c.kind=="unit" || c.kind=="location") && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
            !triggers.contains(c.trigger) || c.script.empty() || c.script.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789")!=std::string::npos ||
            !names.insert(c.name).second || !b->cards.emplace(c.id,c).second) throw std::invalid_argument("bad card: "+c.name);
         if(c.script!="pending" && !b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
+    }
+    for(const auto& [id,c]:b->cards) {
+        const bool unit=c.script=="conjure" || (c.script=="branches" && c.value);
+        if(!unit && !(c.script=="piles" && (c.effect=="add" || c.effect=="fill_hand"))) continue;
+        const int variants=c.effect=="sequence"?c.count:
+            (c.effect=="upgrade" || c.effect=="shapeshift" || c.effect=="otters")?2:1;
+        for(int i=0;i<variants;++i) {
+            auto it=b->cards.find(c.value+i);
+            if(it==b->cards.end() || it->second.script=="pending" || it->second.kind=="power" || (unit && it->second.kind!="unit"))
+                throw std::invalid_argument("invalid card reference: "+c.name);
+        }
     }
     for(const auto& [id,hero]:b->roster.heroes) {
         const auto& skill=b->power(id);
