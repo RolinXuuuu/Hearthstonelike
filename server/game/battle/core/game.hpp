@@ -132,7 +132,8 @@ struct Skill {
     int step{}, answer{}, carry{};
     bool edge{};
     Id right{};
-    FIELDS(side,card,source,target,step,answer,carry,edge,right)
+    Deck picked;
+    FIELDS(side,card,source,target,step,answer,carry,edge,right,picked)
 };
 struct Prompt {
     int id{};
@@ -250,4 +251,5 @@ bool intercept(State&,const Bundle&,int,Command&,Events&);
 void react(State&,const Bundle&,Reaction,Events&,std::vector<Action>&);
 void useMechanic(State&,const Bundle&,Skill,Events&,std::vector<Action>&);
 void discover(State&,const Bundle&,Skill,std::vector<Action>&);
+void chooseEffect(State&,const Bundle&,Skill,std::vector<Action>&);
 }

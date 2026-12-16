@@ -370,7 +370,13 @@ void validate_scripts(const Bundle& b) {
     }
 }
 void cast(State& s,const Bundle& b,Skill skill,std::vector<Action>& out) {
-    const auto& window=b.cards.at(skill.card).trigger;
+    const auto& card=b.cards.at(skill.card);
+    const auto& window=card.trigger;
+    if(!skill.step && (card.script=="branches" || card.effect=="choice") && s.players[skill.side].has(1076287)) {
+        skill.step=1;
+        for(int answer:{1,2}) {skill.answer=answer; out.emplace_back(skill);}
+        return;
+    }
     if(window=="afterSpell" || window=="played" || window=="eachEnd" || window=="eachStart" || window=="heroAttack" ||
        window=="powerUsed" || window=="summoned" || window=="start" || window=="end" || window=="drew") {
         auto u=s.find(skill.source);
