@@ -35,7 +35,8 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     const std::set<std::string> targets{"none","ally","requiresAlly","enemy","foeUnit","unit","character","friendly","woundedFoe","unhurtUnit",
         "woundedUnit","weakUnit","strongUnit","smallFoe","hero","ownBeast","ownUndead","ownDemon","murloc"};
     const std::set<std::string> triggers{"enter","play","start","end","ambush","death","battlecry","enterDeath","counter","defend",
-        "hurt","fallen","restored","overheal"};
+        "hurt","fallen","restored","overheal","castSpell","afterSpell","secretPlayed","played","heroAttack","powerUsed",
+        "summoned","eachEnd","eachStart","drew"};
     const std::set<std::string> kinds{"unit","spell","secret","relic","power","weapon","location","hero"};
     for(const auto& row:rows) {
         Card c;

@@ -103,6 +103,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         }
         p.hand.push_back(slot);
         ev.push_back({"draw",hero});
+        notify(s,b,children,"drew",op.side,hero,id);
     }
 }
 }

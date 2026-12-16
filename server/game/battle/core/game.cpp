@@ -82,6 +82,11 @@ Id reveal(State& s,const Bundle& b,int owner,const std::string& trigger,Id targe
 }
 void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     auto& p=s.players[side];
+    auto schedule=[&](const std::string& window,Id subject,Id card=0) {
+        std::vector<Action> reactions;
+        notify(s,b,reactions,window,side,subject,card);
+        for(auto it=reactions.rbegin();it!=reactions.rend();++it) push(s,std::move(*it));
+    };
     if(!s.prompt()) { s.steps=0; s.births=0; }
     switch(c.kind) {
     case Move::Keep: keep(s,side,c.source); break;
@@ -94,11 +99,14 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         ++p.played;
         p.hand.erase(p.hand.begin()+c.source);
         p.mana-=slot.cost(card);
+        const bool spell=card.kind=="spell" || card.kind=="secret";
+        schedule("played",leader(side),card.id);
         if((card.kind=="spell" || card.kind=="secret") && reveal(s,b,1-side,"counter",leader(side),ev)) {
             ev.push_back({"counter",leader(side),c.target,card.id});
             break;
         }
         p.overload+=card.overload;
+        if(spell) schedule("afterSpell",leader(side),card.id);
         if(card.kind=="secret") { p.secrets.push_back(card.id); ev.push_back({"secret",leader(side)}); }
         else {
             ev.push_back({"play",leader(side),c.target,card.id});
@@ -108,6 +116,8 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             else if(card.kind=="relic") p.relic=card.id;
             else push(s,Skill{side,card.id,0,c.target,0,0,0,edge});
         }
+        if(spell) schedule("castSpell",leader(side),card.id);
+        if(card.kind=="secret") schedule("secretPlayed",leader(side),card.id);
         break;
     }
     case Move::Attack: {
@@ -126,6 +136,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
             attacker->flags &= ~Hidden;
         } else p.attacked=true;
         ev.push_back({"attack",c.source,c.target});
+        if(!attacker) schedule("heroAttack",c.source);
         Damage batch{{{c.target,s.power(c.source)}}};
         if((attacker && (attacker->flags&LifeSteal)) || (!attacker && p.weapon && (b.cards.at(p.weapon).flags&LifeSteal)))
             batch.drain=leader(side);
@@ -155,6 +166,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
     case Move::Power:
         p.mana-=b.power(p.faction).cost;
         p.usedPower=true;
+        schedule("powerUsed",leader(side));
         push(s,Skill{side,b.power(p.faction).id,leader(side),c.target});
         break;
     case Move::Choose: {
@@ -399,7 +411,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     const bool burn=p.hand.size()==handCap;
                     ev.push_back({burn?"burn":"draw",leader(op.side)});
                     take(p);
-                    if(!burn) p.hand.back().discount=op.discount;
+                    if(!burn) {
+                        p.hand.back().discount=op.discount;
+                        notify(s,b,children,"drew",op.side,leader(op.side),p.hand.back().card);
+                    }
                 }
             } else if constexpr(std::is_same_v<T,PileChange>) {
                 changePile(s,b,op,ev,children);
@@ -427,6 +442,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                    (card.trigger=="enter" && (op.enter || card.target=="none"))))
                     children.emplace_back(Skill{op.side,op.card,id,op.target,0,0,0,op.edge,
                         at+1<p.board.size()?p.board[at+1].id:0});
+                notify(s,b,children,"summoned",op.side,id,op.card);
                 if(auto revealed=reveal(s,b,1-op.side,"ambush",id,ev)) {
                     children.emplace_back(Skill{1-op.side,revealed,0,id});
                 }
@@ -468,6 +484,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 s.phase=op.phase;
                 if(op.phase==Phase::TurnEnd) {
                     triggers(s,b,s.active,"end",children);
+                    notify(s,b,children,"eachEnd",s.active,leader(s.active));
                     for(auto& u:s.players[s.active].board) if((u.flags&Frozen) && u.ready) u.flags&=~Frozen;
                     children.emplace_back(Expire{s.active});
                     children.emplace_back(Advance{Phase::TurnStart});
@@ -487,6 +504,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     ev.push_back({"turn",leader(s.active),0,s.turn});
                     children.emplace_back(Draw{s.active});
                     triggers(s,b,s.active,"start",children);
+                    notify(s,b,children,"eachStart",s.active,leader(s.active));
                     children.emplace_back(Advance{Phase::Main});
                 }
             }

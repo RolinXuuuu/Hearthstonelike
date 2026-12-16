@@ -35,6 +35,7 @@ struct Invocation {
         if(key=="foe_hand") return int(state.players[1-skill.side].hand.size());
         if(key=="slots") return fieldCap-int(p.board.size());
         if(key=="mana") return p.mana;
+        if(key=="secrets") return int(p.secrets.size());
         if(key=="hand_dragon" || key=="hand_shadow") return std::ranges::any_of(p.hand,[&](const HandCard& slot){
             const auto& c=b.cards.at(slot.card);
             return key=="hand_dragon"?c.isRace("DRAGON"):c.school=="SHADOW";
@@ -343,6 +344,12 @@ void validate_scripts(const Bundle& b) {
     }
 }
 void cast(State& s,const Bundle& b,Skill skill,std::vector<Action>& out) {
+    const auto& window=b.cards.at(skill.card).trigger;
+    if(window=="afterSpell" || window=="played" || window=="eachEnd" || window=="eachStart" || window=="heroAttack" ||
+       window=="powerUsed" || window=="summoned" || window=="start" || window=="end" || window=="drew") {
+        auto u=s.find(skill.source);
+        if(skill.source>2 && (!u || u->card!=skill.card || (u->flags&Muted))) return;
+    }
     thread_local std::array<std::unique_ptr<VM>,2> workers;
     if(!workers[0] || workers[0]->hash!=b.hash) {
         std::swap(workers[0],workers[1]);
