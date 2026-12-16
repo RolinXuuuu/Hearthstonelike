@@ -12,7 +12,7 @@ void take(Player& p) {
     p.remove(int(p.deck.size())-1);
 }
 Unit* unit(State& s, Id id) { return const_cast<Unit*>(s.find(id)); }
-void push(State& s,Action a) { s.queue.push_back({std::move(a),0}); }
+void push(State& s,Action a,Cause cause={}) { s.queue.push_back({std::move(a),0,cause}); }
 void finish(State& s,int winner) {
     s.winner=winner;
     s.phase=Phase::Finished;
@@ -59,6 +59,7 @@ void deaths(State& s,const Bundle& b,Events& events,std::vector<Action>& out) {
             if(u.hp>0) continue;
             if(u.location()) { events.push_back({"collapse",u.id,0,u.card}); continue; }
             if(s.players[side].faction==11) s.players[side].gainCorpses(1);
+            if(u.aura) events.push_back({"aura",u.id,u.id,0});
             events.push_back({"death",u.id,0,u.card});
             fallen.push_back({side,u.id,u.card});
             s.players[side].grave.push_back(u.card);
@@ -116,7 +117,7 @@ Id reveal(State& s,const Bundle& b,int owner,const std::string& trigger,Id targe
     const Id card=*it;
     secrets.erase(it);
     if(s.players[owner].weapon==1001662) ++s.players[owner].durability;
-    ev.push_back({"reveal",leader(owner),target,card});
+    ev.push_back({"reveal",leader(owner),target,card,{card,leader(owner),s.steps+1}});
     return card;
 }
 void execute(State& s,const Bundle& b,int side,Command c,Events& ev,Id freeCard=0) {
@@ -191,11 +192,12 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev,Id freeCard=
         }
         if(card.kind=="secret") { p.secrets.push_back(card.id); ev.push_back({"secret",leader(side)}); }
         else {
-            ev.push_back({"play",leader(side),c.target,card.id});
+            Cause cause{card.id,leader(side),1};
+            ev.push_back({"play",leader(side),c.target,card.id,cause,1});
             if(card.kind=="unit" || card.kind=="location") {
                 Summon unit{side,card.id,c.target,true,c.position,false,edge,slot.attack,slot.health};
                 unit.inherited=slot.inherited; unit.extraFlags=slot.flags;
-                push(s,unit);
+                push(s,unit,cause);
             }
             else if(card.kind=="weapon") {
                 if(card.trigger=="battlecry") push(s,Skill{side,card.id,0,c.target});
@@ -211,13 +213,15 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev,Id freeCard=
     case Move::Attack: {
         if(intercept(s,b,side,c,ev)) break;
         auto* attacker=unit(s,c.source);
+        Cause cause{attacker?attacker->card:p.weapon,c.source,1};
         if(attacker) {
             ++attacker->attacks;
             attacker->ready=(attacker->flags&Windfury) && attacker->attacks<2;
+            if(attacker->flags&Hidden) ev.push_back({"status_remove",c.source,c.source,Hidden,cause,1});
             attacker->flags &= ~Hidden;
             attacker->concealUntil=0;
         } else {p.attacked=true; ++p.swings;}
-        ev.push_back({"attack",c.source,c.target});
+        ev.push_back({"attack",c.source,c.target,0,cause,1});
         if(!attacker) schedule("heroAttack",c.source);
         if(attacker) {push(s,Combat{side,c.source,c.target}); break;}
         Damage batch{{{c.target,s.power(c.source)}}};
@@ -233,7 +237,7 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev,Id freeCard=
             batch.counterDrain=defender->flags&LifeSteal?leader(defending):0;
             batch.counterFlags=defender->flags;
         }
-        push(s,std::move(batch));
+        push(s,std::move(batch),cause);
         if(c.source<=2 && p.weapon==1000847) push(s,Heal{leader(side),3});
         break;
     }
@@ -402,9 +406,10 @@ bool apply(State& s,const Bundle& b,int side,Command c,Events* events) {
 
 void resolve(State& s,const Bundle& b,Events& ev) {
     while(!s.queue.empty() && !s.prompt() && s.phase!=Phase::Finished) {
-        auto [a,depth]=std::move(s.queue.back());
+        auto [a,depth,cause]=std::move(s.queue.back());
         s.queue.pop_back();
         if(++s.steps>512 || depth>64) throw std::runtime_error("resolution budget exceeded");
+        const auto first=ev.size();
         std::vector<Action> children;
         std::visit([&]<class T>(const T& op) {
             if constexpr(std::is_same_v<T,FreePlay>) {
@@ -427,7 +432,7 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 strike(s,b,op,ev,children);
                 // A duel repeats at the same depth, after all consequences of the
                 // previous exchange. Global action limits still apply.
-                if(op.mode==AttackMode::Duel && !children.empty()) s.queue.push_back({op,depth});
+                if(op.mode==AttackMode::Duel && !children.empty()) s.queue.push_back({op,depth,cause});
             } else if constexpr(std::is_same_v<T,Damage>) {
                 std::array<int,2> healing{};
                 for(size_t hit=0;hit<op.hits.size();++hit) {
@@ -455,7 +460,11 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     else if(auto u=unit(s,id)) {
                         if(u->sleep || u->flags&Immune) continue;
                         if(u->flags&Shield) shieldLost(s,b,id);
-                        if(u->flags&Shield) { u->flags&=~Shield; ev.push_back({"block",0,id}); continue; }
+                        if(u->flags&Shield) {
+                            u->flags&=~Shield;
+                            ev.push_back({"block",0,id});ev.push_back({"status_remove",0,id,Shield});
+                            continue;
+                        }
                         const int owner=std::ranges::find(s.players[0].board,id,&Unit::id)==s.players[0].board.end()?1:0;
                         if(s.players[owner].lastStand) n=std::min(n,u->hp-1);
                         if(n<=0) continue;
@@ -662,7 +671,11 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     children.emplace_back(Skill{1-op.side,revealed,0,id});
                 }
             } else if constexpr(std::is_same_v<T,Modify>) {
-                if(auto u=unit(s,op.target)) { u->attack+=op.attack; u->hp+=op.life; u->maxHp+=op.life; }
+                if(auto u=unit(s,op.target)) {
+                    u->attack+=op.attack; u->hp+=op.life; u->maxHp+=op.life;
+                    if(op.attack) ev.push_back({"power_delta",0,u->id,op.attack});
+                    if(op.life) ev.push_back({"life_delta",0,u->id,op.life});
+                }
             } else if constexpr(std::is_same_v<T,Status>) {
                 if(op.flag==Frozen && (op.target==1 || op.target==2)) {
                     s.players[op.target-1].frozen=true;
@@ -670,8 +683,10 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     return;
                 }
                 if(auto u=unit(s,op.target)) {
+                    const int old=u->flags;
                     if(op.flag==Muted) {
                         auto& c=b.cards.at(u->card);
+                        if(u->aura) ev.push_back({"aura",u->id,u->id,0});
                         u->flags=Muted; u->aura=0; u->attack=c.attack; u->maxHp=c.health; u->hp=std::min(u->hp,c.health);
                         u->temporary=u->concealUntil=u->doomedAt=0; u->legacies.clear();
                         u->trait=Trait::None; u->spellBonus=0;
@@ -683,12 +698,16 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                     if(op.flag==Charge && !u->attacks) u->ready=true;
                     if(op.flag==Muted && u->fresh) u->ready=false;
                     if(u->attacks==1) u->ready=bool(u->flags&Windfury);
+                    if(old&~u->flags) ev.push_back({"status_remove",0,u->id,old&~u->flags});
+                    if(u->flags&~old) ev.push_back({"status_add",0,u->id,u->flags&~old});
                 }
             } else if constexpr(std::is_same_v<T,Aura>) {
-                if(auto u=unit(s,op.source)) u->aura=op.attack;
+                if(auto u=unit(s,op.source)) { u->aura=op.attack; ev.push_back({"aura",op.source,u->id,u->aura}); }
             } else if constexpr(std::is_same_v<T,Transform>) {
                 if(auto u=unit(s,op.target)) {
                     const auto& c=b.cards.at(op.card);
+                    if(u->flags) ev.push_back({"status_remove",0,u->id,u->flags});
+                    if(u->aura) ev.push_back({"aura",u->id,u->id,0});
                     const bool ready=(!u->fresh || (c.flags&(Charge|Rush))) && u->attacks<((c.flags&Windfury)?2:1);
                     *u=Unit{u->id,c.id,c.attack,c.health,c.health,c.flags,0,ready,u->attacks,0,u->fresh};
                     u->trait=c.trait; u->tribes=c.tribes;
@@ -709,14 +728,20 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 auto& p=s.players.at(op.side);
                 if(p.hand.size()<handCap) p.hand.push_back(p.fresh(op.card));
             } else if constexpr(std::is_same_v<T,Ask>) s.pending=op.request;
-            else if constexpr(std::is_same_v<T,Skill>) cast(s,b,op,children);
+            else if constexpr(std::is_same_v<T,Skill>) {
+                cause={op.card,op.source?op.source:leader(op.side),s.steps};
+                if(b.cards.at(op.card).script!="none") ev.push_back({"cast",cause.origin,op.target,op.card});
+                cast(s,b,op,children);
+            }
             else if constexpr(std::is_same_v<T,Advance>) {
                 s.phase=op.phase;
                 if(op.phase==Phase::TurnEnd) {
                     triggers(s,b,s.active,"end",children);
                     for(int i=0;i<s.players[s.active].endBurn;++i) children.emplace_back(Damage{{{leader(1-s.active),3}}});
                     notify(s,b,children,"eachEnd",s.active,leader(s.active));
-                    for(auto& u:s.players[s.active].board) if((u.flags&Frozen) && u.ready) u.flags&=~Frozen;
+                    for(auto& u:s.players[s.active].board) if((u.flags&Frozen) && u.ready) {
+                        u.flags&=~Frozen; ev.push_back({"status_remove",0,u.id,Frozen});
+                    }
                     children.emplace_back(Expire{s.active});
                     children.emplace_back(Advance{Phase::TurnStart});
                 } else if(op.phase==Phase::TurnStart) {
@@ -753,8 +778,13 @@ void resolve(State& s,const Bundle& b,Events& ev) {
         if(auto skill=std::get_if<Skill>(&a)) adjustMagic(s,b,*skill,children);
         if(auto mechanic=std::get_if<Mechanic>(&a)) adjustMagic(s,b,mechanic->skill,children);
         refreshAuras(s,b);
+        for(auto i=first;i<ev.size();++i) {
+            auto& e=ev[i];
+            e.batch=s.steps;
+            if(!e.cause.id) e.cause=cause;
+        }
         if(s.phase!=Phase::Finished)
-            for(auto it=children.rbegin();it!=children.rend();++it) s.queue.push_back({std::move(*it),depth+1});
+            for(auto it=children.rbegin();it!=children.rend();++it) s.queue.push_back({std::move(*it),depth+1,cause});
     }
 }
 }

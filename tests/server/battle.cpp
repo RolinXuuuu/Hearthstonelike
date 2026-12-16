@@ -193,7 +193,31 @@ TEST(Core, CohortDeathsShieldAndAura) {
     Deck gone;
     for(auto& e:ev) if(e.type=="death") gone.push_back(e.source);
     EXPECT_EQ(gone,(Deck{3,4,6}));
-    EXPECT_EQ(ev[ev.size()-2].source,1); EXPECT_EQ(ev.back().source,2);
+    Deck draws;
+    for(auto& e:ev) if(e.type=="draw") draws.push_back(e.source);
+    EXPECT_EQ(draws,(Deck{1,2}));
+}
+TEST(Core, PublicEffectChain) {
+    auto s=start();s.active=0;
+    s.players[0].board={{3,10026,2,2,2,0,0,true}};
+    s.players[1].board={{4,10047,2,4,4,Shield}};s.nextId=5;
+    Events ev;
+    ASSERT_TRUE(apply(s,rules,0,{Move::Attack,3,4},&ev));
+    auto v=project(s,rules,1,ev);
+    ASSERT_EQ(v.events_size(),7);
+    std::vector<std::string> chain;
+    for(auto& e:v.events()) chain.push_back(e.type());
+    EXPECT_EQ(chain,(std::vector<std::string>{"attack","block","status_remove","damage","death","cast","summon"}));
+    EXPECT_EQ(v.events(1).batch_id(),v.events(3).batch_id());
+    EXPECT_EQ(v.events(5).cause_id(),v.events(6).cause_id());
+    EXPECT_NE(v.events(5).cause_id(),v.events(0).cause_id());
+    EXPECT_EQ(v.events(6).origin_id(),3);EXPECT_EQ(v.events(6).cause_card_id(),10026);
+    EXPECT_EQ(v.events(6).value(),9001);
+    auto& owner=s.players[0];owner.hand={owner.fresh(10021)};owner.mana=10;
+    ASSERT_TRUE(apply(s,rules,0,{Move::Play,0,0,0,owner.hand[0].instance},&ev));
+    v=project(s,rules,1,ev);
+    ASSERT_EQ(v.events_size(),1);EXPECT_EQ(v.events(0).type(),"secret");
+    EXPECT_EQ(v.events(0).cause_card_id(),0);EXPECT_EQ(v.events(0).value(),0);
 }
 TEST(Core, ChoiceResumesBeforeSibling) {
     auto s=start(); s.active=0;

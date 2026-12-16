@@ -230,7 +230,9 @@ enum class AttackMode : uint8_t { Normal, Forced, Duel };
 struct Combat { int side; Id source,target; AttackMode mode{}; FIELDS(side,source,target,mode) };
 struct FreePlay { int side; Id card; FIELDS(side,card) };
 using Action = std::variant<Damage,Heal,Draw,Summon,Modify,Status,Aura,Transform,AddCard,Ask,Skill,Advance,Gain,Expire,ZoneChange,Pulse,PileChange,Mechanic,Reaction,Combat,FreePlay>;
-struct Frame { Action action; int depth; FIELDS(action,depth) };
+// Presentation context travels with children, never in snapshots or rule hashes.
+struct Cause { Id card{}, origin{}; int id{}; };
+struct Frame { Action action; int depth; Cause cause{}; FIELDS(action,depth) };
 struct State {
     std::string content;
     Phase phase{Phase::Initializing};
@@ -256,7 +258,7 @@ struct State {
     bool healable(int side) const;
 };
 #undef FIELDS
-struct Event { std::string type; Id source{}, target{}; int value{}; };
+struct Event { std::string type; Id source{}, target{}; int value{}; Cause cause{}; int batch{}; };
 using Events = std::vector<Event>;
 std::string snapshot(const State&);
 State restore(const std::string& bytes);

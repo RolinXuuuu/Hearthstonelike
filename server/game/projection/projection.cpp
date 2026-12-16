@@ -59,6 +59,10 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
     }
     for(const auto& e:events) {
         auto f=v.add_events(); f->set_type(e.type); f->set_source(e.source); f->set_target(e.target); f->set_value(e.value);
+        if(e.type!="secret") {
+            f->set_cause_card_id(e.cause.card); f->set_origin_id(e.cause.origin);
+            f->set_batch_id(e.batch); f->set_cause_id(e.cause.id);
+        }
     }
     return v;
 }

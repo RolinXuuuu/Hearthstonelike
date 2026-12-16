@@ -42,7 +42,11 @@ message Player {
   int32 hero_card=28; int32 power_cost=29; int32 swings=30;
   bool immune=31;
 }
-message Event { string type=1; int32 source=2; int32 target=3; int32 value=4; }
+message Event {
+  string type=1; int32 source=2; int32 target=3; int32 value=4;
+  // Public presentation context. Scope identifiers to the current resolution.
+  int32 cause_card_id=5; int32 origin_id=6; int32 batch_id=7; int32 cause_id=8;
+}
 message View {
   int32 version=1; int32 turn=2; int32 actor=3; int32 winner=4;
   string phase=5; repeated Player players=6; repeated Command legal=7;
