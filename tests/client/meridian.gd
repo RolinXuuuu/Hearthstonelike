@@ -580,8 +580,10 @@ func awards():
         if not hero or not crest: return fail("Missing award models %s"%i)
         var face=hero.find_child("Mask",true,false)
         var start=face.transform
+        pointer(Vector2(959,665),"move")
         await create_timer(.46).timeout
         if start.is_equal_approx(face.transform): return fail("No pose %s"%i)
+        if root.find_child("Inspection",true,false) or root.find_child("ActionDetail",true,false): return fail("Inspection behind award %s"%i)
         var audio=root.find_children("*","AudioStreamPlayer",true,false).filter(func(n):return n.stream!=null).map(func(n):return n.stream.resource_path.get_file())
         var cue=["victory","defeat","draw"][result]
         if not audio.has("sfx_f1_%s.ogg"%cue) or not audio.has("sfx_f1_power_%d.ogg"%faction): return fail("Wrong sound %s"%i)
@@ -596,7 +598,8 @@ func awards():
             for j in 200:
                 if root.find_children("*","Label",true,false).any(func(n):return n.text.begins_with("入场凭证失效")): break
                 await process_frame
-            if not is_instance_valid(award): return fail("Lost result after admission failure")
+            if not is_instance_valid(award) or not root.find_children("*","Label",true,false).any(func(n):return n.text.begins_with("入场凭证失效")):
+                return fail("Lost result or error after admission failure")
             click(Vector2(955,694))
             click(Vector2(955,694))
     click(Vector2(649,694))

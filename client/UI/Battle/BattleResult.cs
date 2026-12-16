@@ -8,6 +8,8 @@ namespace Ember.UI;
 internal sealed partial class BattlePage
 {
     void Result(View view,bool snap) {
+        // A stationary pointer can re-enter the skill button during the final HUD rebuild.
+        ui.HidePreview();ui.Selecting=true;
         int faction=view.Players[view.Side].Faction;
         bool won=view.Winner==view.Side,draw=view.Winner==2;
         var (title,cue,tint,angle)=won ? ("胜利","victory",Gold,10f) :

@@ -74,7 +74,7 @@ internal sealed partial class BattlePage
             clock.AddThemeColorOverride("font_color",countdown<=10?Coral:Ivory);
         }
     }
-    public void CancelSelection()=>input.ClearFocus();
+    public void CancelSelection(){if(previous?.Phase!="over")input.ClearFocus();}
     public void Handle(InputEventMouse mouse,Vector2 point)=>input.Handle(mouse,point);
     void Concede() {
         input.ClearFocus();
