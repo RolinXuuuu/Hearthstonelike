@@ -87,7 +87,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::Borrow:
     case ZoneOp::Steal: {
         auto it=std::ranges::find(foe.board,action.target,&Unit::id);
-        if(it==foe.board.end() || p.board.size()>=fieldCap) return;
+        if(it==foe.board.end() || it->absent() || p.board.size()>=fieldCap) return;
         it->ready=(it->flags&(Charge|Rush))!=0; it->attacks=0; it->fresh=true;
         it->returnTo=0;
         if(action.op==ZoneOp::Borrow) {it->returnTo=leader(1-side); it->ready=true; it->fresh=false;}
@@ -111,7 +111,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::Conceal:
     case ZoneOp::Doom:
     case ZoneOp::Legacy:
-        for(auto& player:s.players) for(auto& u:player.board) if(!u.location() && u.id==action.target) {
+        for(auto& player:s.players) for(auto& u:player.board) if(!u.absent() && u.id==action.target) {
             if(action.op==ZoneOp::Temporary) {
                 u.temporary+=action.amount; ev.push_back({"power_delta",hero,u.id,action.amount});
             } else if(action.op==ZoneOp::Legacy) {
@@ -132,7 +132,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
             hp=action.amount;
             break;
         }
-        for(auto& owner:s.players) for(auto& u:owner.board) if(u.id==action.target && !u.location()) {
+        for(auto& owner:s.players) for(auto& u:owner.board) if(u.id==action.target && !u.absent()) {
             const int atk=s.power(u.id),life=u.hp;
             if(action.op!=ZoneOp::SetHealth) {
                 u.temporary=0;

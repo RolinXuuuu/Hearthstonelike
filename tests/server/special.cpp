@@ -149,6 +149,27 @@ TEST(Special, DormantUnitCannotBeTargetedOrCleared) {
     ASSERT_TRUE(t.s.find(id)); EXPECT_EQ(t.s.find(id)->sleep,0); EXPECT_FALSE(t.act({Move::Attack,id,2}));
     ASSERT_TRUE(t.act({Move::Attack,id,t.add(t.foe,9001)}));
 }
+TEST(Special, DormantSlotsAndImmuneHeroesStayOutOfFollowupChoices) {
+    Table t; t.one(Summon{1,1127593,0,false}); const auto asleep=t.foe.board[0].id;
+    auto aura=t.add(t.foe,1126887); t.add(t.foe,1111459);
+    ASSERT_TRUE(t.play(1109165)); ASSERT_TRUE(t.s.prompt());
+    EXPECT_EQ(t.s.prompt()->options,Deck{aura});
+    EXPECT_FALSE(answer(t,2)); EXPECT_FALSE(answer(t,asleep)); ASSERT_TRUE(answer(t,aura));
+    EXPECT_FALSE(t.s.prompt()); ASSERT_TRUE(t.play(1117723)); ASSERT_TRUE(answer(t,1));
+    EXPECT_FALSE(t.s.find(asleep)->flags&Frozen); EXPECT_TRUE(t.s.find(aura)->flags&Frozen);
+    ASSERT_TRUE(t.play(1117723)); ASSERT_TRUE(answer(t,2)); ASSERT_TRUE(t.s.prompt());
+    EXPECT_EQ(t.s.prompt()->options,Deck{aura}); ASSERT_TRUE(answer(t,aura));
+    EXPECT_FALSE(t.foe.invulnerable()); EXPECT_EQ(t.s.find(asleep)->sleep,2);
+}
+TEST(Special, DormantOnlyBoardDoesNotConsumeSecretsOrReduceGiantCost) {
+    Table t; ASSERT_TRUE(t.play(1127593)); t.foe.secrets={1126890,1001091};
+    ASSERT_TRUE(t.play(1000710)); EXPECT_EQ(t.foe.secrets.size(),2);
+    t.me.hand={t.me.fresh(1000211)}; EXPECT_EQ(t.s.cost(t.b,0,0),10);
+    t.me.bonusAttack=1; ASSERT_TRUE(t.act({Move::Attack,1,2}));
+    EXPECT_EQ(t.foe.secrets.size(),2); EXPECT_EQ(t.foe.hp,26);
+    t.add(t.me,9001); ASSERT_TRUE(t.play(1000710)); EXPECT_EQ(t.foe.secrets,Deck{1001091});
+    ASSERT_EQ(t.me.board.size(),1); EXPECT_EQ(t.me.board.front().sleep,2);
+}
 TEST(Special, HealthResetFollowedByAuraRemovalKeepsBaseLife) {
     Table t; auto aura=t.add(t.me,1069544),id=t.add(t.me,1069655);
     t.one(Modify{id,0,0}); ASSERT_EQ(t.s.find(id)->auraLife,1);

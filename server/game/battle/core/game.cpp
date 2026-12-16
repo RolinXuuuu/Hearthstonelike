@@ -282,7 +282,7 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     }
     if(s.phase!=Phase::Main) return out;
     auto targets=[&](Move m,int from,const std::string& rule) {
-        if(rule=="none" || (rule=="requiresAlly" && std::ranges::any_of(p.board,[](const Unit& u){return !u.location();})))
+        if(rule=="none" || (rule=="requiresAlly" && std::ranges::any_of(p.board,[](const Unit& u){return !u.absent();})))
             out.push_back({m,from});
         if(rule=="none" || rule=="requiresAlly") return;
         if(!enemy.invulnerable() && (rule=="enemy" || rule=="character" || rule=="hero")) out.push_back({m,from,leader(1-side)});
@@ -346,8 +346,8 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
     const bool summons=power.effect=="ghoul" || power.effect=="totem" || power.effect=="recruit" || power.effect=="infernal";
     if(!p.usedPower && p.mana>=p.powerCost(b) && (!summons || p.board.size()<fieldCap) &&
         (power.effect!="totem" || !availableTotems(p).empty())) targets(Move::Power,0,power.target);
-    const bool blocked=std::ranges::none_of(p.board,[](auto& u){return u.flags&IgnoreGuard;}) &&
-        std::ranges::any_of(enemy.board,[](auto& u){return (u.flags&Guard) && !(u.flags&(Hidden|Immune));});
+    const bool blocked=std::ranges::none_of(p.board,[](auto& u){return !u.absent() && (u.flags&IgnoreGuard);}) &&
+        std::ranges::any_of(enemy.board,[](auto& u){return !u.absent() && (u.flags&Guard) && !(u.flags&(Hidden|Immune));});
     auto attack=[&](Id id,bool unitsOnly=false) {
         if(s.power(id)<=0) return;
         if(!blocked && !unitsOnly && !enemy.invulnerable()) out.push_back({Move::Attack,id,leader(1-side)});

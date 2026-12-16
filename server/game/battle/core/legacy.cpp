@@ -83,7 +83,7 @@ void resolveLegacy(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Actio
         }
         if(frost==2) {
             Damage hit{{{leader(1-side),2}}};
-            for(auto& u:foe.board) if(!u.location()) hit.hits.emplace_back(u.id,2);
+            for(auto& u:foe.board) if(!u.absent()) hit.hits.emplace_back(u.id,2);
             out.emplace_back(std::move(hit));
         }
     } else if(e=="discard_prison") {
@@ -96,11 +96,11 @@ void resolveLegacy(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Actio
         }
     } else if(e=="free_demon") p.freeDemon=true;
     else if(e=="grant_legacy") {
-        for(auto& u:p.board) if(u.id!=k.source && !u.location()) ++u.equalCost;
+        for(auto& u:p.board) if(u.id!=k.source && !u.absent()) ++u.equalCost;
     } else if(e=="inherit_attack" || e=="quills") {
         if(e=="quills") for(int i=0;i<k.carry;++i) out.emplace_back(Pulse{side,Pool::Enemies,1});
         else {
-            Deck ids; for(auto& u:p.board) if(!u.location()) ids.push_back(u.id);
+            Deck ids; for(auto& u:p.board) if(!u.absent()) ids.push_back(u.id);
             if(!ids.empty()) out.emplace_back(Modify{pick(ids),k.carry,0});
         }
     } else if(e=="healed") {

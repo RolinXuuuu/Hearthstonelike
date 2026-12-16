@@ -34,7 +34,7 @@ bool intercept(State& s,const Bundle& b,int side,Command& c,Events& ev) {
         if(id==1001091 && face) {
             if(c.source>2) redirect.push_back(leader(side));
             for(const auto& seat:s.players) for(auto& u:seat.board)
-                if(!u.location() && u.id!=c.source) redirect.push_back(u.id);
+                if(!u.absent() && u.id!=c.source) redirect.push_back(u.id);
         }
         if(!(face && card.trigger=="defend") && !(face && id==1000286 && c.source>2) &&
            !(ally && room && (id==1000455 || id==1120392)) && !(id==1000584 && room) &&
@@ -77,7 +77,7 @@ void react(State& s,const Bundle&,Reaction r,Events& ev,std::vector<Action>& out
         } else if(r.timing==Timing::Retaliation && unit && id==1104221)
             out.emplace_back(ZoneChange{side,ZoneOp::Destroy,target});
         else if(r.timing==Timing::Third && id==1111363 && room) out.emplace_back(Summon{side,9313,0,false});
-        else if(r.timing==Timing::PlayedSpell && id==1126890 && std::ranges::any_of(foe.board,[](auto& u){return !u.location();}))
+        else if(r.timing==Timing::PlayedSpell && id==1126890 && std::ranges::any_of(foe.board,[](auto& u){return !u.absent();}))
             out.emplace_back(ZoneChange{side,ZoneOp::DestroyRandom});
         else continue;
         expose(s,side,id,r.timing==Timing::Death?0:target,ev);

@@ -39,7 +39,7 @@ void breakWeapon(State& s,int side,Events& ev,std::vector<Action>& out) {
     if(p.weapon==1111316) for(Id id:p.soulbound) out.emplace_back(Summon{side,id,0,false});
     if(p.weapon==1120462) {
         Deck ids;
-        for(auto& u:p.board) if(!u.location() && u.hp>0) ids.push_back(u.id);
+        for(auto& u:p.board) if(!u.absent() && u.hp>0) ids.push_back(u.id);
         if(!ids.empty()) out.emplace_back(ZoneChange{side,ZoneOp::Bounce,ids[s.random(uint32_t(ids.size()))],2});
     }
     p.soulbound.clear();
@@ -98,7 +98,7 @@ void useMechanic(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>
         if(p.weapon==card.id && std::ranges::any_of(p.board,[](auto& u){return u.tribes&Animal;})) ++p.durability;
     } else if(e=="flurry") {
         Damage batch;
-        for(auto& u:foe.board) if(!u.location()) batch.hits.emplace_back(u.id,s.weaponPower(side)+s.spellPower(side));
+        for(auto& u:foe.board) if(!u.absent()) batch.hits.emplace_back(u.id,s.weaponPower(side)+s.spellPower(side));
         breakWeapon(s,side,ev,out);
         out.emplace_back(std::move(batch));
     } else if(e=="disarm" || e=="archaeology" || e=="chip") {

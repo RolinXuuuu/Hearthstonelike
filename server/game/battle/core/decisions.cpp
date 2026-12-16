@@ -18,9 +18,9 @@ void chooseEffect(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
         Deck ids;
         for(int i:{1-side,side}) {
             if(!allies && i==side) continue;
-            if(heroes && (i==side || !s.players[i].immune)) ids.push_back(leader(i));
+            if(heroes && (i==side || !s.players[i].invulnerable())) ids.push_back(leader(i));
             for(auto& u:s.players[i].board) {
-                if(u.id==k.source || u.location() || (i!=side && u.flags&(Hidden|Immune)) ||
+                if(u.id==k.source || u.absent() || (i!=side && u.flags&(Hidden|Immune)) ||
                    (c.kind=="spell" && u.flags&Elusive)) continue;
                 ids.push_back(u.id);
             }
@@ -53,7 +53,7 @@ void chooseEffect(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
                 out.emplace_back(AddCard{side,u->card});
                 std::erase_if(foe.board,[&](const Unit& unit){return unit.id==k.answer;});
             }
-        } else if(k.answer==1) {for(auto& u:foe.board) if(!u.location()) out.emplace_back(Status{u.id,Frozen});}
+        } else if(k.answer==1) {for(auto& u:foe.board) if(!u.absent()) out.emplace_back(Status{u.id,Frozen});}
         else if(k.answer==2) {auto ids=candidates(false,false); if(!ids.empty()) ask(ids);}
         else if(k.answer==3) {for(int i=0;i<3;++i) out.emplace_back(AddCard{side,9008});}
         else out.emplace_back(PileChange{side,PileOp::Generate,"unit",3});
@@ -93,7 +93,7 @@ void chooseEffect(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
     }
     if(e=="starfall") {
         Damage hit;
-        for(const auto& u:foe.board) if(!u.location() && z) hit.hits.emplace_back(u.id,2+s.spellPower(side)+(u.id==id?5:0));
+        for(const auto& u:foe.board) if(!u.absent() && z) hit.hits.emplace_back(u.id,2+s.spellPower(side)+(u.id==id?5:0));
         if(id && (!z || std::ranges::find(foe.board,id,&Unit::id)==foe.board.end())) hit.hits.emplace_back(id,5+s.spellPower(side));
         out.emplace_back(std::move(hit));
     } else if(e=="roots") {

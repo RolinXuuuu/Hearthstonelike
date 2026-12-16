@@ -74,7 +74,7 @@ int State::cost(const Bundle& b,int side,int index) const {
     if(card.effect=="corpse_price") n-=price.spent;
     if(card.effect=="weapon_price") n-=weaponPower(side);
     if(card.effect=="board_price") for(const auto& seat:players)
-        n-=int(std::ranges::count_if(seat.board,[](auto& u){return !u.location();}));
+        n-=int(std::ranges::count_if(seat.board,[](auto& u){return !u.absent();}));
     n-=slot.discount;
     int floorDiscount=0;
     if(spell) n+=price.taxNow;
@@ -125,7 +125,7 @@ int State::weaponPower(int side) const {
 }
 int State::spellPower(int side) const {
     int n=0;
-    for(auto& u:players[side].board) n+=u.spellBonus+(u.trait==Trait::SpellFive?5:int(bool(u.flags&SpellPower)));
+    for(auto& u:players[side].board) if(!u.absent()) n+=u.spellBonus+(u.trait==Trait::SpellFive?5:int(bool(u.flags&SpellPower)));
     return n;
 }
 bool State::healable(int side) const {
