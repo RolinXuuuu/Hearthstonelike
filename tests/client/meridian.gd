@@ -21,7 +21,7 @@ func pointer(at, kind, held=false):
     if kind != "move":
         e.button_index = MOUSE_BUTTON_RIGHT if kind == "right" else MOUSE_BUTTON_LEFT
         e.pressed = held
-    e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+    e.button_mask = (MOUSE_BUTTON_MASK_RIGHT if kind == "right" else MOUSE_BUTTON_MASK_LEFT) if held else 0
     root.push_input(e)
 
 func drag(start, end):
@@ -638,6 +638,8 @@ func draw_result():
 
 func right(at):
     pointer(at,"move")
+    var owner=root.gui_get_hovered_control()
+    print("inspect ",at," hit=",owner.get_path() if owner else "none"," mouse=",root.get_mouse_position())
     pointer(at,"right",true)
     pointer(at,"right")
     pointer(Vector2(850,655),"move")
@@ -658,7 +660,8 @@ func transmute(stage,simple):
     if not simple:
         for at in [Vector2(83,202),Vector2(700,78)]:
             await right(at)
-            if root.find_child("Orrery",true,false): return fail("Secret disclosure")
+            var print_name=root.find_child("PrintName",true,false)
+            if root.find_child("Orrery",true,false): return fail("Secret inspection at "+str(at)+": "+(print_name.text if print_name else "unknown"))
         if not await open_print(Vector2(965,667),"引灵"): return
         if root.find_children("Follow*","Button",true,false).size()!=4: return fail("Wrong totem count")
         await screenshot("totems")

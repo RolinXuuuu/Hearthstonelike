@@ -39,7 +39,7 @@ func pointer(p,kind,pressed=false):
     if kind!="move":
         e.button_index=MOUSE_BUTTON_LEFT if kind=="left" else MOUSE_BUTTON_RIGHT
         e.pressed=pressed
-    e.button_mask=MOUSE_BUTTON_MASK_LEFT if pressed else 0
+    e.button_mask=(MOUSE_BUTTON_MASK_RIGHT if kind=="right" else MOUSE_BUTTON_MASK_LEFT) if pressed else 0
     root.push_input(e)
 
 func click(x,y):
@@ -79,6 +79,7 @@ func test_mount():
     await shot("tilted")
     await click(438,798)
     await create_timer(.38).timeout
+    print("Flip: ",spindle.get_path()," axis=",spindle.basis.z.normalized()," mouse=",root.get_mouse_position())
     if spindle.basis.z.normalized().z>-.99: return fail("Flip did not reach reverse")
     await shot("reverse")
     await click(514,798)
