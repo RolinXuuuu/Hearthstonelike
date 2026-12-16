@@ -394,7 +394,11 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 auto deferred=std::move(s.queue); s.queue.clear();
                 execute(s,b,op.side,moves[s.random(uint32_t(moves.size()))],ev,op.card);
                 if(s.phase==Phase::Finished) return;
-                for(auto it=s.queue.rbegin();it!=s.queue.rend();++it) children.push_back(std::move(it->action));
+                // Keep each generated play's own event origin, including across a choice.
+                for(auto& frame:s.queue) {
+                    frame.depth=depth+1;
+                    deferred.push_back(std::move(frame));
+                }
                 s.queue=std::move(deferred);
             } else if constexpr(std::is_same_v<T,Combat>) {
                 strike(s,b,op,ev,children);

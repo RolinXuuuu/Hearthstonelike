@@ -186,7 +186,9 @@ void check(const State& s,const Bundle& b) {
             throw std::logic_error("player invariant");
         for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card) ||
             u.location()!=(b.cards.at(u.card).kind=="location") || u.cooldown<0 || u.cooldown>2 || (u.cooldown && u.ready))
-            throw std::logic_error("entity invariant");
+            throw std::logic_error("entity invariant step="+std::to_string(s.version)+" turn="+std::to_string(s.turn)+
+                " card="+std::to_string(u.card)+" id="+std::to_string(u.id)+" hp="+std::to_string(u.hp)+
+                " max="+std::to_string(u.maxHp)+" flags="+std::to_string(u.flags)+" cooldown="+std::to_string(u.cooldown));
         std::set<Id> instances;
         std::set<Id> secrets;
         for(Id id:p.secrets) if(b.cards.at(id).kind!="secret" || !secrets.insert(id).second || secrets.size()>secretCap)

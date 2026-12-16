@@ -81,8 +81,14 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
                 if(b.roster.cards.contains(card)) coverage->cards.insert(card);
             }
         }
-        if(!apply(s,b,side,c)) throw std::runtime_error("invalid generated command at step "+std::to_string(s.version+1));
-        check(s,b);
+        const Id played=c.kind==Move::Play?s.players[side].hand.at(c.source).card:0;
+        try {
+            if(!apply(s,b,side,c)) throw std::runtime_error("invalid generated command at step "+std::to_string(s.version+1));
+            check(s,b);
+        } catch(const std::exception& error) {
+            throw std::runtime_error(std::string(error.what())+" move="+std::to_string(int(c.kind))+
+                " played="+std::to_string(played)+" source="+std::to_string(c.source)+" target="+std::to_string(c.target));
+        }
         if(audit && (s.version==1 || s.version%17==0 || s.prompt())) {
             auto copy=restore(snapshot(s));
             if(hash(copy)!=hash(s) || legal(copy,b,copy.actor())!=legal(s,b,s.actor()))
