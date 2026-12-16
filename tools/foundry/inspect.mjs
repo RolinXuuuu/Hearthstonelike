@@ -129,8 +129,8 @@ try {
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
     await page.screenshot({path:`${folder}/${mode}-${width}.png`});
     console.log(mode,width,result);
-    // The wide nameplate is width-limited: compare its lit pixels against the projected square.
-    const area=['TableSign','Bindery'].includes(mode)?Math.min(width,height)**2:width*height;
+    // Wide instruments fit inside the projected square; side bars never contain model pixels.
+    const area=['TableSign','Bindery','Orrery'].includes(mode)?Math.min(width,height)**2:width*height;
     const ratio=['TurnEngine','Laurel','Journal','TableSign'].includes(mode)?.05:mode==='Capacitor'?.028:.13;
     assert(result.lit>area*ratio&&result.delta>area*ratio*.35&&result.edge===0);
   }
