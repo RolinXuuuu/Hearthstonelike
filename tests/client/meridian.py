@@ -232,6 +232,27 @@ async def battle(socket, scenario):
         return await placement(socket, v, cards)
     if scenario == 'melee':
         return await melee(socket, v, cards)
+    if scenario == 'journal':
+        v.legal.add(kind=p.END)
+        v.events.add(type='play', source=2, value=cards['火球术']['id'], target=1)
+        v.events.add(type='attack', source=1, target=2)
+        v.events.add(type='attack', source=21, target=11)
+        v.events.add(type='cast', source=1, value=9110)
+        v.events.add(type='play', source=2, value=cards['寒冰箭']['id'], target=13)
+        v.events.add(type='attack', source=13, target=26)
+        v.events.add(type='secret', source=2, value=cards['火球术']['id'])
+        v.events.add(type='attack', source=14, target=23)
+        await socket.send(p.Reply(view=v, room='164251', token='journal', training=True).SerializeToString())
+        for i in [1, 2]:
+            req = p.Request.FromString(await socket.recv())
+            assert req.command == p.Command(kind=p.END) and req.seq == i, req
+            del v.events[:]
+            v.version = i
+            if i == 1:
+                v.events.add(type='play', source=1, value=cards['冰风雪人']['id'])
+            await socket.send(p.Reply(view=v, room='164251', ack=i, token='new' if i == 2 else '', training=True).SerializeToString())
+        await socket.wait_closed()
+        return
     if scenario == 'powers':
         return await powers(socket, v)
     if scenario == 'rival':
@@ -369,6 +390,6 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--resolution', default='1920x1080')
     parser.add_argument('--uncapped', action='store_true')
-    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses'], default='')
+    parser.add_argument('--scenario', choices=['impact', 'placement', 'seal', 'spell', 'clock', 'mana', 'draw', 'inspect', 'wind', 'powers', 'rival', 'melee', 'poses', 'journal'], default='')
     parser.add_argument('--record', action='store_true')
     asyncio.run(run(parser.parse_args()))

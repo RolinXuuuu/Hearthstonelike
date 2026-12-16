@@ -315,6 +315,55 @@ func placement(stage):
     print("PASS placement, right-click, invalid row, Escape, locked position, battlecry, click")
     quit(0)
 
+func examine(slot, name, target=""):
+    pointer(Vector2(274,658),"move")
+    await process_frame
+    pointer(Vector2(83,202+78*slot),"move")
+    await create_timer(.33).timeout
+    var detail=root.find_child("ActionDetail",true,false)
+    if not detail: return false
+    var lines=detail.find_children("*","Label",true,false).map(func(n):return n.text)
+    if name=="secret":
+        return not detail.find_child("Typeset",true,false) and lines.size()==1 and lines[0].contains("对手   布置奥秘")
+    return lines.has(name) and (target=="" or lines.has("目标   "+target))
+
+func journal(stage):
+    var guide=stage.find_child("Runner",true,false)
+    if not guide or stage.find_children("Memory*","MeshInstance3D",true,false).size()!=6: return fail("Rail not mounted")
+    var top=guide.position.y
+    await screenshot("rail")
+    if not await examine(0,"恐狼前锋","石牙野猪"): return fail("Attack detail mismatch")
+    await screenshot("detail")
+    if not await examine(1,"secret"): return fail("Hidden identity reached action rail")
+    await screenshot("hidden")
+    var wheel=InputEventMouseButton.new()
+    wheel.position=Vector2(83,280)*Vector2(root.size)/Vector2(1600,900)
+    wheel.global_position=wheel.position
+    wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
+    wheel.pressed=true
+    root.push_input(wheel)
+    await create_timer(.29).timeout
+    if guide.position.y>=top-.2: return fail("No wheel travel")
+    click(Vector2(83,650))
+    await create_timer(.27).timeout
+    if not await examine(5,"火球术"): return fail("Oldest action is missing")
+    click(Vector2(1468,398))
+    await create_timer(.82).timeout
+    if not await examine(5,"火球术"): return fail("New action displaced old selection")
+    for i in 3:
+        click(Vector2(83,144))
+        await create_timer(.24).timeout
+    if not await examine(0,"冰风雪人"): return fail("Missing newest action")
+    click(Vector2(1468,398))
+    await create_timer(.79).timeout
+    if not await examine(0,"冰风雪人"): return fail("Lost journal on restore")
+    if not await examine(1,"恐狼前锋"): return fail("Repeated journal on restore")
+    pointer(Vector2(265,640),"move")
+    await create_timer(.23).timeout
+    if root.find_child("ActionDetail",true,false): return fail("Leaked journal preview")
+    print("PASS journal, ordered sources, targets, secrecy, scroll, anchor, restore and disposal")
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+
 func carving_poses(stage):
     var actions=["Spawn","Idle","Attack","Hit","Block","Death"]
     var sheet=Image.create_empty(6*202,4*202,false,Image.FORMAT_RGB8)
@@ -549,6 +598,7 @@ func run():
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "melee": return await melee(stage)
+    if stage != null and OS.get_environment("BATTLE_TEST") == "journal": return await journal(stage)
     if stage == null or stage.find_children("Piece*", "Node3D", true, false).size() != 14:
         return fail("Expected 14 units on the board")
     if stage.find_children("Mask", "MeshInstance3D", true, false).size() != 2:

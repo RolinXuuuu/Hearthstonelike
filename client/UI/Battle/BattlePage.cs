@@ -20,7 +20,8 @@ internal sealed partial class BattlePage
     readonly Action backToHome;
     readonly Dictionary<int,Button> targets=[];
     readonly Dictionary<int,Control> hand=[];
-    readonly List<int> history=[];
+    readonly ActionJournal history=new();
+    readonly JournalRail journal=new();
     View? previous;
     View? incoming;
     double flight;
@@ -42,17 +43,20 @@ internal sealed partial class BattlePage
         },animation.Stage);
         backToHome=back;
     }
-    public void Reset() {
+    public void Reset()=>Reset(false);
+    void Reset(bool preserveActions) {
         motion.Clear();
         animation.Reset();
         cards.Reset();
-        input.ClearFocus();targets.Clear();hand.Clear();history.Clear();
+        input.ClearFocus();targets.Clear();hand.Clear();journal.Clear();
+        if(!preserveActions)history.Clear();
         previous=null;incoming=null;clock=null;mulligan=0;
     }
     public void Accept(Reply reply) {
         if(reply.Error!="")motion.Clear();
-        if(reply.Token!="") Reset();
+        if(reply.Token!="")Reset(code!="" && reply.Room==code);
         cards.Accept(reply);
+        if(reply.View!=null)history.Accept(reply.View);
         code=reply.Room;training=reply.Training;
         countdown=(reply.View?.RemainingMs??0)/1000.0;
     }
@@ -102,7 +106,6 @@ internal sealed partial class BattlePage
             back.PivotOffset=new(52,68);back.RotationDegrees=-gap*5;
         }
         DrawSide(v,other);DrawSide(v,v.Side);
-        ui.Plate(14,16,212,78,Ink,lip:5);
         ui.Text(training?"陪练对局":$"房间 {code}",20,21,198,34,21,Gold,face:ui.bold);
         ui.Text(keep?"起手阶段":$"第 {v.Turn} 回合",20,53,198,31,17,Dim);
         var concede=ui.Tool("flag","认输",1524,21,55,Concede);
@@ -117,13 +120,7 @@ internal sealed partial class BattlePage
         clock.Name="TurnSeconds";
         ui.Note=ui.Text(v.Players[other].Connected?"":"对手暂时离线",459,376,682,44,21,Gold,face:ui.bold,outline:5);
         bool fresh=before==null||v.Version>before.Version;
-        if(fresh)foreach(var ev in v.Events)if(ev.Type is "play" or "reveal")history.Add(ev.Value);
-        while(history.Count>6)history.RemoveAt(0);
-        if(history.Count>0)ui.Plate(33,153,95,history.Count*78+21,Ink,cut:25,lip:5);
-        for(int i=0;i<history.Count;i++) {
-            var id=history[history.Count-i-1];var box=ui.Hit(48,170+78*i,64,64);
-            ui.Plate(0,0,64,64,Ink,box,10,4,true,Accent(cards[id].Faction),$"Art/{id}");ui.Hover(box,cards[id]);
-        }
+        journal.Draw(ui,cards,animation.Stage.World,history.VisibleAt(v.Version),v.Side,skip);
         if(keep && !mine.Kept)Mulligan(v);
         else {
             DrawHand(v);

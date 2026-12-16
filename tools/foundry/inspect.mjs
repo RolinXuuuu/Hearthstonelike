@@ -17,7 +17,7 @@ try {
       body:await readFile((js?'.tools/art/node_modules/three/':'client/Media/Foundry/')+path)});
   });
   await page.goto('http://foundry.local/');
-  for(const mode of ['carvings','wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
+  for(const mode of ['Journal','TableSign','carvings','wardens','seals','TurnEngine','Capacitor','Laurel','Card','Reverse','Meridian']) {
   await page.evaluate(async mode=>{
     document.querySelector('canvas')?.remove();
     window.last=null;
@@ -31,7 +31,8 @@ try {
     scene.add(sun,rim,new T.HemisphereLight(0xfff3dc,0x89c4ee,1.45));
     const loader=new GLTFLoader(),poses=[];
     const parts={TurnEngine:['ClockCase','Ratchet','Needle','Plunger','Catch','Dial'],
-      Card:['Setting'],Reverse:['Setting'],
+      Card:['Setting'],Reverse:['Setting'],TableSign:['Inscription'],
+      Journal:['Spine','Runner',...Array.from({length:6},(_,i)=>`Memory${i}`)],
       Meridian:['ClockWestSouth','Shutters','Conduit','WindingKey'],
       Laurel:['Port','Starboard','Gear','Mantle','Citation'],
       Capacitor:['Manifold',...Array.from({length:10},(_,i)=>[`Prism${i}`,`Lock${i}`]).flat()]};
@@ -53,7 +54,7 @@ try {
         const award=mode==='Laurel';
         const paper=mode==='Card'||mode==='Reverse';
         const board=mode==='Meridian';
-        if(size.z<.29||size.y>(board?11:award?5:paper?3.4:2)||size.x>(board?17.5:award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
+        if(size.z<.29||size.y>(board?11:mode==='Journal'?5.9:award?5:paper?3.4:2)||size.x>(board?17.5:award?10.4:paper?2.45:3.8))throw Error(`${mode}: ${size.toArray()}`);
         obj.position.sub(box.getCenter(new T.Vector3()));
         const mount=new T.Group();mount.add(obj);mount.scale.setScalar(3.77/Math.max(size.x,size.y));
         scene.add(mount);poses.push(mount);continue;
@@ -66,7 +67,7 @@ try {
     window.draw=()=>{
       const n=device?1:pieces?2:innerWidth<innerHeight?3:4,rows=Math.ceil(poses.length/n);
       const paper=mode==='Card'||mode==='Reverse';
-      const span=Math.min(innerWidth/n*(paper?1.28:1),innerHeight/rows)/4.35;
+      const span=Math.min(innerWidth/n*(paper?1.28:mode==='Journal'?2:1),innerHeight/rows)/4.35;
       camera.top=innerHeight/(2*span);camera.bottom=-camera.top;
       camera.right=innerWidth/(2*span);camera.left=-camera.right;camera.updateProjectionMatrix();
       renderer.setSize(innerWidth,innerHeight);
@@ -74,7 +75,10 @@ try {
         const row=Math.floor(i/n),cols=Math.min(n,poses.length-row*n);
         obj.position.set((i%n-(cols-1)*.5)*4.35,((rows-1)*.5-row)*4.35,0);
         obj.rotation.y=angle;
-        if(mode==='Capacitor') {
+        if(mode==='Journal') {
+          obj.getObjectByName('Runner').position.y=angle*4.;
+          obj.getObjectByName('Memory0').rotation.x=angle*1.3;
+        } else if(mode==='Capacitor') {
           for(let j=0;j<10;j++) {
             obj.getObjectByName(`Lock${j}`).visible=j>=8;
             obj.getObjectByName(`Prism${j}`).rotation.y=angle*3.;
@@ -91,7 +95,7 @@ try {
           obj.getObjectByName('ClockWestSouth').rotation.z=angle*4.;
           obj.getObjectByName('Shutters').rotation.z=-angle*3.;
           obj.getObjectByName('WindingKey').position.z=angle*.52;
-        } else if(mode==='Card'||mode==='Reverse')obj.rotation.x=angle*.6;
+        } else if(mode==='Card'||mode==='Reverse'||mode==='TableSign')obj.rotation.x=angle*.6;
         else if(pieces)obj.getObjectByName('Face').rotation.y=angle*.35;
         else if(mode==='seals')obj.getObjectByName('Escapement').rotation.z=angle*.72;
         else obj.getObjectByName('Mask').rotation.y=angle*.35;
@@ -114,7 +118,9 @@ try {
     await page.mouse.move(width*.61,100);const result=await page.evaluate(()=>draw());
     await page.screenshot({path:`${folder}/${mode}-${width}.png`});
     console.log(mode,width,result);
-    const area=width*height,ratio=mode==='TurnEngine'||mode==='Laurel'?.05:mode==='Capacitor'?.028:.13;
+    // The wide nameplate is width-limited: compare its lit pixels against the projected square.
+    const area=mode==='TableSign'?Math.min(width,height)**2:width*height;
+    const ratio=['TurnEngine','Laurel','Journal','TableSign'].includes(mode)?.05:mode==='Capacitor'?.028:.13;
     assert(result.lit>area*ratio&&result.delta>area*ratio*.35&&result.edge===0);
   }
   }
