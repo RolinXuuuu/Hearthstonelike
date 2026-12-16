@@ -105,9 +105,29 @@ func run():
     await click(681,830)
     if absf(angle-wheel.rotation.z)<.1: return fail("Wheel did not turn")
     await click(442,830)
+    var ledger=root.find_child("DeckList",true,false)
+    ledger.scroll_vertical=141
+    await process_frame
+    await click(1342,299)
+    if not await expect("待调整     29 / 30"): return
+    if root.find_child("DeckList",true,false).scroll_vertical!=141: return fail("List jumped after removal")
     await click(1534,125)
     await click(908,481)
     if not await expect("待调整     0 / 30"): return
+    await click(604,52)
+    var longest="生命的缚誓者阿莱克丝塔萨"
+    fill("搜索卡牌",longest)
+    if not await expect("1 种"): return
+    await click(145,310)
+    if not await expect("待调整     1 / 30"): return
+    var title=root.find_child("DeckRow1113183",true,false).get_node("CardTitle")
+    if title.text!=longest or title.get_theme_font("font").get_string_size(longest,HORIZONTAL_ALIGNMENT_LEFT,-1,title.get_theme_font_size("font_size")).x>title.size.x:
+        return fail("Clipped title")
+    pointer(Vector2(780,762),"move")
+    await create_timer(.35).timeout
+    await shot("long-title")
+    await click(1342,299)
+    await click(466,52)
     fill("搜索卡牌","冰风雪人")
     if not await expect("1 种"): return
     await create_timer(.44).timeout
@@ -122,6 +142,7 @@ func run():
         if not await expect("待调整     0 / 30"): return
     await pull(source,end,"add")
     if not await expect("待调整     1 / 30"): return
+    if not bench.find_child("Vial4",true,false).visible or bench.find_child("Vial7",true,false).visible: return fail("Wrong cost bin")
     pointer(source,"move")
     pointer(source,"left",true)
     pointer(source+Vector2(3,3),"move",true)
@@ -133,6 +154,7 @@ func run():
     if not await expect("待调整     1 / 30"): return
     await click(1350,298)
     if not await expect("待调整     0 / 30"): return
+    if bench.find_child("Vial4",true,false).visible: return fail("Empty cost bin still lit")
     await click(136,830)
     fill("粘贴套牌码","HL1-???")
     if not await expect("套牌码长度错误"): return

@@ -195,7 +195,10 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             ui.Plate(0,0,398,44,Suit(c?.Faction??0),row,6,2);
             if(c!=null) {ui.Art($"Art/{c.Id}",48,2,40,40,row);ui.Hover(row,c);}
             ui.Stat("energy",c?.Cost??0,22,22,38,row);
-            ui.Text(c?.Name??$"失效卡牌 {g.Key}",102,0,184,43,18,c!=null&&c.Implemented&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
+            string title=c?.Name??$"失效卡牌 {g.Key}";
+            int font=18;
+            while(font>12 && ui.bold.GetStringSize(title,fontSize:font).X>195)font--;
+            ui.Text(title,95,0,196,43,font,c!=null&&c.Implemented&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold).Name="CardTitle";
             ui.Text($"× {g.Count()}",291,0,52,44,18,Gold,row,face:ui.digits);ui.Icon("minus",357,11,22,row);
             row.MouseEntered+=()=>row.Modulate=new Color(1.28f,1.23f,1.17f);row.MouseExited+=()=>row.Modulate=Colors.White;
             if(g.Key==changed) {
