@@ -9,6 +9,7 @@
 /server/vcpkg_installed/
 /server/CMakeUserPresets.json
 .godot/
+*.blend[0-9]*
 bin/
 obj/
 TestResults/

@@ -1,0 +1,9 @@
+hearthstonelike tabletop models and animation clips
+
+Models/Characters, Models/Environment and Models/Props are original project
+assets generated from the geometry, vertex colours, armatures and keyframes
+in tools/art/forge.py and tools/art/luna.py (Shuoyue, character 2) using
+Blender 5.3.1. Editable sources are in art/.
+These GLB files contain no external textures or third-party meshes.
+
+Card illustrations, icons and audio have separate source lists in this folder.
