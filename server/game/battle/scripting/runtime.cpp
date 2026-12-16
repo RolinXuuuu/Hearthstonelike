@@ -150,6 +150,13 @@ struct Invocation {
         else if(op=="mana") result.emplace_back(Gain{side,Resource::Mana,n});
         else if(op=="growth") result.emplace_back(Gain{side,Resource::Growth,n});
         else if(op=="corpse") result.emplace_back(Gain{side,Resource::Corpses,n});
+        else if(op=="next_spell") result.emplace_back(Gain{side,Resource::SpellDiscount,n});
+        else if(op=="next_demon") result.emplace_back(Gain{side,Resource::DemonDiscount,n});
+        else if(op=="next_weapon") result.emplace_back(Gain{side,Resource::WeaponDiscount,n});
+        else if(op=="next_combo") result.emplace_back(Gain{side,Resource::ComboDiscount,n});
+        else if(op=="free_secret") result.emplace_back(Gain{side,Resource::SecretFree,0});
+        else if(op=="free_spells") result.emplace_back(Gain{1-side,Resource::SpellsFree,0});
+        else if(op=="spell_tax") result.emplace_back(Gain{1-side,Resource::SpellTax,n});
         else if(op=="equip") {
             if(b.cards.at(n).kind!="weapon") throw std::runtime_error("invalid weapon");
             result.emplace_back(Gain{side,Resource::Equip,n});
@@ -246,6 +253,7 @@ return function(emit, random, units, prototype, source, target, foe, step, answe
     function ctx:damage(id,n) emit('damage',id,n) end
     function ctx:wave(n) emit('wave',0,n) end
     function ctx:area(scope,n) emit(scope,0,n) end
+    function ctx:price(kind,n) emit(kind,0,n) end
     function ctx:has_beast() return query('beast') ~= 0 end
     function ctx:hand_size() return query('hand') end
     function ctx:resource(key) return query(key) end

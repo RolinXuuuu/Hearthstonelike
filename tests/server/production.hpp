@@ -48,10 +48,11 @@ struct Table {
         const bool permanent=def.kind=="unit" || def.kind=="location";
         if(position<0) position=permanent?int(me.board.size()):0;
         Command cmd{Move::Play,0,target,0,me.hand.front().instance,position};
+        int price=s.cost(b,0,0);
         auto stale=cmd; ++stale.instance;
         EXPECT_FALSE(act(stale));
         if(!act(cmd)) return false;
-        EXPECT_EQ(me.mana,manaCap-def.cost);
+        EXPECT_EQ(me.mana,manaCap-price);
         EXPECT_FALSE(act(cmd));
         return true;
     }

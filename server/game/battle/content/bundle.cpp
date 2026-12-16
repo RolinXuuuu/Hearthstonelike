@@ -63,8 +63,10 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
         if(c.effect=="ignore_guard") c.flags|=IgnoreGuard;
         if(c.effect=="adjacent_one") c.flags|=Adjacent;
         if(c.effect=="wounded_three") c.flags|=Enraged;
-        for(const auto& tag:row.value("keywords",std::vector<std::string>{}))
+        for(const auto& tag:row.value("keywords",std::vector<std::string>{})) {
             if(flags.contains(tag)) c.flags|=flags.at(tag);
+            if(tag=="COMBO") c.combo=true;
+        }
         c.races=row.value("races",std::vector<std::string>{});
         c.school=row.value("school","");
         c.rarity=row.value("rarity","");

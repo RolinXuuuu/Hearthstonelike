@@ -45,6 +45,7 @@ struct Card {
     int flags{}, overload{};
     std::vector<std::string> races;
     std::string school, rarity;
+    bool combo{};
     Trait trait{};
     int tribes{};
     bool isRace(const std::string& name) const {
@@ -85,6 +86,11 @@ struct HandCard {
     int cost(const Card& base) const { return base.cost>discount ? base.cost-discount : 0; }
     FIELDS(card,instance,discount,attack,health)
 };
+struct Prices {
+    int units{},spell{},demon{},weapon{},combo{},spent{},taxNow{},taxNext{};
+    bool secretFree{},spellsFree{};
+    FIELDS(units,spell,demon,weapon,combo,spent,taxNow,taxNext,secretFree,spellsFree)
+};
 struct Player {
     int faction{}, hp{hpCap}, mana{}, crystals{}, fatigue{};
     bool kept{}, usedPower{};
@@ -100,8 +106,9 @@ struct Player {
     bool attacked{}, frozen{};
     int played{}, overload{}, locked{};
     bool lastStand{};
+    Prices prices;
     FIELDS(faction,hp,mana,crystals,fatigue,kept,usedPower,deck,hand,nextInstance,board,relic,secrets,
-           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand)
+           armor,bonusAttack,durability,weaponAttack,corpses,weapon,attacked,frozen,played,overload,locked,lastStand,prices)
 };
 struct Skill {
     int side{};
@@ -160,7 +167,8 @@ struct Transform { Id target, card; FIELDS(target,card) };
 struct AddCard { int side; Id card; FIELDS(side,card) };
 struct Ask { Pending request; FIELDS(request) };
 struct Advance { Phase phase; FIELDS(phase) };
-enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth };
+enum class Resource { Armor, Attack, Equip, Mana, Corpses, Growth, SpellDiscount, DemonDiscount, WeaponDiscount,
+                      ComboDiscount, SecretFree, SpellsFree, SpellTax };
 struct Gain { int side; Resource type; int n; FIELDS(side,type,n) };
 struct Expire { int side; FIELDS(side) };
 enum class ZoneOp { Bounce, CopyHand, Discard, HandBuff, Steal, Destroy, DestroyRandom, DestroyAll,
@@ -191,6 +199,7 @@ struct State {
     bool canAct(int side,const Unit&) const;
     int weaponPower(int side) const;
     int spellPower(int side) const;
+    int cost(const Bundle&,int side,int slot) const;
     bool healable(int side) const;
 };
 #undef FIELDS

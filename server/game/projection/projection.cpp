@@ -32,10 +32,11 @@ wire::View project(const State& s,const Bundle& b,int side,const Events& events)
         player->set_played(p.played); player->set_overload(p.overload); player->set_locked(p.locked);
         if(side==i) {
             for(auto id:p.secrets) player->add_secrets(id);
-            for(const auto& slot:p.hand) {
+            for(int index=0;index<int(p.hand.size());++index) {
+                const auto& slot=p.hand[index];
                 auto h=player->add_hand();
                 const auto& card=b.cards.at(slot.card);
-                h->set_card(slot.card); h->set_instance(slot.instance); h->set_cost(slot.cost(card));
+                h->set_card(slot.card); h->set_instance(slot.instance); h->set_cost(s.cost(b,i,index));
                 h->set_attack(card.attack+slot.attack); h->set_health(card.health+slot.health);
             }
         }

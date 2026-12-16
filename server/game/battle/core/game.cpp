@@ -97,10 +97,16 @@ void execute(State& s,const Bundle& b,int side,Command c,Events& ev) {
         const auto slot=p.hand.at(c.source);
         const Card& card=b.cards.at(slot.card);
         const bool edge=c.source==0 || c.source==int(p.hand.size())-1;
+        p.mana-=s.cost(b,side,c.source);
         ++p.played;
         p.hand.erase(p.hand.begin()+c.source);
-        p.mana-=slot.cost(card);
         const bool spell=card.kind=="spell" || card.kind=="secret";
+        if(spell) p.prices.spell=0;
+        if(card.kind=="secret") p.prices.secretFree=false;
+        if(card.kind=="unit") ++p.prices.units;
+        if(card.kind=="weapon") p.prices.weapon=0;
+        if(card.isRace("DEMON")) p.prices.demon=0;
+        if(card.combo) p.prices.combo=0;
         schedule("played",leader(side),card.id);
         if((card.kind=="spell" || card.kind=="secret") && reveal(s,b,1-side,"counter",leader(side),ev)) {
             ev.push_back({"counter",leader(side),c.target,card.id});
@@ -261,7 +267,7 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const auto& slot=p.hand[i];
         const auto& card=b.cards.at(slot.card);
         const bool permanent=card.kind=="unit" || card.kind=="location";
-        if(card.script=="pending" || slot.cost(card)>p.mana || (permanent && p.board.size()>=fieldCap) ||
+        if(card.script=="pending" || s.cost(b,side,i)>p.mana || (permanent && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;
         const auto start=out.size();
@@ -414,13 +420,27 @@ void resolve(State& s,const Bundle& b,Events& ev) {
                 }
                 case Resource::Mana: p.mana=std::min(manaCap,p.mana+op.n); break;
                 case Resource::Growth: p.crystals=std::min(manaCap,p.crystals+op.n); break;
+                case Resource::SpellDiscount: p.prices.spell+=op.n; break;
+                case Resource::DemonDiscount: p.prices.demon+=op.n; break;
+                case Resource::WeaponDiscount: p.prices.weapon+=op.n; break;
+                case Resource::ComboDiscount: p.prices.combo+=op.n; break;
+                case Resource::SecretFree: p.prices.secretFree=true; break;
+                case Resource::SpellsFree: p.prices.spellsFree=true; break;
+                case Resource::SpellTax:
+                    ++p.prices.taxNow;
+                    if(op.n>1) ++p.prices.taxNext;
+                    break;
                 case Resource::Corpses:
                     if(p.corpses+op.n<0) throw std::logic_error("insufficient corpses");
+                    if(op.n<0) p.prices.spent-=op.n;
                     p.corpses+=op.n; ev.push_back({"corpses",0,hero,op.n}); break;
                 }
             } else if constexpr(std::is_same_v<T,Expire>) {
                 auto& p=s.players.at(op.side);
                 p.bonusAttack=0;
+                p.prices.units=p.prices.spell=p.prices.combo=0;
+                p.prices.secretFree=p.prices.spellsFree=false;
+                p.prices.taxNow=std::exchange(p.prices.taxNext,0);
                 if(p.frozen && !p.attacked) {
                     p.frozen=false;
                     ev.push_back({"status_remove",0,leader(op.side),Frozen});

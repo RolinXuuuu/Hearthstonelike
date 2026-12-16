@@ -132,7 +132,7 @@ Decision search(const Observation& obs,const Bundle& b,const Weights& w,Limits l
     if(s.phase==Phase::Mulligan) {
         int mask=0;
         const auto& hand=s.players[obs.side].hand;
-        for(int i=0;i<int(hand.size());++i) if(hand[i].cost(b.cards.at(hand[i].card))>=4) mask|=1<<i;
+        for(int i=0;i<int(hand.size());++i) if(s.cost(b,obs.side,i)>=4) mask|=1<<i;
         return {{Move::Keep,mask}};
     }
     Branches tree{b,obs,w,lim,until};

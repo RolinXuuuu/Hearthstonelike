@@ -60,6 +60,44 @@ const Unit* State::find(Id id) const {
     for (auto& p:players) for (auto& u:p.board) if (u.id==id) return &u;
     return nullptr;
 }
+int State::cost(const Bundle& b,int side,int index) const {
+    const auto& p=players.at(side);
+    const auto& slot=p.hand.at(index);
+    const auto& card=b.cards.at(slot.card);
+    const auto& price=p.prices;
+    const bool spell=card.kind=="spell" || card.kind=="secret";
+    if((spell && price.spellsFree) || (card.kind=="secret" && price.secretFree)) return 0;
+    int n=card.cost;
+    if(card.effect=="outcast_price" && (!index || index+1==int(p.hand.size()))) n=1;
+    if(card.effect=="hand_price") n-=int(p.hand.size())-1;
+    if(card.effect=="health_price") n-=hpCap-p.hp;
+    if(card.effect=="corpse_price") n-=price.spent;
+    if(card.effect=="weapon_price") n-=weaponPower(side);
+    if(card.effect=="board_price") for(const auto& seat:players)
+        n-=int(std::ranges::count_if(seat.board,[](auto& u){return !u.location();}));
+    n-=slot.discount;
+    int floorDiscount=0;
+    if(spell) n+=price.taxNow;
+    if(card.kind=="unit" || spell) for(int seat:{side,1-side}) for(const auto& u:players[seat].board) {
+        if(u.flags&Muted) continue;
+        const auto& aura=b.cards.at(u.card).effect;
+        if(card.kind=="unit" && aura=="units_tax") ++n;
+        if(seat!=side) continue;
+        if(spell && aura=="spell_floor") ++floorDiscount;
+        if(card.kind=="unit") {
+            if(aura=="units_floor") floorDiscount+=2;
+            if(aura=="own_tax") n+=3;
+            if(aura=="first_unit" && !price.units) --n;
+        }
+    }
+    // A minimum-cost aura cannot raise a card that was already free.
+    if(n>0) n=std::max(1,n-floorDiscount);
+    if(spell) n-=price.spell;
+    if(card.kind=="weapon") n-=price.weapon;
+    if(card.isRace("DEMON")) n-=price.demon;
+    if(card.combo) n-=price.combo;
+    return std::max(0,n);
+}
 int State::flags(int side,const Unit& u) const {
     const auto& p=players[side];
     int f=u.flags;

@@ -99,7 +99,7 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         if(p.hand.size()==handCap) {ev.push_back({"burn",hero}); continue;}
         auto slot=p.fresh(id);
         if(op.op==PileOp::Reforge && p.corpses>0) {
-            --p.corpses; slot.discount=1; ev.push_back({"corpses",0,hero,-1});
+            --p.corpses; ++p.prices.spent; slot.discount=1; ev.push_back({"corpses",0,hero,-1});
         }
         p.hand.push_back(slot);
         ev.push_back({"draw",hero});

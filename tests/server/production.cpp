@@ -488,6 +488,8 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
         t.add(t.foe); t.foe.board.back().attack=6; t.foe.board.back().hp=4;
         t.add(t.foe,1000648); t.add(t.foe,1069654); t.add(t.foe,1111459);
         t.me.hand={t.me.fresh(id)};
+        if(def.effect=="hand_price") for(int i=0;i<3;++i) t.me.hand.push_back(t.me.fresh(9001));
+        if(def.effect=="health_price") t.me.hp=15;
         t.me.corpses=t.me.faction==11?6:0;
         t.foe.hand={t.foe.fresh(1000090)};
         auto moves=legal(t.s,b,0);
@@ -498,8 +500,8 @@ TEST(Production, EveryCollectibleCanBePlayedOrIsExplicitlyDraftOnly) {
         ++playable;
         ASSERT_NE(move,moves.end());
         auto invalid=*move; invalid.target=999999; EXPECT_FALSE(t.act(invalid));
-        if(def.cost) {
-            t.me.mana=def.cost-1; EXPECT_FALSE(t.act(*move)); t.me.mana=manaCap;
+        if(auto cost=t.s.cost(b,0,0)) {
+            t.me.mana=cost-1; EXPECT_FALSE(t.act(*move)); t.me.mana=manaCap;
         }
         ASSERT_TRUE(t.act(*move));
         EXPECT_FALSE(t.act(*move));

@@ -206,3 +206,56 @@ TEST(Listeners, ConditionalPowerAndSpellPowerStack) {
     w.one(Gain{0,Resource::Equip,9002}); w.one(Damage{{{smith,1}}}); EXPECT_EQ(w.s.weaponPower(0),3);
     EXPECT_EQ(w.s.power(pirate),w.b.cards.at(1127089).attack+2); ASSERT_TRUE(w.act({Move::Attack,deckhand,2}));
 }
+
+TEST(Prices, HandEdgesAndChangingBoard) {
+    Table t(10); t.me.hand={t.me.fresh(1069740),t.me.fresh(1069740),t.me.fresh(1069740)};
+    t.me.mana=2; auto id=t.add(t.foe); t.me.hp=20;
+    const auto v=project(t.s,t.b,0,{});
+    EXPECT_EQ(v.players(0).hand(0).cost(),1); EXPECT_EQ(v.players(0).hand(1).cost(),3); EXPECT_EQ(v.players(0).hand(2).cost(),1);
+    EXPECT_FALSE(t.act({Move::Play,1,id,0,t.me.hand[1].instance}));
+    ASSERT_TRUE(t.act({Move::Play,0,id,0,t.me.hand.front().instance})); EXPECT_EQ(t.me.hp,23); EXPECT_EQ(t.me.mana,1);
+    ASSERT_TRUE(t.act({Move::Play,0,id,0,t.me.hand.front().instance})); EXPECT_EQ(t.me.mana,0);
+    Table w(11); w.me.hp=17; w.me.corpses=5;
+    w.me.hand={w.me.fresh(1000211),w.me.fresh(1000993),w.me.fresh(1001372),w.me.fresh(1130583),w.me.fresh(1102230)};
+    w.add(w.foe); w.add(w.me,1111459); w.add(w.me); w.one(Gain{0,Resource::Equip,1000304});
+    w.one(Gain{0,Resource::Corpses,-4});
+    const auto view=project(w.s,w.b,0,{});
+    const int expected[]={8,8,7,5,0};
+    for(int i=0;i<5;++i) EXPECT_EQ(view.players(0).hand(i).cost(),expected[i]);
+    ASSERT_TRUE(w.act({Move::Play,3,0,0,w.me.hand[3].instance})); EXPECT_EQ(w.me.mana,5);
+    EXPECT_EQ(w.s.cost(w.b,0,0),7); EXPECT_EQ(w.s.cost(w.b,0,1),9);
+}
+
+TEST(Prices, AuraFloorsAndFirstPlay) {
+    Table t; auto portal=t.add(t.me,1000969); t.add(t.me,1000614); t.add(t.me,1000037);
+    t.me.hand={t.me.fresh(1000090),t.me.fresh(1000090),t.me.fresh(1000727),t.me.fresh(1069623)};
+    EXPECT_EQ(t.s.cost(t.b,0,0),1); EXPECT_EQ(t.s.cost(t.b,0,2),1); EXPECT_EQ(t.s.cost(t.b,0,3),0);
+    ASSERT_TRUE(t.act({Move::Play,0,0,0,t.me.hand.front().instance})); EXPECT_EQ(t.me.mana,9);
+    EXPECT_EQ(t.s.cost(t.b,0,0),2); t.one(Status{portal,Muted}); EXPECT_EQ(t.s.cost(t.b,0,0),4);
+    t.add(t.foe,1000715); t.add(t.me,1001122); EXPECT_EQ(t.s.cost(t.b,0,0),8);
+    t.foe.hand={t.foe.fresh(1000090)}; EXPECT_EQ(t.s.cost(t.b,1,0),5);
+}
+
+TEST(Prices, DiscountsConsumeOnlyEligibleCards) {
+    Table t; ASSERT_TRUE(t.play(1069623)); ASSERT_TRUE(t.play(1000090));
+    t.foe.secrets={1069607}; ASSERT_TRUE(t.play(1069501,2)); EXPECT_EQ(t.me.mana,8); EXPECT_EQ(t.foe.hp,30);
+    ASSERT_TRUE(t.play(1069501,2)); EXPECT_EQ(t.me.mana,6);
+    ASSERT_TRUE(t.play(1089146)); ASSERT_TRUE(t.play(1069501,2)); EXPECT_EQ(t.me.mana,9);
+    ASSERT_TRUE(t.play(1000748)); ASSERT_TRUE(t.play(1069608)); EXPECT_EQ(t.me.mana,10);
+    ASSERT_TRUE(t.play(1120460)); ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.me.mana,10);
+    Table w; ASSERT_TRUE(w.play(1069588)); ASSERT_TRUE(w.play(1103098)); ASSERT_TRUE(w.play(1069623));
+    ASSERT_TRUE(w.act({Move::End})); ASSERT_TRUE(w.act({Move::End}));
+    ASSERT_TRUE(w.play(1069501,2)); EXPECT_EQ(w.me.mana,6);
+    ASSERT_TRUE(w.play(1000048)); EXPECT_EQ(w.me.mana,10);
+    ASSERT_TRUE(w.play(1000401)); EXPECT_EQ(w.me.mana,9);
+}
+
+TEST(Prices, OpponentTaxCountsOpponentTurnsOnly) {
+    Table t; t.foe.hand={t.foe.fresh(1069501)};
+    ASSERT_TRUE(t.play(1102224)); ASSERT_TRUE(t.play(1098053));
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),6);
+    ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),5);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),4);
+    ASSERT_TRUE(t.play(1000855)); ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),0);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.cost(t.b,1,0),4);
+}
