@@ -15,10 +15,10 @@ internal static class CardFilters
     public static string? School(string key)=>Schools.FirstOrDefault(v=>v.key==key).text;
 
     public static void Show(UiSkin ui,CardQuery initial,Func<CardQuery,int> count,Action<CardQuery> apply) {
-        var frame=ui.Dialog("筛选卡牌",1140,724);
+        var frame=ui.Dialog("筛选卡牌",1140,656);
         var value=initial;
         var rows=new List<Action>();
-        var hits=ui.Text("",375,620,337,59,21,Gold,frame,face:ui.bold);
+        var hits=ui.Text("",375,552,337,59,21,Gold,frame,face:ui.bold);
         void Update() {
             foreach(var paint in rows)paint();
             hits.Text=$"找到 {count(value)} 种卡牌";
@@ -45,10 +45,8 @@ internal static class CardFilters
         Line("稀有度",251,()=>value.Rarity,k=>value=value with{Rarity=k},("FREE","基础"),("COMMON","普通"),("RARE","稀有"),("EPIC","史诗"),("LEGENDARY","传说"));
         Line("种族",319,()=>value.Race,k=>value=value with{Race=k},Races);
         Line("派系",451,()=>value.School,k=>value=value with{School=k},Schools);
-        Line("状态",519,()=>value.Live switch{true=>"yes",false=>"no",_=>""},
-            k=>value=value with{Live=k switch{"yes"=>true,"no"=>false,_=>null}},("yes","实战牌"),("no","仅构筑"));
-        ui.Btn("重置",72,613,246,66,()=>{value=new(Group:initial.Group,Text:initial.Text);Update();},false,21,frame,"rotate-ccw");
-        ui.Btn("查看卡牌",777,613,285,66,()=>{ui.CloseModal();apply(value);},true,22,frame,"check");
+        ui.Btn("重置",72,545,246,66,()=>{value=new(Group:initial.Group,Text:initial.Text);Update();},false,21,frame,"rotate-ccw");
+        ui.Btn("查看卡牌",777,545,285,66,()=>{ui.CloseModal();apply(value);},true,22,frame,"check");
         Update();
     }
 }

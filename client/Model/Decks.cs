@@ -7,7 +7,6 @@ public record Card(int Id, string Name, int Faction, string Kind, int Cost, int 
     public int[] ClassIds { get; init; } = [];
     public int[] Runes { get; init; } = [];
     public int Limit { get; init; }
-    public bool Implemented { get; init; }
     public string Rarity { get; init; } = "";
     public string School { get; init; } = "";
     public string[] Races { get; init; } = [];

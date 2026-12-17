@@ -452,7 +452,7 @@ TEST(Production, HandGainsAndCostOfDiscard) {
     ASSERT_TRUE(z.play(1000513)); ASSERT_TRUE(z.play(1129170)); ASSERT_TRUE(z.act({Move::End})); EXPECT_EQ(z.me.hand.size(),2);
 }
 
-TEST(Production, RandomGenerationOnlyReturnsEligibleImplementedCards) {
+TEST(Production, RandomGenerationOnlyReturnsEligibleCollectibles) {
     for(auto card:{1052262,1052263,1052264,1069672,1069742,1089145,1097376,1117307,1127088,1127470,1130790,1111364}) {
         for(int seed=0;seed<12;++seed) {
             Table t(6,seed); SCOPED_TRACE(t.b.cards.at(card).name);
@@ -462,7 +462,7 @@ TEST(Production, RandomGenerationOnlyReturnsEligibleImplementedCards) {
             const auto view=project(t.s,t.b,1,t.events); EXPECT_TRUE(view.players(0).hand().empty());
             for(auto& event:view.events()) if(event.type()=="generate") EXPECT_EQ(event.value(),0);
             for(const auto& slot:t.me.hand) {
-                const auto& c=t.b.cards.at(slot.card); EXPECT_NE(c.script,"pending"); EXPECT_TRUE(t.b.roster.cards.contains(c.id));
+                const auto& c=t.b.cards.at(slot.card); EXPECT_TRUE(t.b.roster.cards.contains(c.id));
                 if(card==1052262 || card==1117307 || card==1130790) {
                     EXPECT_EQ(c.faction,card==1130790?7:2); EXPECT_TRUE(c.kind=="spell" || c.kind=="secret");
                 } else if(card==1052263) EXPECT_TRUE(c.isRace("DEMON"));
@@ -495,7 +495,7 @@ TEST(Production, EveryCollectibleCanBePlayedAndRestored) {
         t.foe.hand={t.foe.fresh(1000090)};
         auto moves=legal(t.s,b,0);
         auto move=std::ranges::find(moves,Move::Play,&Command::kind);
-        ASSERT_NE(def.script,"pending");
+        ASSERT_TRUE(b.scripts.contains(def.script));
         ++playable;
         ASSERT_NE(move,moves.end());
         auto invalid=*move; invalid.target=999999; EXPECT_FALSE(t.act(invalid));

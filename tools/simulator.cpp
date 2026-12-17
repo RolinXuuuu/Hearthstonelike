@@ -29,7 +29,7 @@ struct Coverage {
 Deck constructed(const Bundle& b,int hero,pcg32& rng) {
     Deck choices,deck;
     for(const auto& [id,rule]:b.roster.cards) {
-        if(!rule.allows(hero) || b.cards.at(id).script=="pending") continue;
+        if(!rule.allows(hero)) continue;
         choices.insert(choices.end(),rule.limit,id);
     }
     while(deck.size()<30 && !choices.empty()) {
@@ -158,7 +158,7 @@ int main(int argc,char** argv) try {
     if(failed) return 1;
     if(audit) {
         if(draft) {
-            for(auto [id,rule]:b.roster.cards) if(b.cards.at(id).script!="pending")
+            for(const auto& [id,rule]:b.roster.cards)
                 std::cout<<"card="<<id<<" played="<<total.cards.contains(id)<<'\n';
         }
         for(const auto& [heroes,count]:total.matches)

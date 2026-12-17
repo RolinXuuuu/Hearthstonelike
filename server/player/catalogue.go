@@ -23,7 +23,6 @@ type deck struct {
 type catalogue struct {
 	*roster
 	prices   map[int]int
-	playable map[int]bool
 	starters []deck
 }
 
@@ -47,19 +46,16 @@ func loadCatalogue(dir string) (*catalogue, error) {
 	if err := readJSON(filepath.Join(dir, "cards.json"), &rows); err != nil {
 		return nil, err
 	}
-	c := &catalogue{roster: r, prices: map[int]int{}, playable: map[int]bool{}}
+	c := &catalogue{roster: r, prices: map[int]int{}}
 	for _, row := range rows {
 		_, known := r.rules[row.ID]
-		if _, duplicate := c.playable[row.ID]; !known || duplicate || row.Script == "" {
+		if _, duplicate := c.prices[row.ID]; !known || duplicate || row.Script == "" {
 			return nil, fmt.Errorf("invalid battle card %d", row.ID)
 		}
-		c.playable[row.ID] = row.Script != "pending"
+		c.prices[row.ID] = 0
 	}
-	if len(c.playable) != len(r.rules) {
+	if len(c.prices) != len(r.rules) {
 		return nil, fmt.Errorf("incomplete battle catalogue")
-	}
-	for id := range r.rules {
-		c.prices[id] = 0
 	}
 	for _, id := range slices.Sorted(maps.Keys(r.heroes)) {
 		h := r.heroes[id]
@@ -95,16 +91,13 @@ func (c *catalogue) newPlayer(name string) player {
 	return p
 }
 
-func (c *catalogue) validate(d deck, owned map[int]int, play bool) error {
+func (c *catalogue) validate(d deck, owned map[int]int, complete bool) error {
 	if strings.TrimSpace(d.Name) == "" || utf8.RuneCountInString(d.Name) > 12 || strings.IndexFunc(d.Name, unicode.IsControl) >= 0 ||
-		!c.valid(d.Faction, d.Cards, play) {
+		!c.valid(d.Faction, d.Cards, complete) {
 		return invalidDeck
 	}
 	used := map[int]int{}
 	for _, id := range d.Cards {
-		if play && !c.playable[id] {
-			return invalidDeck
-		}
 		used[id]++
 		if used[id] > owned[id] {
 			return missingCards

@@ -132,7 +132,7 @@ struct Invocation {
         else if(op=="legacy") {
             if(!n && !state.find(id)) return;
             Id token=n?n:state.find(id)->card;
-            if(b.cards.at(token).kind!="unit" || b.cards.at(token).script=="pending") throw std::runtime_error("invalid legacy");
+            if(b.cards.at(token).kind!="unit") throw std::runtime_error("invalid legacy");
             result.emplace_back(ZoneChange{side,ZoneOp::Legacy,id,token});
         }
         else if(op=="destroy") result.emplace_back(ZoneChange{side,ZoneOp::Destroy,id});
@@ -192,18 +192,18 @@ struct Invocation {
         else if(op=="life") result.emplace_back(Modify{id,0,n});
         else if(op=="aura") result.emplace_back(Aura{skill.source,n});
         else if(op=="summon" || op=="summon_foe" || op=="transform") {
-            if(b.cards.at(n).kind!="unit" || b.cards.at(n).script=="pending") throw std::runtime_error("invalid summon");
+            if(b.cards.at(n).kind!="unit") throw std::runtime_error("invalid summon");
             if(op=="transform") result.emplace_back(Transform{id,n});
             else if(op=="summon_foe") result.emplace_back(Summon{1-side,n,0,false});
             else result.emplace_back(Summon{side,n,0,false,-1,false,false,0,0,skill.right});
         } else if(op=="add") {
-            if(!b.cards.contains(n) || b.cards.at(n).kind=="power" || b.cards.at(n).script=="pending")
+            if(!b.cards.contains(n) || b.cards.at(n).kind=="power")
                 throw std::runtime_error("invalid generated card");
             result.emplace_back(AddCard{side,n});
         } else if(op=="target") ask<ChooseTarget>(n,id,units("own"));
         else if(op=="discover") {
             Deck pool;
-            for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction) && b.cards.at(cid).script!="pending") pool.push_back(cid);
+            for(auto& [cid,rule]:b.roster.cards) if(rule.allows(state.players[side].faction)) pool.push_back(cid);
             Deck options;
             while(options.size()<3 && !pool.empty()) {
                 int k=state.random(uint32_t(pool.size()));
@@ -361,7 +361,6 @@ struct VM {
 void validate_scripts(const Bundle& b) {
     VM vm(b);
     for(const auto& [id,c]:b.cards) {
-        if(c.script=="pending") continue;
         State s;
         s.players[0].board.push_back({3,9001,1,1,1});
         s.players[1].board.push_back({4,9001,1,1,1});

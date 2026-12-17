@@ -14,8 +14,7 @@ public sealed class CardIndex
             var seen = new HashSet<int>();
             foreach (var link in face.Links)
             {
-                if (!faces.TryGetValue(link.Card, out var other) || !face.Implemented || !other.Implemented ||
-                    !seen.Add(link.Card) || link.Card == face.Id ||
+                if (!faces.ContainsKey(link.Card) || !seen.Add(link.Card) || link.Card == face.Id ||
                     link.Kind is not ("summon" or "gain" or "equip" or "enemy" or "legacy" or "transform"))
                     throw new InvalidDataException($"关联卡牌无效：{face.Id} → {link.Card}");
                 if (!incoming.TryGetValue(link.Card, out var sources)) incoming.Add(link.Card, sources = []);

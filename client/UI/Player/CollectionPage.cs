@@ -48,7 +48,7 @@ internal sealed class CollectionPage(UiSkin ui,DeckBook book,Action home,Action<
         ui.Note=ui.Text("",980,814,566,53,20,Gold,grid,HorizontalAlignment.Right,ui.bold,outline:4);
         var pool=cards.Where(c=>shop?(!missing || book.Owned(c.Id)<c.Limit):book.Owned(c.Id)>0).ToList();
         var result=pool.Where(query.Matches).ToList();
-        int n=query.ExtraCount+(query.Cost>=0?1:0)+(query.Live.HasValue?1:0);
+        int n=query.ExtraCount+(query.Cost>=0?1:0);
         ui.Btn(n==0?"筛选":$"筛选 · {n}",55,810,162,55,()=>CardFilters.Show(ui,query,q=>pool.Count(q.Matches),Filter),n>0,19,grid,"search");
         ui.Text($"{result.Count} 种卡牌",231,810,176,55,20,Ivory,grid,face:ui.bold,outline:2);
         if(n>0 || query.Group>=0 || query.Text!="" || missing)ui.Tool("rotate-ccw","清除筛选",408,810,55,()=>{

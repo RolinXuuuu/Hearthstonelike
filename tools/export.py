@@ -47,15 +47,14 @@ def add_links(battle, public):
     for row, face in zip(battle, public, strict=True):
         for kind, target in related(row):
             card = by_id.get(target)
-            if not card or card['script'] == 'pending' or card['kind'] == 'power' or (
+            if not card or card['kind'] == 'power' or (
                 kind != 'gain' and card['kind'] != ('weapon' if kind == 'equip' else 'unit')):
                 raise ValueError(f"Invalid inspection link: {row['id']} -> {target}")
             face.setdefault('links', []).append({'card': target, 'kind': kind})
             received.add(target)
-    # The second player receives 9008 directly. Seedlings are reserved for Living Roots.
-    reserved = {9219} if by_id[1076289]['script'] == 'pending' else set()
+    # The second player receives 9008 directly.
     orphans = {c['id'] for c in battle if 'classIds' not in c and c['kind'] != 'power'} - received
-    if orphans != reserved | {9008}:
+    if orphans != {9008}:
         raise ValueError(f'Unreviewed token origins: {sorted(orphans)}')
 
 
@@ -91,11 +90,10 @@ def compile_cards():
         if c['name'] in effects:
             row.update(effects[c['name']])
         elif 'classIds' in c and not passive_only(c):
-            row['script'] = 'pending'
-        if row['script'] != 'pending' and not (ROOT/'content/scripts'/f"{row['script']}.lua").is_file():
-            raise ValueError(f"Missing script: {row['script']}")
-        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect', 'outputs', 'spendsCorpses')} |
-                      {'implemented': row['script'] != 'pending'})
+            raise ValueError(f"Missing effect: {c['name']}")
+        if not (ROOT/'content/scripts'/f"{row['script']}.lua").is_file():
+            raise ValueError(f"Missing script for {c['name']}: {row['script']}")
+        public.append({k: v for k, v in row.items() if k not in ('trigger', 'script', 'value', 'count', 'target', 'effect', 'outputs', 'spendsCorpses')})
         if source:
             public[-1].update(pack=source['pack'], artist=artist)
             if source['pack'] == 'core':
@@ -112,9 +110,7 @@ def generate(check=False):
     write(ROOT/'content/config/rules.json', {'extras': extras}, check)
     write(ROOT/'client/cards.json', {'classes': classes, 'cards': public}, check)
     required = {id_ for h in classes for id_ in h['deck']}
-    pending = {c['id'] for c in cards if c['script'] == 'pending'}
-    print(f'collectibles={len(cards)} tokens_and_powers={len(extras)} '
-          f'starter_unique={len(required)} pending_starters={len(required & pending)} pending_total={len(pending)}')
+    print(f'collectibles={len(cards)} tokens_and_powers={len(extras)} starter_unique={len(required)}')
 
 
 if __name__ == '__main__':

@@ -144,7 +144,7 @@ internal sealed partial class Orrery : Control
         var tags=(card.ClassIds.Length==0?new[]{card.Faction}:card.ClassIds).Select(f=>Factions[f]).ToList();
         string[] runeNames=["鲜血","冰霜","邪恶"];
         for(int i=0;i<card.Runes.Length;i++)if(card.Runes[i]>0)tags.Add($"{runeNames[i]} × {card.Runes[i]}");
-        if(card.Limit>0)tags.Add(card.Implemented?$"套牌上限 {card.Limit}":"仅构筑");
+        if(card.Limit>0)tags.Add($"套牌上限 {card.Limit}");
         return string.Join("   ·   ",tags);
     }
     static string Changes(Card card,Card? printed) {

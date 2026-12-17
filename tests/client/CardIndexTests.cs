@@ -14,7 +14,7 @@ public class CardIndexTests
         foreach (var c in Data.Cards)
         {
             Assert.Equal(c.Limit > 0, Data.Roster.Rules.ContainsKey(c.Id));
-            if (c.Limit == 0 && c.Kind != "power" && c.Id is not (9008 or 9219))
+            if (c.Limit == 0 && c.Kind != "power" && c.Id != 9008)
                 Assert.Contains(Index.Links(c.Id), l => l.Kind == "source");
             foreach (var output in c.Links)
                 Assert.Contains(new CardLink(c.Id, "source"), Index.Links(output.Card));
@@ -67,12 +67,12 @@ public class CardIndexTests
     }
 
     [Fact]
-    public void RejectsDuplicateUnknownOrUnimplementedTargets()
+    public void RejectsDuplicateUnknownOrSelfTargets()
     {
         var card = Index.Find(1000077)!;
         var sheep = Index.Find(9201)!;
         Assert.Throws<InvalidDataException>(() => new CardIndex([card]));
-        Assert.Throws<InvalidDataException>(() => new CardIndex([card, sheep with { Implemented = false }]));
+        Assert.Throws<InvalidDataException>(() => new CardIndex([card with { Links = [new(card.Id, "gain")] }]));
         Assert.Throws<InvalidDataException>(() => new CardIndex([card with { Links = [..card.Links, ..card.Links] }, sheep]));
     }
 }

@@ -35,6 +35,10 @@ func shot(filename):
 
 func run():
     var data = JSON.parse_string(FileAccess.get_file_as_string("res://cards.json"))
+    var counts = {}
+    for card in data.cards:
+        for group in card.get("classIds", []):
+            counts[group] = counts.get(group, 0) + 1
     var main = load("res://Main.tscn").instantiate()
     root.add_child(main)
     await create_timer(.65).timeout
@@ -63,12 +67,14 @@ func run():
         var cols = mini(4, data.classes.size() - 4 * row)
         await click(800 - (cols - 1) * 134 + (i % 4) * 268, 272 + row * 187)
         if not expect(hero.name + "   ·   " + hero.hero) or not expect("待调整     0 / 30"): return
+        var total = counts[hero.id] + counts[0.0]
+        if not expect("%d 种" % total): return
         await click(307, 125)
-        if not expect("实战牌") or not expect("全卡池"): return
+        if not expect("%d 种" % counts[hero.id]): return
         await click(124, 287)
         if not expect("待调整     1 / 30"): return
-        await click(604, 52)
-        if not expect("仅供构筑"): return
+        await click(1004, 830)
+        if not expect("%d 种" % total): return
         var world=root.find_child("BinderyView",true,false)
         var art={}
         for glass in world.find_children("Glass","MeshInstance3D",true,false):
@@ -78,7 +84,6 @@ func run():
             push_error("Missing distinct portraits for " + hero.name)
             quit(1)
             return
-        await click(468, 52)
         print("PASS ", hero.name, " ", hero.power.name)
     await shot("death-knight-builder")
     quit(0)

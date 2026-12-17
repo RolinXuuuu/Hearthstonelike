@@ -18,9 +18,9 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     sim.cursor=0;
     auto& opp=sim.players[1-side];
     Deck pool,secrets;
-    for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction) && b.cards.at(id).script!="pending") {
+    for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction)) {
         pool.insert(pool.end(),rule.limit,id);
-        if(b.cards.at(id).kind=="secret" && b.cards.at(id).script!="pending") secrets.push_back(id);
+        if(b.cards.at(id).kind=="secret") secrets.push_back(id);
     }
     auto shuffle=[&](Deck& d) {
         for(int i=int(d.size());i>1;--i) std::swap(d[i-1],d[sim.random(i)]);
@@ -33,7 +33,7 @@ Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
     if(!opp.secrets.empty()) {
         // Copies from another class can add more secrets than the class pool contains.
         if(secrets.size()<opp.secrets.size()) for(const auto& [id,card]:b.cards)
-            if(card.kind=="secret" && card.script!="pending" && std::ranges::find(secrets,id)==secrets.end()) secrets.push_back(id);
+            if(card.kind=="secret" && std::ranges::find(secrets,id)==secrets.end()) secrets.push_back(id);
         shuffle(secrets);
         secrets.resize(opp.secrets.size());
         opp.secrets=std::move(secrets);

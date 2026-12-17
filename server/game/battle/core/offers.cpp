@@ -73,7 +73,7 @@ void discover(State& s,const Bundle& b,Skill k,std::vector<Action>& out) {
             if(e=="outcast_offer") ++p.prices.outcast;
             for(auto& [id,rule]:b.roster.cards) {
                 const auto& c=b.cards.at(id);
-                if(id!=k.card && rule.allows(p.faction) && c.script!="pending" && match(c,rule,e)) pool.push_back(id);
+                if(id!=k.card && rule.allows(p.faction) && match(c,rule,e)) pool.push_back(id);
             }
         }
         while(choices.size()<3 && !pool.empty()) {

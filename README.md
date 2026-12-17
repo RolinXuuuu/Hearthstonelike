@@ -54,7 +54,7 @@ docker compose -f deploy/compose.yml --profile monitor down
 
 1. 在 [卡表源文件](content/source/) 维护 `catalogue.json`、`effects.json`、`classes.json` 和 `tokens.json`。职业、技能、预组和普通卡的收藏限制由导出器校验。
 2. 运行 `python -X utf8 tools/export.py` 生成对战服卡表、共享构筑规则和客户端公开数据。用 `python -X utf8 tools/export.py --check` 检查生成物。
-3. 在 [Lua 脚本](content/scripts/) 编排卡效。逐张验证正常结算、边界、网络投影和复播后再开放实战构筑。
+3. 在 [Lua 脚本](content/scripts/) 编排卡效。导出时会检查卡效配置和脚本文件，发布前逐张验证正常结算、边界、网络投影和复播。
 4. 原始卡图在 `art/Cards/`，动态裁切见 [CardIllustrations](client/UI/Common/CardIllustrations.cs)。[Three.js 建模工具](tools/foundry/) 生成英雄、职业徽记、桌台、战场和卡框到 `client/Media/Foundry/`。
 5. Blender 源文件在 `art/`，导入模型在 `client/Media/Models/`。图像、音效来源见 [资源清单](client/Media/Licenses/ArtSources.txt)。
 

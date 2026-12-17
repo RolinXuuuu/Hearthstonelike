@@ -1,10 +1,10 @@
 namespace Ember.Model;
 
 public sealed record CardQuery(int Group=-1,int Cost=-1,string Text="",string Kind="",string Rarity="",
-    string Race="",string School="",bool? Live=null)
+    string Race="",string School="")
 {
     public bool Matches(Card card) => card.Limit>0 && (Group<0 || card.ClassIds.Contains(Group)) &&
-        (Cost<0 || Math.Min(7,card.Cost)==Cost) && (Live==null || card.Implemented==Live) &&
+        (Cost<0 || Math.Min(7,card.Cost)==Cost) &&
         (Kind=="" || card.Kind==Kind || Kind=="spell" && card.Kind=="secret") &&
         (Rarity=="" || card.Rarity==Rarity) && (Race=="" || card.Races.Contains(Race)) &&
         (School=="" || card.School==School) && (Text=="" || card.Name.Contains(Text,StringComparison.OrdinalIgnoreCase) ||

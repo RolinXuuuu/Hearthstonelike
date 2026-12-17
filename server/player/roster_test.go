@@ -2,16 +2,24 @@ package main
 
 import "testing"
 
-func TestDraftWithPendingEffectCannotRequestMatch(t *testing.T) {
+func TestDraftAndMatchUseTheSameCollection(t *testing.T) {
 	c, err := loadCatalogue("../../content/config")
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := c.newPlayer("draft")
 	d := p.Decks[0]
-	c.playable[d.Cards[0]] = false
+	if c.validate(d, p.Owned, false) != nil || c.validate(d, p.Owned, true) != nil {
+		t.Fatal("complete deck must be usable for both saving and matches")
+	}
+	delete(p.Owned, d.Cards[0])
+	if c.validate(d, p.Owned, false) != missingCards || c.validate(d, p.Owned, true) != missingCards {
+		t.Fatal("both operations require owned cards")
+	}
+	p = c.newPlayer("draft")
+	d.Cards = d.Cards[:29]
 	if c.validate(d, p.Owned, false) != nil || c.validate(d, p.Owned, true) != invalidDeck {
-		t.Fatal("pending effect must be draft-only")
+		t.Fatal("incomplete decks can only be saved")
 	}
 }
 

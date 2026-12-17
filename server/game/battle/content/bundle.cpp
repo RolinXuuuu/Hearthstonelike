@@ -16,7 +16,7 @@ std::string read(const std::filesystem::path& file) {
 }
 }
 bool Bundle::valid(int f,const Deck& d) const {
-    return roster.valid(f,d) && std::ranges::all_of(d,[&](Id id){return cards.at(id).script!="pending";});
+    return roster.valid(f,d);
 }
 std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
     auto b=std::make_shared<Bundle>();
@@ -87,10 +87,10 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
            ((c.kind=="unit" || c.kind=="location") && c.health<=0) || !kinds.contains(c.kind) || !targets.contains(c.target) ||
            !triggers.contains(c.trigger) || c.script.empty() || c.script.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789")!=std::string::npos ||
            !names.insert(c.name).second || !b->cards.emplace(c.id,c).second) throw std::invalid_argument("bad card: "+c.name);
-        if(c.script!="pending" && !b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
+        if(!b->scripts.contains(c.script)) b->scripts[c.script]=read(root/"scripts"/(c.script+".lua"));
     }
     for(const auto& [id,c]:b->cards) {
-        for(Id option:c.offers) if(!b->cards.contains(option) || b->cards.at(option).script=="pending" || b->cards.at(option).kind=="power")
+        for(Id option:c.offers) if(!b->cards.contains(option) || b->cards.at(option).kind=="power")
             throw std::invalid_argument("invalid choice: "+c.name);
         const bool unit=c.script=="conjure" || (c.script=="branches" && c.value);
         if(!unit && !(c.script=="piles" && (c.effect=="add" || c.effect=="fill_hand"))) continue;
@@ -98,7 +98,7 @@ std::shared_ptr<const Bundle> Bundle::load(const std::filesystem::path& root) {
             (c.effect=="upgrade" || c.effect=="shapeshift" || c.effect=="otters")?2:1;
         for(int i=0;i<variants;++i) {
             auto it=b->cards.find(c.value+i);
-            if(it==b->cards.end() || it->second.script=="pending" || it->second.kind=="power" || (unit && it->second.kind!="unit"))
+            if(it==b->cards.end() || it->second.kind=="power" || (unit && it->second.kind!="unit"))
                 throw std::invalid_argument("invalid card reference: "+c.name);
         }
     }

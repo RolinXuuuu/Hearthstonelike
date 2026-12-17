@@ -57,7 +57,7 @@ void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& ou
         Deck pool,rare;
         for(auto& [id,rule]:b.roster.cards) {
             const auto& c=b.cards.at(id);
-            if(id==k.card || c.script=="pending" || !b.core.contains(id)) continue;
+            if(id==k.card || !b.core.contains(id)) continue;
             pool.push_back(id);
             if(c.rarity=="RARE" || c.rarity=="EPIC" || c.rarity=="LEGENDARY") rare.push_back(id);
         }

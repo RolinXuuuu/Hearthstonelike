@@ -349,7 +349,7 @@ std::vector<Command> legal(const State& s,const Bundle& b,int side) {
         const bool permanent=card.kind=="unit" || card.kind=="location";
         if(card.tradeable && !p.deck.empty() && p.mana>0) out.push_back({Move::Trade,i,0,0,slot.instance});
         if((!p.weapon && (card.effect=="poison_blade" || card.effect=="flurry")) ||
-            card.script=="pending" || (p.paysLife(slot)?s.cost(b,side,i)>=p.hp:s.cost(b,side,i)>p.mana) ||
+            (p.paysLife(slot)?s.cost(b,side,i)>=p.hp:s.cost(b,side,i)>p.mana) ||
             (permanent && p.board.size()>=fieldCap) ||
             (card.kind=="secret" && (p.secrets.size()>=secretCap || std::ranges::find(p.secrets,card.id)!=p.secrets.end())) ||
             ((card.script=="copy" || card.effect=="steal") && p.board.size()>=fieldCap)) continue;

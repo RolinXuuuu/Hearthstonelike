@@ -165,10 +165,11 @@ func run():
     if not await test_collection(): return
     await click(123,832)
     if not await expect("筛选卡牌"): return
-    await click(638,296)
-    await click(637,432)
+    if labels().has("状态"): return fail("Unexpected card status filter")
+    await click(638,330)
+    await click(637,466)
     await shot("filters")
-    await click(1141,730)
+    await click(1141,700)
     if not await expect("未找到卡牌"): return
     await click(434,837)
     if not await expect("673 种卡牌"): return
@@ -197,7 +198,6 @@ func run():
     await click(1534,125)
     await click(908,481)
     if not await expect("待调整     0 / 30"): return
-    await click(604,52)
     var longest="生命的缚誓者阿莱克丝塔萨"
     fill("搜索卡牌",longest)
     if not await expect("1 种"): return
@@ -214,7 +214,6 @@ func run():
     await create_timer(.35).timeout
     await shot("long-title")
     await click(1342,299)
-    await click(466,52)
     fill("搜索卡牌","冰风雪人")
     if not await expect("1 种"): return
     await create_timer(.44).timeout

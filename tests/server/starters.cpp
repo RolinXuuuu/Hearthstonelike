@@ -379,7 +379,6 @@ TEST(Starters, EveryPresetCardIsPlayable) {
         Table t(hero);
         const auto& card=t.b.cards.at(id);
         SCOPED_TRACE(card.name);
-        ASSERT_NE(card.script,"pending");
         t.add(t.me,1000090); t.add(t.foe,1000090); t.foe.board.front().hp=3;
         t.foe.hand={t.foe.fresh(1000090)};
         t.me.hand={t.me.fresh(id)};
@@ -392,11 +391,11 @@ TEST(Starters, EveryPresetCardIsPlayable) {
     }
     EXPECT_EQ(distinct.size(),116);
 }
-TEST(Starters, DraftOnlyCardCannotEnterTheMatch) {
-    auto data=library();
+TEST(Starters, TokensCannotEnterAConstructedDeck) {
+    const auto& data=library();
     auto decks=data.presets(1,2);
-    data.cards.at(decks[0][0]).script="pending";
-    EXPECT_TRUE(data.roster.valid(1,decks[0]));
+    decks[0][0]=9008;
+    EXPECT_FALSE(data.roster.valid(1,decks[0],false));
     EXPECT_FALSE(data.valid(1,decks[0]));
     EXPECT_THROW(create(data,1,{1,2},decks),std::invalid_argument);
 }

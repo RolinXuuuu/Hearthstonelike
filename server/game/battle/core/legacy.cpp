@@ -6,7 +6,7 @@ Id randomUnit(State& s,const Bundle& b,int cost,const std::string& filter) {
     Deck pool;
     for(auto& [id,rule]:b.roster.cards) {
         const auto& c=b.cards.at(id);
-        if(c.kind!="unit" || c.script=="pending" || (cost>=0 && c.cost!=cost)) continue;
+        if(c.kind!="unit" || (cost>=0 && c.cost!=cost)) continue;
         if(filter=="legend"?c.rarity!="LEGENDARY":!filter.empty() && !c.isRace(filter)) continue;
         pool.push_back(id);
     }
@@ -58,7 +58,7 @@ void resolveLegacy(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Actio
         Deck spells;
         for(auto& [id,rule]:b.roster.cards) {
             const auto& item=b.cards.at(id);
-            if(item.script!="pending" && (item.kind=="spell" || item.kind=="secret")) spells.push_back(id);
+            if(item.kind=="spell" || item.kind=="secret") spells.push_back(id);
         }
         if(!spells.empty()) foe.insert(int(foe.deck.size()),pick(spells));
     } else if(e=="frost_tutor" || e=="corpse_tutor") {

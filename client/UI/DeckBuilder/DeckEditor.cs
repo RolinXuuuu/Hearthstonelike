@@ -10,21 +10,22 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
     Deck draft=null!;
     BinderyScene bench=null!;
     int offset;
-    CardQuery query=new(Live:true);
+    CardQuery query=new();
     LineEdit search=null!;
     Control? grid;
     ScrollContainer? library;
     bool creating;
     void Filter(CardQuery next){query=next;offset=0;Grid();}
+    void ClearFilters(){search.Text="";Filter(new());}
     public void Edit() {
-        draft=book.Current.Copy();creating=false;query=new(Live:true);offset=0;Editor();
+        draft=book.Current.Copy();creating=false;query=new();offset=0;Editor();
     }
     void Editor() {
         ui.Screen("builder");grid=null;library=null;
         bench=new BinderyScene(ui,draft.Faction,()=>ChooseClass(false));
         ui.Tool("arrow-left","返回",34,21,61,Home);
         ui.Text("套牌构筑",115,15,174,70,37,Gold,align:HorizontalAlignment.Left,face:ui.titleFont,outline:4);
-        search=ui.Field(query.Text,"搜索卡牌",723,25,349,53,24);
+        search=ui.Field(query.Text,"搜索卡牌",437,25,635,53,24);
         search.TextChanged+=s=>Filter(query with{Text=s.Trim()});
         var name=ui.Field(draft.Name,"套牌名称",1157,24,274,54,12);
         name.TextChanged+=s=>draft=draft with{Name=s};
@@ -51,7 +52,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         Deck? next=null;
         var accept=ui.Btn("导入为新套牌",457,554,325,66,()=>{
             if(next==null)return;
-            draft=next;creating=true;query=new(Live:draft.Cards.All(id=>book.Cards[id].Implemented)?true:null);
+            draft=next;creating=true;query=new();
             offset=0;ui.CloseModal();Editor();
         },true,22,panel,"check");
         ui.Btn("取消",100,554,325,66,ui.CloseModal,false,22,panel);
@@ -70,7 +71,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 var c=book.Cards[g.Key];var row=ui.Group(0,0,597,43,list);row.CustomMinimumSize=new(597,43);
                 ui.Plate(0,0,597,43,Suit(c.Faction),row,6,2);
                 ui.Stat("energy",c.Cost,27,21,36,row);ui.Art($"Art/{c.Id}",58,2,39,39,row);
-                ui.Text(c.Name,113,0,370,43,19,c.Implemented?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold);
+                ui.Text(c.Name,113,0,370,43,19,Ivory,row,HorizontalAlignment.Left,ui.bold);
                 ui.Text($"× {g.Count()}",490,0,90,43,19,Gold,row,face:ui.digits);
             }
             note.Text=$"{deck.Cards.Count} / 30     ·     {deck.EntryIssue(book)??"可用"}";
@@ -93,7 +94,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 if(!newDeck && draft.Faction==hero.Id)return;
                 var next=newDeck?new Deck("新套牌",hero.Id,[]):draft.ChangeClass(hero.Id,book);
                 void Switch(){
-                    draft=next;creating|=newDeck;query=new(Live:true);offset=0;Editor();
+                    draft=next;creating|=newDeck;query=new();offset=0;Editor();
                 }
                 int removed=draft.Cards.Count-next.Cards.Count;
                 if(!newDeck && removed>0)ui.Confirm($"移除 {removed} 张职业牌？","切换",Switch);
@@ -118,14 +119,12 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
         if(grid!=null) {grid.Hide();grid.QueueFree();}
         grid=ui.Group(0,0,1600,900);
         var drag=DeckDrag.Attach(ui,grid);
-        ui.Btn("实战牌",396,25,138,53,()=>Filter(query with{Live=true}),query.Live==true,19,grid);
-        ui.Btn("全卡池",537,25,138,53,()=>Filter(query with{Live=null}),query.Live==null,19,grid);
         var pool=book.Cards.Values.Where(c=>draft.Allowed(c) && book.Owned(c.Id)>0).ToList();
         var result=pool.Where(query.Matches).OrderBy(c=>c.Cost).ThenBy(c=>c.Id).ToList();
-        int filter=query.Cost,extra=query.ExtraCount+(query.Live==false?1:0);
+        int filter=query.Cost,extra=query.ExtraCount;
         ui.Btn(extra==0?"筛选":$"筛选 · {extra}",762,803,146,54,()=>CardFilters.Show(ui,query,q=>pool.Count(q.Matches),Filter),extra>0,19,grid,"search");
         ui.Text($"{result.Count} 种",229,801,153,58,19,Ivory,grid,face:ui.bold,outline:3);
-        ui.Tool("rotate-ccw","清除筛选",977,803,54,()=>{search.Text="";Filter(new(Live:true));},grid);
+        ui.Tool("rotate-ccw","清除筛选",977,803,54,ClearFilters,grid);
         foreach(var (label,f,k) in new[]{("全部",-1,0),("中立",0,1),(Factions[draft.Faction],draft.Faction,2)})
             ui.Btn(label,43+108*k,106,104,47,()=>Filter(query with{Group=f}),query.Group==f,18,grid);
         ui.Btn("全费用",437,106,113,47,()=>Filter(query with{Cost=-1}),filter<0,18,grid);
@@ -157,15 +156,11 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
                 ui.Plate(131,-3,52,32,Ink,b,7,3,false,tint);
                 ui.Text(tally,131,-3,52,32,17,tint,b,face:ui.digits,outline:2);
             }
-            if(!c.Implemented) {
-                ui.Plate(40,78,103,32,Ink,b,5,2,false,Brass);
-                ui.Text("仅供构筑",40,78,103,32,17,Gold,b,face:ui.bold);
-            }
         }
         if(result.Count==0) {
             ui.Plate(334,368,460,130,Ink,grid,23,5);
             ui.Text("未找到卡牌",340,376,448,49,26,Ivory,grid,face:ui.bold,outline:3);
-            ui.Btn("清除筛选",475,430,178,51,()=>{search.Text="";Filter(new(Live:true));},true,19,grid,"rotate-ccw");
+            ui.Btn("清除筛选",475,430,178,51,ClearFilters,true,19,grid,"rotate-ccw");
         }
         var prev=bench.Wheel(grid,-1,()=>{offset-=size;Grid();});
         var next=bench.Wheel(grid,1,()=>{offset+=size;Grid();});
@@ -198,7 +193,7 @@ internal sealed class DeckEditor(UiSkin ui,DeckBook book,Action Home,Action<Deck
             string title=c?.Name??$"失效卡牌 {g.Key}";
             int font=18;
             while(font>12 && ui.bold.GetStringSize(title,fontSize:font).X>195)font--;
-            ui.Text(title,95,0,196,43,font,c!=null&&c.Implemented&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold).Name="CardTitle";
+            ui.Text(title,95,0,196,43,font,c!=null&&draft.Allowed(c)?Ivory:Coral,row,HorizontalAlignment.Left,ui.bold).Name="CardTitle";
             ui.Text($"× {g.Count()}",291,0,52,44,18,Gold,row,face:ui.digits);ui.Icon("minus",357,11,22,row);
             row.MouseEntered+=()=>row.Modulate=new Color(1.28f,1.23f,1.17f);row.MouseExited+=()=>row.Modulate=Colors.White;
             if(g.Key==changed) {

@@ -33,11 +33,8 @@ public static class DeckChecks
 
     public static string? EntryIssue(this Deck deck,DeckBook book) {
         if(!book.Roster.Valid(deck.Faction,deck.Cards,true)) return "套牌不完整，请先编辑";
-        foreach(var group in deck.Cards.GroupBy(x=>x)) {
+        foreach(var group in deck.Cards.GroupBy(x=>x))
             if(group.Count()>book.Owned(group.Key)) return "持有张数不足";
-            var card=book.Cards[group.Key];
-            if(!card.Implemented) return $"「{card.Name}」暂未开放实战";
-        }
         return null;
     }
 

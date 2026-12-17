@@ -31,7 +31,6 @@ void onDraw(State& s,const Bundle& b,int side,std::vector<Action>& out) {
 }
 namespace {
 bool matches(const Card& c,const std::string& filter,int faction) {
-    if(c.script=="pending") return false;
     const bool spell=c.kind=="spell" || c.kind=="secret";
     if(filter=="any") return true;
     if(filter=="unit" || filter=="highest") return c.kind=="unit";
