@@ -1,0 +1,141 @@
+name: 代码统计
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: code-stats-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stats:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 读取当前提交
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: 统计代码行数和语言占比
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/line-count"
+          py="$RUNNER_TEMP/line-count/bin/python"
+          "$py" -m pip install --only-binary=:all: --require-hashes -r /dev/stdin <<'REQ'
+          Pygments==2.21.0 --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
+          REQ
+          "$py" -I -X utf8 - <<'PY' > "$RUNNER_TEMP/code-stats.md"
+          from collections import Counter, defaultdict
+          from io import BytesIO
+          from pathlib import PurePosixPath
+          from subprocess import check_output
+          from pygments.lexers import get_lexer_by_name
+          from pygments.token import Comment
+
+          # 直接读取提交里的源码，避免工作区、换行设置和未跟踪文件影响统计。
+          formats = {
+              ".cpp": "cpp", ".hpp": "cpp", ".h": "cpp", ".cc": "cpp", ".inc": "cpp",
+              ".cs": "csharp", ".go": "go", ".py": "python", ".lua": "lua",
+              ".gd": "gdscript", ".gdshader": "glsl", ".gdshaderinc": "glsl",
+              ".mjs": "javascript", ".js": "javascript", ".ps1": "powershell",
+              ".cmd": "bat", ".bat": "bat", ".proto": "protobuf", ".cmake": "cmake",
+              ".sh": "bash", ".c": "c", ".ts": "typescript",
+          }
+          names = {"glsl": "GDShader", "bat": "Batch", "docker": "Dockerfile"}
+          modules = {"client": "客户端", "server": "服务端", "content": "卡牌脚本",
+                     "tools": "工具", "tests": "测试", "deploy": "部署", "protocol": "协议"}
+          files = []
+          for entry in check_output(["git", "ls-tree", "-rz", "HEAD"]).split(b"\0"):
+              if not entry:
+                  continue
+              meta, path = entry.split(b"\t", 1)
+              mode, _, oid = meta.split()
+              if not mode.startswith(b"100"):
+                  continue
+              p = PurePosixPath(path.decode("utf-8", errors="replace"))
+              key = {"CMakeLists.txt": "cmake", "Dockerfile": "docker"}.get(p.name, formats.get(p.suffix))
+              if p.name.endswith(".hpp.in"):
+                  key = "cpp"
+              if key:
+                  files.append((oid, key, modules.get(p.parts[0], "其他")))
+
+          data = BytesIO(check_output(["git", "cat-file", "--batch"],
+                         input=b"".join(oid + b"\n" for oid, _, _ in files)))
+          lexers = {k: get_lexer_by_name(k, stripnl=False, ensurenl=False) for _, k, _ in files}
+          by_lang, by_module, total = defaultdict(Counter), defaultdict(Counter), Counter()
+          for oid, key, module in files:
+              obj, kind, size = data.readline().split()
+              if obj != oid or kind != b"blob":
+                  raise RuntimeError("无法读取源码对象")
+              raw = data.read(int(size))
+              data.read(1)
+              source = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+              lines = source.splitlines()
+              blank = sum(not line.strip() for line in lines)
+              # 一行有代码也有注释时计为代码，C/C++ 的预处理指令也计为代码。
+              code, index = set(), 0
+              for token, text in lexers[key].get_tokens(source):
+                  if token not in Comment or token in Comment.Preproc or token in Comment.PreprocFile:
+                      code.update(index + n for n, s in enumerate(text.split("\n")) if s.strip())
+                  index += text.count("\n")
+              counts = Counter(files=1, lines=len(lines), code=len(code), blank=blank,
+                               comments=len(lines) - blank - len(code), size=len(raw))
+              total.update(counts)
+              by_module[module].update(counts)
+              by_lang[names.get(key, lexers[key].name)].update(counts)
+
+          def share(row, col):
+              return f"{row[col] / max(1, total[col]):.2%}"
+
+          def table(title, groups):
+              print(f"\n| {title} | 文件 | 总行数 | 代码行 | 纯注释行 | 空行 | 代码行占比 | 字节占比 |")
+              print("|:---|---:|---:|---:|---:|---:|---:|---:|")
+              for name, row in sorted(groups.items(), key=lambda item: -item[1]["code"]):
+                  print(f"| {name} | {row['files']} | {row['lines']:,} | {row['code']:,} | "
+                        f"{row['comments']:,} | {row['blank']:,} | {share(row, 'code')} | {share(row, 'size')} |")
+
+          print("## 代码统计\n")
+          print(f"**{total['code']:,} 行代码** · {total['files']} 个文件 · 共 {total['lines']:,} 行"
+                f" · {total['comments']:,} 行纯注释 · {total['blank']:,} 行空白\n")
+          print("统计已提交的源码、测试和构建脚本。代码行占比按剔除空白行、纯注释行后的行数计算。")
+          table("语言", by_lang)
+          table("模块", by_module)
+          PY
+          cat "$RUNNER_TEMP/code-stats.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 仅在统计有变化时更新 README
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          python3 -I -X utf8 - <<'PY'
+          from pathlib import Path
+          import os
+          readme = Path("README.md")
+          before = readme.read_bytes()
+          start = b"<!-- code-stats:start -->"
+          end = b"<!-- code-stats:end -->"
+          report = (Path(os.environ["RUNNER_TEMP"]) / "code-stats.md").read_bytes().strip()
+          if not report.startswith(b"## "):
+              raise SystemExit("统计结果为空，已停止写入")
+          nl = b"\r\n" if b"\r\n" in before else b"\n"
+          block = nl.join([start, report.replace(b"\n", nl), end])
+          if start not in before and end not in before:
+              after = before + (nl if before.endswith(nl) else nl * 2) + block + nl
+          elif before.count(start) == before.count(end) == 1 and before.index(start) < before.index(end):
+              after = before[:before.index(start)] + block + before[before.index(end) + len(end):]
+          else:
+              raise SystemExit("README 中的统计标记缺失、重复或顺序有误，已停止写入")
+          if after != before:
+              readme.write_bytes(after)
+          PY
+          if git diff --quiet -- README.md; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md
+          git commit -m 'docs(readme): refresh code statistics' -- README.md
+          git push origin HEAD:refs/heads/main
