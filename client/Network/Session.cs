@@ -33,7 +33,13 @@ public sealed class Session
         Busy=true;
         timeout=Now+8;
         socket=new WebSocketPeer{InboundBufferSize=1024*256, OutboundBufferSize=65536};
-        if (socket.ConnectToUrl(endpoint)!=Error.Ok) Fail("服务器地址无效");
+        TlsOptions? tls=null;
+        if(Uri.TryCreate(endpoint,UriKind.Absolute,out var target) && target==OnlineServer.Game) {
+            var ca=new X509Certificate();
+            if(ca.LoadFromString(OnlineServer.Certificate)!=Error.Ok) {Fail("无法加载服务器证书");return;}
+            tls=TlsOptions.Client(ca);
+        }
+        if (socket.ConnectToUrl(endpoint,tls)!=Error.Ok) Fail("服务器地址无效");
     }
     public void Reset()
     {

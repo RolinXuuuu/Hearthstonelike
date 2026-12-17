@@ -13,7 +13,7 @@ internal sealed class PlayerError(string code):Exception(code)
 
 internal sealed class PlayerApi : IDisposable
 {
-    readonly HttpClient http=new(new HttpClientHandler{AllowAutoRedirect=false}) {Timeout=TimeSpan.FromSeconds(8)};
+    HttpClient? http;
     string endpoint="",token="";
     record Auth(string Token,Profile Profile);
     record Entry(string Ticket);
@@ -27,13 +27,16 @@ internal sealed class PlayerApi : IDisposable
         using var request=new HttpRequestMessage(method,endpoint+"/v1/"+path);
         if(token!="") request.Headers.Authorization=new("Bearer",token);
         if(body!=null)request.Content=JsonContent.Create(body);
+        http??=OnlineServer.CreatePlayerClient(endpoint);
         using var reply=await http.SendAsync(request);
         if(!reply.IsSuccessStatusCode)throw new PlayerError((await reply.Content.ReadFromJsonAsync<Failure>())?.Error??"SERVER");
         return await reply.Content.ReadFromJsonAsync<T>()??throw new JsonException();
     }
     public async Task<Profile> Login(string url,string username,string password,bool register) {
         if(!Secure(url))throw new PlayerError("URL");
-        endpoint=url.TrimEnd('/');token="";
+        url=url.TrimEnd('/');
+        if(endpoint!=url){http?.Dispose();http=null;endpoint=url;}
+        token="";
         var auth=await Send<Auth>(HttpMethod.Post,register?"register":"login",new{username,password});
         if(string.IsNullOrEmpty(auth.Token))throw new JsonException();
         token=auth.Token;
@@ -57,5 +60,5 @@ internal sealed class PlayerApi : IDisposable
         return entry.Ticket;
     }
     public Task<MatchPage> History(string cursor)=>Send<MatchPage>(HttpMethod.Get,"me/matches?cursor="+Uri.EscapeDataString(cursor));
-    public void Dispose()=>http.Dispose();
+    public void Dispose()=>http?.Dispose();
 }

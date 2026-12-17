@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="cards.json" LogicalName="hearthstonelike.cards.json" />
+    <EmbeddedResource Include="Network/emberfall-ca.crt" LogicalName="emberfall-ca.crt" />
     <EmbeddedResource Include="../art/Cards/*.png" LogicalName="hearthstonelike.cards.%(Filename).png" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <PackageReference Include="Grpc.Tools" Version="2.70.0" PrivateAssets="All" />

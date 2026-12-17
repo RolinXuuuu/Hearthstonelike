@@ -1,0 +1,30 @@
+[Unit]
+Description=Emberfall game server
+After=network.target emberfall-player.service
+Wants=emberfall-player.service
+
+[Service]
+DynamicUser=yes
+User=emberfall
+StateDirectory=emberfall
+StateDirectoryMode=0700
+WorkingDirectory=/opt/emberfall/current/game
+ExecStart=/opt/emberfall/current/lib64/ld-linux-x86-64.so.2 \
+    --library-path /opt/emberfall/current/game/lib /opt/emberfall/current/game/ember_server \
+    --bind 127.0.0.1 --port 9071 --metrics 9072 --threads 2 --ai 1 \
+    --exchange /var/lib/emberfall/exchange --replays /var/lib/emberfall/replays
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

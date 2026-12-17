@@ -1,3 +1,4 @@
+using Ember.Network;
 using Ember.Presentation;
 using Ember.Wire;
 using Godot;
@@ -9,8 +10,9 @@ internal sealed class LaunchOptions
 {
     static readonly string[] Args=OS.GetCmdlineUserArgs();
     static string? Arg(string name)=>Args.FirstOrDefault(x=>x.StartsWith(name+"="))?[(name.Length+1)..];
-    public string Server {get;}=Arg("--server")??"ws://127.0.0.1:9071";
-    public string PlayerServer {get;}=Arg("--player")??"http://127.0.0.1:9073";
+    static bool Online=>OS.HasFeature("ember_online");
+    public string Server {get;}=Arg("--server")??(Online?OnlineServer.Game.AbsoluteUri:"ws://127.0.0.1:9071");
+    public string PlayerServer {get;}=Arg("--player")??(Online?OnlineServer.Player:"http://127.0.0.1:9073");
     public string? Scene {get;}=Arg("--scene");
     public string? Hero {get;}=Arg("--hero");
     public bool Second {get;}=Args.Contains("--second");

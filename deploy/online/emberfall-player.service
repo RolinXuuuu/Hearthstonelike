@@ -1,0 +1,27 @@
+[Unit]
+Description=Emberfall player service
+After=network.target
+
+[Service]
+DynamicUser=yes
+User=emberfall
+StateDirectory=emberfall
+StateDirectoryMode=0700
+WorkingDirectory=/opt/emberfall/current/game
+ExecStart=/opt/emberfall/current/game/ember_player --listen 127.0.0.1:9073 \
+    --db /var/lib/emberfall/player-data/players.db --exchange /var/lib/emberfall/exchange
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

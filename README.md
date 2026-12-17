@@ -2,7 +2,9 @@
 
 Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go 玩家数据服和 C++23 对战服。卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
 
-**试玩：** 解压 Windows 游戏包，双击 `Play.cmd`。在转盘上选择 11 套职业预组之一，点击「挑战陪练」或「好友对战」。[操作说明](docs_agent/Play.md) · [验收里程碑](docs_agent/里程碑.md)
+**联机试玩：** 解压 Windows 联机包，双击 `Emberfall.exe`。两人都以游客身份进入，或分别登录不同账号。「好友对战」中一人创建房间，另一人输入六位房间码加入。[联机说明](docs_agent/联机说明.txt)
+
+**本机试玩：** 解压本机包，双击 `Play.cmd`。在转盘上选择 11 套职业预组之一，点击「挑战陪练」或「好友对战」。[操作说明](docs_agent/Play.md) · [验收里程碑](docs_agent/里程碑.md)
 
 打包时加 `-IncludeShowcase` 可附带 `Showcase.cmd`，双击即可离线观看 3D 对战循环。按 `Esc` 返回首页。模型重建、动画接入、特效预设和性能测试见 [3D 美术和特效](docs_agent/3D美术和特效.md)。
 
@@ -31,13 +33,20 @@ dotnet build client/hearthstonelike.csproj --no-restore
 dotnet test tests/client/ClientTests.csproj --no-restore
 & $godot --headless --recovery-mode --path client --import
 ./tools/package.ps1 -Name hearthstonelike-local
+./tools/package.ps1 -Online -Name Emberfall-online-win-x64
 ```
+
+联机包使用 `Windows Online` 导出预设，把游戏资源和 .NET 运行环境嵌入 `Emberfall.exe`。联机地址和证书配置见 [OnlineServer](client/Network/OnlineServer.cs)。本机包和编辑器仍默认连接本机服务。
 
 `bootstrap.ps1` 将 .NET SDK、Godot 编辑器、Windows 模板和 Luban 放在 `.tools/`。发布和编辑器依赖分别用 `packages.export.lock.json`、`packages.lock.json` 锁定。`build.ps1` 固定 vcpkg 基线和 MSVC 工具集，执行 CTest。首次准备依赖需要网络。重复打包使用不同 `-Name`，避免覆盖正在测试的版本。
 
 原生构建入口是 [server/CMakeLists.txt](server/CMakeLists.txt)，`build.ps1` 自动处理旧构建目录的 CMake 缓存，并测试、编译 Go 服务。源码调试时从仓库根目录开两个终端，分别运行 `./out/win/ember_player.exe` 和 `./out/win/ember_server.exe`，另开 PowerShell，执行 `. ./tools/env.ps1` 后运行 `& $godot --path client`。数据服地址 `http://127.0.0.1:9073`，对战服地址 `ws://127.0.0.1:9071`，指标端点 `http://127.0.0.1:9072/metrics`。开发时读取 `content/`，Windows 游戏包和 Linux 容器直接读取工作目录的 `config/`、`scripts/`。
 
 ## Linux 服务
+
+公网部署使用 [systemd 服务和 Nginx 配置](deploy/online/)。`/opt/emberfall/current` 指向当前发布目录，`game/` 存放两个服务、配置、脚本和运行库，`lib64/` 存放加载器。Nginx 在 443 端口处理 TLS，`/` 的 WebSocket 请求转发到本机 9071，`/v1/` 转发到本机 9073。两个服务使用同一用户，在 `/var/lib/emberfall/exchange` 交接入场票和结算。证书私钥仅保留在服务器的 `/etc/emberfall/`。
+
+本地容器部署：
 
 ```sh
 docker compose -f deploy/compose.yml up -d --build game
