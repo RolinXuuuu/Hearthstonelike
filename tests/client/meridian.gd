@@ -782,6 +782,15 @@ func run():
         await create_timer(.05).timeout
     await create_timer(.65).timeout
     var stage = root.find_child("MeridianView",true,false)
+    if stage:
+        # Logical clicks can still succeed when the 3D image is enlarged and cropped.
+        var turn = root.find_child("EndTurn",true,false)
+        if not turn: return fail("Missing end turn control")
+        var hud = turn.get_parent()
+        var boards = hud.get_children().filter(func(node): return node is TextureRect and node.texture == stage.get_texture())
+        if boards.size() != 1 or not boards[0].is_visible_in_tree(): return fail("Expected one visible battle surface")
+        if boards[0].get_rect() != Rect2(Vector2.ZERO,hud.size):
+            return fail("Battle viewport %s drawn at %s, HUD size %s" % [stage.size,boards[0].get_rect(),hud.size])
     if stage and OS.get_environment("BATTLE_TEST") in ["transmute","simple"]: return await transmute(stage,OS.get_environment("BATTLE_TEST")=="simple")
     if stage != null and OS.get_environment("BATTLE_TEST") == "awards": return await awards()
     if stage != null and OS.get_environment("BATTLE_TEST") == "rival": return await rival()

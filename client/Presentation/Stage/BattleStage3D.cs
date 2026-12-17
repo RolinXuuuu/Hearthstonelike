@@ -60,8 +60,11 @@ internal sealed class BattleStage3D(IBattleSurface ui)
                 clock.CreateTween().SetLoops().TweenProperty(clock,"rotation:z",to,88).From(0f);
             }
         }
-        ui.Stage.AddChild(new TextureRect{Texture=World.GetTexture(),Size=new(1600,900),
-            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,MouseFilter=Control.MouseFilterEnum.Ignore});
+        // The render resolution varies with quality. Keep the board on the HUD's hit-test grid.
+        var board=new TextureRect{ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+            Texture=World.GetTexture(),MouseFilter=Control.MouseFilterEnum.Ignore};
+        ui.Stage.AddChild(board);
+        board.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     }
     public void Remove(int id) {
         if(!actors.Remove(id,out var a))return;
