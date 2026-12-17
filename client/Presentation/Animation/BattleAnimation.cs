@@ -1,13 +1,11 @@
-using Ember.UI;
 using Ember.Wire;
 using Godot;
-using static Ember.UI.UiSkin;
 using View=Ember.Wire.View;
 using V=Godot.Vector2;
 
 namespace Ember.Presentation;
 
-internal sealed class BattleAnimation(UiSkin ui)
+internal sealed class BattleAnimation(IBattleSurface ui,IBattleHud hud)
 {
     readonly BattleStage3D stage=new(ui);
     public BattleStage3D Stage=>stage;
@@ -22,8 +20,6 @@ internal sealed class BattleAnimation(UiSkin ui)
     readonly HashSet<int> departing=[];
     readonly List<Control> floating=[];
     readonly HashSet<(string,int)> soundBatches=[];
-    Dictionary<int,Button> bars=[];
-    Dictionary<int,Control> hand=[];
     EffectSequence? sequence;
     View frame=null!;
     double time,rate;
@@ -40,15 +36,13 @@ internal sealed class BattleAnimation(UiSkin ui)
         if(skip)Cancel();
         stage.Sync(v,skip);
     }
-    public bool Start(View v,Dictionary<int,Button> targets,Dictionary<int,Control> cards) {
+    public bool Start(View v) {
         var plan=new EffectSequence(v,registry);
         if(plan.Cues.Count==0)return false;
         sequence=plan;frame=v;time=next=drawn=0;
         rate=Math.Max(1,plan.Duration/1.55);
-        bars=targets;hand=cards;
         departing.Clear();jolts.Clear();hits.Begin();soundBatches.Clear();
         foreach(var c in plan.Cues)if(c.Beat==Beat.Depart)departing.Add(c.Target);
-        foreach(var b in targets.Values.Concat<Control>(cards.Values))b.MouseFilter=Control.MouseFilterEnum.Ignore;
         return true;
     }
     // The last critical cue releases input. Fading effects may live past that point.
@@ -69,7 +63,7 @@ internal sealed class BattleAnimation(UiSkin ui)
         }
         if(time<sequence.Duration)return false;
         tracks.Clear();sequence=null;
-        foreach(var a in bars.Keys)if(stage.Get(a) is {} actor) {
+        foreach(var a in stage.Entities)if(stage.Get(a) is {} actor) {
             actor.Surface.SetShaderParameter("flash",0f);
             if(!departing.Contains(a))actor.Play("Idle");
         }
@@ -85,7 +79,7 @@ internal sealed class BattleAnimation(UiSkin ui)
             if(soundBatches.Add((id,e.BatchId)))ui.Sound(id,volume);
         }
         switch(c.Beat) {
-            case Beat.Launch when e.Type=="attack" && source!=null: {
+            case Beat.Launch when e.Type==EventType.Attack && source!=null: {
                 Sound("f1_general_attack_swing");source.Play("Attack",speed);
                 if(!ui.SimpleEffects)wake.Start(stage.World,stage.At(c.Origin),point,source.Card,.50,time-c.At);
                 var start=source.Root.Position;
@@ -99,7 +93,7 @@ internal sealed class BattleAnimation(UiSkin ui)
                         _ when dies=>end,
                         _=>end.Lerp(start,Mathf.Sin((u-.46f)/.54f*Mathf.Pi*.5f))};
                     source.Root.Position=pos;
-                    if(bars.TryGetValue(c.Origin,out var bar))bar.Position=stage.At(c.Origin)-bar.Size*.5f+BattleStage3D.Pixel(pos-start)-new V(800,450);
+                    hud.Move(c.Origin,stage.At(c.Origin)+BattleStage3D.Pixel(pos-start)-new V(800,450));
                 }));
                 break;
             }
@@ -108,40 +102,40 @@ internal sealed class BattleAnimation(UiSkin ui)
                 var from=departing.Contains(c.Origin)?stage.At(c.Origin):stage.Socket(c.Origin,"Cast");
                 if(!ui.SimpleEffects && c.Origin!=c.Target && bolts.Launch(c.Fx,from,point,time-c.At))break;
                 var rain=c.Fx.Path==Delivery.Rain ? sequence!.Cues
-                    .Where(x=>x.Event.CauseId==e.CauseId && x.Event.Type is "damage" or "block")
+                    .Where(x=>x.Event.CauseId==e.CauseId && x.Event.Type is EventType.Damage or EventType.Block)
                     .Select(x=>stage.At(x.Target)).Distinct().ToArray() : null;
                 pool.Emit(c.Fx,from,point,true,targets:rain);Sound("tab_in",-17);break;
             }
             case Beat.Impact: {
-                if(bars.TryGetValue(c.Target,out var bar))HitFeedback.Apply(bar,e);
-                if(e.Type is "status_remove" or "status_add")target?.UpdateFlags(e.Value,e.Type=="status_add");
-                if(e.Type=="status_remove" && e.Value==2)break;
-                if(e.Type=="armor") {
+                hud.Impact(c.Target,e);
+                if(e.Type is EventType.StatusRemove or EventType.StatusAdd)target?.UpdateFlags(e.Value,e.Type==EventType.StatusAdd);
+                if(e.Type==EventType.StatusRemove && e.Value==(int)UnitFlag.Shield)break;
+                if(e.Type==EventType.Armor) {
                     if(e.Value<0){target?.Play("Block",speed);Sound("f1_general_attack_impact",-13);}
                     hits.Show(e,point,speed);break;
                 }
-                if(e.Type is "damage" or "block" or "heal") {
-                    if(e.Type=="heal" && e.Value==0)break;
+                if(e.Type is EventType.Damage or EventType.Block or EventType.Heal) {
+                    if(e.Type==EventType.Heal && e.Value==0)break;
                     if(target!=null) {
-                        if(e.Type!="heal" && !(c.Origin==c.Target && c.Fx.Style==Motif.Strike))
-                            target.Play(e.Type=="block"?"Block":"Hit",speed);
-                        float strength=e.Type=="block"?.13f:c.Fx.Style==Motif.Strike?.28f:.67f;
+                        if(e.Type!=EventType.Heal && !(c.Origin==c.Target && c.Fx.Style==Motif.Strike))
+                            target.Play(e.Type==EventType.Block?"Block":"Hit",speed);
+                        float strength=e.Type==EventType.Block?.13f:c.Fx.Style==Motif.Strike?.28f:.67f;
                         tracks.Add((c.At,.115,u=>target.Surface.SetShaderParameter("flash",strength*(1-u))));
                     }
-                    if(e.Type!="heal" && (ui.SimpleEffects || c.Fx.Path!=Delivery.Bolt ||
+                    if(e.Type!=EventType.Heal && (ui.SimpleEffects || c.Fx.Path!=Delivery.Bolt ||
                        c.Fx.Style is not (Motif.Fire or Motif.Frost or Motif.Ember)))Sound("f1_general_attack_impact",-10);
-                    if(!ui.ReduceShake && e.Type=="damage" && e.Value>=3 && jolts.Add(c.Target)) {
+                    if(!ui.ReduceShake && e.Type==EventType.Damage && e.Value>=3 && jolts.Add(c.Target)) {
                         var camera=stage.World.GetCamera3D();
                         tracks.Add((c.At,.12,u=>camera.Position=new(.045f*Mathf.Sin(19*u)*(1-u),.025f*Mathf.Sin(23*u)*(1-u),16)));
                     }
                     if(c.Origin==c.Target && c.Fx.Style==Motif.Strike)point=stage.Socket(c.Origin,"Impact");
                 }
-                if(e.Type is "block" or "damage" or "heal" or "power_delta" or "life_delta")hits.Show(e,point,speed);
-                if(e.Type!="block" && c.Fx.Style!=Motif.Strike && (ui.SimpleEffects || c.Fx.Path!=Delivery.Bolt || c.Target==c.Origin))pool.Emit(c.Fx,point,point);
+                if(e.Type is EventType.Block or EventType.Damage or EventType.Heal or EventType.PowerDelta or EventType.LifeDelta)hits.Show(e,point,speed);
+                if(e.Type!=EventType.Block && c.Fx.Style!=Motif.Strike && (ui.SimpleEffects || c.Fx.Path!=Delivery.Bolt || c.Target==c.Origin))pool.Emit(c.Fx,point,point);
                 break;
             }
             case Beat.Depart: {
-                if(bars.TryGetValue(c.Target,out var b))b.Hide();
+                hud.Depart(c.Target);
                 if(target!=null){
                     target.Play("Death",speed*1.33f);
                     if(c.Fx.Style==Motif.Shatter)target.Flags(8);
@@ -160,7 +154,7 @@ internal sealed class BattleAnimation(UiSkin ui)
                 break;
             }
             case Beat.Arrive: {
-                int side=e.Type=="summon"?e.Source-1:frame.Players[0].Board.Any(u=>u.Id==c.Target)?0:1;
+                int side=e.Type==EventType.Summon?e.Source-1:frame.Players[0].Board.Any(u=>u.Id==c.Target)?0:1;
                 if(side is not (0 or 1))break;
                 var a=stage.Spawn(frame,side,c.Target,e.Value,c.Origin);
                 a.Play("Spawn",speed*1.6f);
@@ -175,10 +169,10 @@ internal sealed class BattleAnimation(UiSkin ui)
                 if(e.Source is not (1 or 2))break;
                 bool mine=e.Source==frame.Side+1;
                 var start=new V(1450,mine?514:136);
-                if(e.Type=="burn"){pool.Emit(c.Fx,start,start+new V(44,59));Sound("cardburn");break;}
+                if(e.Type==EventType.Burn){pool.Emit(c.Fx,start,start+new V(44,59));Sound("cardburn");break;}
                 var back=ui.Sleeve(frame.Players[e.Source-1].Faction,start.X,start.Y,90,123);
                 back.PivotOffset=new(45,61);back.ZIndex=18;floating.Add(back);
-                var end=mine?new V(810+Math.Min(4,hand.Count+drawn++)*63,755):new V(800,-93);
+                var end=mine?new V(810+Math.Min(4,hud.HandCount+drawn++)*63,755):new V(800,-93);
                 tracks.Add((c.At,.22,u=>{
                     back.Position=start.Lerp(end,u)+V.Up*Mathf.Sin(Mathf.Pi*u)*69;
                     back.Scale=new(Math.Max(.03f,Mathf.Abs(Mathf.Cos(u*Mathf.Pi))),1);

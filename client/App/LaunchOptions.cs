@@ -28,10 +28,10 @@ internal sealed class LaunchOptions
         bool field=Scene=="field";
         if(!Autoplay && !field && capture==null) return;
         elapsed+=delta;
-        if(changed)autoWait=Autoplay && !FastForward && timeline.Shown?.Phase=="mulligan"?1.35:field?.38:.065;
+        if(changed)autoWait=Autoplay && !FastForward && timeline.Shown?.Phase==ViewPhase.Mulligan?1.35:field?.38:.065;
         autoWait-=delta;
         if((Autoplay || (field && timeline.Shown?.Version<22)) && autoWait<=0 && !busy && !timeline.Waiting && timeline.Shown is {} playing) {
-            if(playing.Phase=="over") {
+            if(playing.Phase==ViewPhase.Over) {
                 settled+=delta;
                 if(FastForward || settled>=1.15) {
                     GD.Print($"match complete {playing.Version} steps hero={playing.Players[playing.Side].Faction} opponent={playing.Players[1-playing.Side].Faction} winner={playing.Winner}");

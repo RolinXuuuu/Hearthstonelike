@@ -2,8 +2,10 @@
 !server/**
 !protocol/**
 !content/config/*.json
+!content/source/abilities.json
 !content/scripts/**
 !tests/server/**
+!tests/battle/**
 !tests/content/decks.json
 !tests/benchmarks/**
 !tools/simulator.cpp

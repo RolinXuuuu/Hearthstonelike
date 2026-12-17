@@ -21,10 +21,6 @@ if(!(Test-Path .tools/dotnet/dotnet.exe)) {
     Get-Verified sdk.zip 'https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip' 'D88229E853E254122027AF63A802D62BBC70E3E83779B1A7ADFEBB00DEF9C794'
     Unpack sdk.zip .tools/dotnet
 }
-if(!(Test-Path .tools/luban/Luban/Luban.dll)) {
-    Get-Verified Luban.7z 'https://github.com/focus-creative-games/luban/releases/download/v5.2.0/Luban.7z' '7C03DE9736C52BC5603B6E6ABEDB06C5BFAE839BDCBAC6710867A343E0096B95'
-    Unpack Luban.7z .tools/luban
-}
 if(!(Test-Path .tools/templates/windows_release_x86_64.exe)) {
     Get-Verified templates.tpz "${base}_export_templates.tpz" 'F2C760514F465D963BD50A213E3F13C8EAC1DD225CD2ED1985F854E80FF79CFD'
     tar.exe -xf .tools/templates.tpz -C .tools templates/version.txt templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe

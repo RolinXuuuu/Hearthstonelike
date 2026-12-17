@@ -1,0 +1,598 @@
+{
+  "area": {
+    "all_units": {"windows":["afterSpell/none","play/none"],"value":[0,100]},
+    "bombs": {"windows":["battlecry/none"],"value":[0,100]},
+    "enemies": {"windows":["death/none","defend/none","play/none"],"value":[0,100]},
+    "everyone": {"windows":["death/none","play/none"],"value":[0,100]},
+    "missiles": {"windows":["end/none","play/none"],"value":[0,100]},
+    "nova": {"windows":["play/none"],"value":[0,100]},
+    "rain": {"windows":["play/none"],"value":[0,100]},
+    "random_foe": {"windows":["death/none","end/none","enterDeath/none","powerUsed/none","start/none","summoned/none"],"value":[0,100]},
+    "random_unit": {"windows":["end/none"],"value":[0,100]},
+    "unit_missiles": {"windows":["play/none"],"value":[0,100]},
+    "winter": {"windows":["play/none"],"value":[0,100]}
+  },
+  "armory": {
+    "archaeology": {"windows":["battlecry/none"]},
+    "beast_durability": {"windows":["battlecry/none"]},
+    "break_secret": {"windows":["battlecry/none"]},
+    "chip": {"windows":["battlecry/none"]},
+    "combo_dagger": {"windows":["battlecry/character"]},
+    "disarm": {"windows":["battlecry/none"]},
+    "equip": {"windows":["battlecry/none","death/none"],"outputs":{"equip":1}},
+    "flurry": {"windows":["play/none"]},
+    "hammer_guard": {"windows":["battlecry/none"]},
+    "infernal": {"windows":["play/none"],"outputs":{"summon":1}},
+    "lord": {"windows":["play/none"],"outputs":{"equip":1,"summon":1},"replacementPower":true},
+    "muster": {"windows":["play/none"],"outputs":{"summon":1,"equip":1}},
+    "poison_blade": {"windows":["play/none"]},
+    "power_tax": {"windows":["battlecry/none"]},
+    "shadowform": {"windows":["play/none"],"replacementPower":true},
+    "upgrade_weapon": {"windows":["play/none"],"outputs":{"equip":1}},
+    "weapon_up": {"windows":["battlecry/none"]}
+  },
+  "attributes": {
+    "attack": {"windows":["battlecry/foeUnit","play/unit"],"value":[0,100]},
+    "charge": {"windows":["play/ally"],"value":[0,100]},
+    "double_attack": {"windows":["play/unit"]},
+    "double_life": {"windows":["play/unit"]},
+    "health": {"windows":["battlecry/hero","play/unit"],"value":[0,100]},
+    "inner": {"windows":["play/unit"]},
+    "swap": {"windows":["battlecry/unit"]}
+  },
+  "aura": {
+    "": {"windows":["enter/none"],"value":[0,100]}
+  },
+  "blessing": {
+    "": {"windows":["play/requiresAlly"],"value":[0,100]}
+  },
+  "branches": {
+    "mark": {"windows":["play/unit"]},
+    "otters": {"windows":["play/none"],"outputs":{"summon":2},"count":[1,32]},
+    "panther": {"windows":["play/none"],"outputs":{"summon":1}},
+    "trees": {"windows":["battlecry/none"],"outputs":{"summon":1},"count":[1,32]},
+    "wrath": {"windows":["play/unit"]}
+  },
+  "buff": {
+    "": {"windows":["battlecry/ownUndead","play/ally","play/unit"],"value":[0,100]}
+  },
+  "choose_unit": {
+    "control": {"windows":["battlecry/none","death/none"],"value":[0,100]},
+    "highest": {"windows":["play/none"]},
+    "return": {"windows":["death/none"]},
+    "small": {"windows":["battlecry/none"],"value":[0,100]}
+  },
+  "clear": {
+    "all_units": {"windows":["start/none"]},
+    "brawl": {"windows":["play/none"]},
+    "cost": {"windows":["battlecry/none"]},
+    "cull": {"windows":["play/none"],"value":[0,100]},
+    "wipe": {"windows":["battlecry/none"]}
+  },
+  "condition": {
+    "freeze": {"windows":["battlecry/character","battlecry/enemy"]},
+    "mute": {"windows":["battlecry/unit","play/unit"]},
+    "mute_life": {"windows":["play/unit"],"value":[0,100]},
+    "poison": {"windows":["battlecry/ally","play/ownUndead"]}
+  },
+  "conditional": {
+    "allies": {"windows":["battlecry/none"]},
+    "armor": {"windows":["play/unit"]},
+    "balance": {"windows":["battlecry/character"],"value":[0,100]},
+    "combo": {"windows":["play/unit"],"value":[0,100]},
+    "corpse": {"windows":["battlecry/none"]},
+    "demon": {"windows":["play/unit"],"value":[0,100]},
+    "desperate": {"windows":["play/character"],"value":[0,100]},
+    "frozen_draw": {"windows":["play/unit"],"value":[0,100]},
+    "hand": {"windows":["battlecry/none"]},
+    "hero_attack": {"windows":["battlecry/foeUnit","play/unit"]},
+    "if_attacked": {"windows":["battlecry/character"],"value":[0,100]},
+    "if_equipped": {"windows":["battlecry/character"],"value":[0,100]},
+    "lance": {"windows":["play/character"],"value":[0,100]},
+    "weapon": {"windows":["battlecry/none"]}
+  },
+  "conjure": {
+    "": {"windows":["battlecry/none","castSpell/none","death/none","draw/none","drew/none","end/none","heroAttack/none","play/none","played/none"],"outputs":{"summon":1},"count":[1,32]},
+    "army": {"windows":["battlecry/none","end/none","play/none"],"outputs":{"summon":1},"count":[1,32]},
+    "bolt": {"windows":["play/character"],"outputs":{"summon":1},"count":[1,32]},
+    "combo": {"windows":["battlecry/none"],"outputs":{"summon":1}},
+    "cost_three": {"windows":["death/none"],"outputs":{"summon":1}},
+    "enemy": {"windows":["battlecry/none","death/none"],"outputs":{"enemy":1},"count":[1,32]},
+    "fill": {"windows":["battlecry/none","eachEnd/none"],"outputs":{"summon":1}},
+    "freeze_summon": {"windows":["play/enemy"],"outputs":{"summon":1},"count":[1,32]},
+    "frostwyrm": {"windows":["play/character"],"outputs":{"summon":1}},
+    "holy": {"windows":["afterSpell/none"],"outputs":{"summon":1}},
+    "match": {"windows":["play/none"],"outputs":{"summon":1}},
+    "ping": {"windows":["play/character"],"outputs":{"summon":1}},
+    "ritual": {"windows":["play/ally"],"outputs":{"summon":1}},
+    "sequence": {"windows":["play/none"],"outputs":{"summon":3}},
+    "shapeshift": {"windows":["battlecry/none"],"outputs":{"transform":2}},
+    "suffer": {"windows":["end/none"],"outputs":{"summon":1}},
+    "transform": {"windows":["play/ownUndead","play/unit"],"outputs":{"transform":1}},
+    "upgrade": {"windows":["play/none"],"outputs":{"summon":2},"count":[1,32]}
+  },
+  "consume": {
+    "absorb": {"windows":["battlecry/unit"]},
+    "grow": {"windows":["battlecry/murloc"],"value":[0,100]},
+    "heal": {"windows":["play/ownDemon","play/unit"],"value":[0,100]},
+    "price": {"windows":["battlecry/unit"]},
+    "recoil": {"windows":["play/unit"],"value":[0,100]}
+  },
+  "copy": {
+    "": {"windows":["play/ally"]}
+  },
+  "decisions": {
+    "champions": {"windows":["play/none"],"pools":2},
+    "claw": {"windows":["battlecry/none"],"outputs":{"transform":3}},
+    "keeper": {"windows":["battlecry/none"]},
+    "knowledge": {"windows":["battlecry/none"]},
+    "nourish": {"windows":["play/none"]},
+    "owl": {"windows":["battlecry/none"]},
+    "roots": {"windows":["play/none"],"outputs":{"summon":1}},
+    "starfall": {"windows":["play/none"]},
+    "tavern": {"windows":["battlecry/none"]},
+    "three_shots": {"windows":["battlecry/none"]},
+    "two_boons": {"windows":["battlecry/none"]},
+    "war": {"windows":["battlecry/none"]}
+  },
+  "discover": {
+    "": {"windows":["enter/none","play/none"]}
+  },
+  "draw": {
+    "": {"windows":["battlecry/none","castSpell/none","death/none","end/none","enter/none","enterDeath/none","play/none","start/none"],"value":[0,100]},
+    "ally": {"windows":["fallen/none"],"value":[0,100]},
+    "race:BEAST": {"windows":["summoned/none"],"value":[0,100]},
+    "race:UNDEAD": {"windows":["fallen/none"],"value":[0,100]},
+    "self": {"windows":["hurt/none","overheal/none"],"value":[0,100]},
+    "unit": {"windows":["restored/none"],"value":[0,100]}
+  },
+  "enhance": {
+    "": {"windows":["battlecry/ally","play/unit","play/woundedUnit"],"value":[0,100],"count":[1,32]},
+    "draw": {"windows":["play/unit"],"value":[0,100],"count":[1,32]},
+    "guard": {"windows":["battlecry/ownBeast","play/unit"],"value":[0,100],"count":[1,32]},
+    "shield": {"windows":["battlecry/ally","play/unit"]}
+  },
+  "fork": {
+    "": {"windows":["play/none"],"value":[0,100]}
+  },
+  "formation": {
+    "circle": {"windows":["play/none"],"value":[0,100]},
+    "dispel": {"windows":["play/none"]},
+    "elusive": {"windows":["play/none"]},
+    "equality": {"windows":["play/none"]},
+    "fan": {"windows":["play/none"],"value":[0,100]},
+    "fortify": {"windows":["play/none"],"value":[0,100]},
+    "frost": {"windows":["play/none"],"value":[0,100]},
+    "grave": {"windows":["play/none"]},
+    "heal": {"windows":["battlecry/none","death/none"],"value":[0,100]},
+    "murlocs": {"windows":["battlecry/none"],"value":[0,100]},
+    "neighbors": {"windows":["battlecry/none"],"value":[0,100]},
+    "shield": {"windows":["play/none"]},
+    "spell_power": {"windows":["battlecry/none"]},
+    "totems": {"windows":["play/none"],"value":[0,100]}
+  },
+  "freeze": {
+    "": {"windows":["ambush/none","enter/foeUnit","play/foeUnit"]}
+  },
+  "generate": {
+    "jackpot": {"windows":["play/none"],"count":[1,32]},
+    "legend": {"windows":["battlecry/none"]},
+    "mage": {"windows":["battlecry/none","play/none"],"count":[1,32]},
+    "other": {"windows":["battlecry/none","play/none"]},
+    "race:BEAST": {"windows":["battlecry/none","death/none"]},
+    "race:DEMON": {"windows":["play/none"]},
+    "race:PIRATE": {"windows":["battlecry/none"]},
+    "shaman": {"windows":["battlecry/none"]},
+    "supply": {"windows":["play/none"]}
+  },
+  "gift_spell": {
+    "barrage": {"windows":["play/none"]},
+    "blast": {"windows":["play/enemy"]}
+  },
+  "grant_windfury": {
+    "": {"windows":["battlecry/ally","play/unit"]}
+  },
+  "grow": {
+    "": {"windows":["castSpell/none","eachStart/none","fallen/none","heroAttack/none","hurt/none","restored/none"],"value":[0,100]},
+    "race:ELEMENTAL": {"windows":["played/none"],"value":[0,100]},
+    "race:MURLOC": {"windows":["summoned/none"],"value":[0,100]},
+    "self": {"windows":["hurt/none"],"value":[0,100]}
+  },
+  "grow_both": {
+    "": {"windows":["castSpell/none","eachEnd/none","heroAttack/none","played/none","secretPlayed/none"],"value":[0,100],"count":[1,32]},
+    "overload": {"windows":["played/none"],"value":[0,100]},
+    "race:BEAST": {"windows":["fallen/none"],"value":[0,100]}
+  },
+  "guard": {
+    "": {"windows":["enter/none"]}
+  },
+  "hero_buff": {
+    "armor": {"windows":["death/none","defend/none","enterDeath/none"],"value":[0,100]},
+    "armor_draw": {"windows":["heroAttack/none","play/none"],"value":[0,100]},
+    "attack": {"windows":["battlecry/none","play/none"],"value":[0,100]},
+    "attack_draw": {"windows":["play/none"],"value":[0,100]},
+    "bite": {"windows":["play/none"],"value":[0,100]},
+    "choice": {"windows":["play/none"]},
+    "growth": {"windows":["play/none"],"outputs":{"gain":1}}
+  },
+  "hero_power": {
+    "armor": {"windows":["play/none"]},
+    "dagger": {"windows":["play/none"],"outputs":{"equip":1}},
+    "fury": {"windows":["play/none"]},
+    "ghoul": {"windows":["play/none"],"outputs":{"summon":1}},
+    "heal": {"windows":["play/character"]},
+    "hunt": {"windows":["play/none"]},
+    "ping": {"windows":["play/character"]},
+    "recruit": {"windows":["play/none"],"outputs":{"summon":1}},
+    "shift": {"windows":["play/none"]},
+    "tap": {"windows":["play/none"]},
+    "totem": {"windows":["play/none"],"outputs":{"summon":4}}
+  },
+  "hide": {
+    "": {"windows":["enter/none"]}
+  },
+  "hit": {
+    "": {"windows":["ambush/none","battlecry/character","play/character","play/enemy","play/unhurtUnit","play/unit"],"value":[0,100]},
+    "outcast_price": {"windows":["play/unit"],"value":[0,100]}
+  },
+  "lasting": {
+    "bloodlust": {"windows":["play/none"],"value":[0,100]},
+    "borrow": {"windows":["play/borrow"]},
+    "conceal": {"windows":["battlecry/ally"]},
+    "doom": {"windows":["play/foeUnit"]},
+    "expose": {"windows":["play/none"]},
+    "grove": {"windows":["play/none"],"outputs":{"legacy":1}},
+    "hide": {"windows":["play/none"]},
+    "immune": {"windows":["play/ownBeast"],"value":[0,100]},
+    "last_stand": {"windows":["play/none"]},
+    "mount": {"windows":["play/unit"],"outputs":{"legacy":1}},
+    "reincarnate": {"windows":["play/unit"]},
+    "roar": {"windows":["play/none"],"value":[0,100]},
+    "sacrifice": {"windows":["play/ally"],"value":[0,100]},
+    "self_temp": {"windows":["castSpell/none"],"value":[0,100]},
+    "temporary": {"windows":["battlecry/unit","play/friendly"],"value":[0,100]}
+  },
+  "legacy": {
+    "acorns": {"windows":["death/none"],"outputs":{"gain":1}},
+    "ashes": {"windows":["battlecry/none"]},
+    "blood_return": {"windows":["death/none"]},
+    "carriers": {"windows":["battlecry/none"]},
+    "copy_end": {"windows":["end/none"]},
+    "corpse_tutor": {"windows":["battlecry/none"]},
+    "discard_prison": {"windows":["enterDeath/none"]},
+    "farm": {"windows":["play/none"]},
+    "fisher": {"windows":["start/none"]},
+    "free_demon": {"windows":["battlecry/none"]},
+    "frost_tutor": {"windows":["battlecry/none"]},
+    "grain": {"windows":["play/none"],"outputs":{"gain":1}},
+    "grant_legacy": {"windows":["battlecry/none"]},
+    "hand_size": {"windows":["battlecry/none"]},
+    "healed": {"windows":["battlecry/none"]},
+    "inherit_attack": {"windows":["death/none"]},
+    "inheritance": {"windows":["death/none"]},
+    "mana_break": {"windows":["battlecry/none"]},
+    "mana_gift": {"windows":["battlecry/none"]},
+    "marrow": {"windows":["battlecry/none"],"outputs":{"summon":1}},
+    "portal": {"windows":["battlecry/none","play/none"],"value":[0,100]},
+    "pursuit": {"windows":["play/none"]},
+    "quills": {"windows":["death/none"]},
+    "random_beast": {"windows":["battlecry/none"]},
+    "random_demon": {"windows":["play/character"]},
+    "random_legend": {"windows":["death/none"]},
+    "resurrect": {"windows":["battlecry/none"]},
+    "silver_portal": {"windows":["play/unit"],"value":[0,100]},
+    "steam": {"windows":["battlecry/none"]},
+    "vendor": {"windows":["end/none"]},
+    "whitemane": {"windows":["battlecry/none"]}
+  },
+  "listen_armor": {
+    "ally": {"windows":["hurt/none"],"value":[0,100]}
+  },
+  "mana": {
+    "": {"windows":["play/none"],"value":[0,100]}
+  },
+  "mend": {
+    "": {"windows":["battlecry/none","enter/none","play/none","start/none"],"value":[0,100]}
+  },
+  "mist": {
+    "": {"windows":["play/foeUnit"],"outputs":{"transform":1}}
+  },
+  "none": {
+    "": {"windows":["counter/none","enter/none","play/none"]},
+    "adjacent_one": {"windows":["enter/none"]},
+    "adjacent_two": {"windows":["enter/none"]},
+    "all_murlocs": {"windows":["enter/none"]},
+    "armor_blade": {"windows":["play/none"]},
+    "beast_charge": {"windows":["enter/none"]},
+    "blacksmith": {"windows":["enter/none"]},
+    "board_price": {"windows":["enter/none"]},
+    "bolt_on_strike": {"windows":["enter/none"],"outputs":{"gain":1}},
+    "both_choices": {"windows":["enter/none"]},
+    "bulwark": {"windows":["play/none"]},
+    "champion": {"windows":["enter/none"]},
+    "chaos": {"windows":["enter/none"]},
+    "chill": {"windows":["enter/none"]},
+    "cleave": {"windows":["enter/none"]},
+    "corpse_price": {"windows":["enter/none"]},
+    "defender": {"windows":["play/none"],"outputs":{"summon":1}},
+    "demons": {"windows":["enter/none"]},
+    "dormant": {"windows":["enter/none"]},
+    "double_magic": {"windows":["enter/none"]},
+    "double_summon": {"windows":["enter/none"]},
+    "enemy_turn": {"windows":["enter/none"]},
+    "first_unit": {"windows":["enter/none"]},
+    "frost_discount": {"windows":["play/none"]},
+    "gore": {"windows":["play/none"]},
+    "hand_price": {"windows":["enter/none"]},
+    "health_power": {"windows":["enter/none"]},
+    "health_price": {"windows":["enter/none"]},
+    "ignore_guard": {"windows":["enter/none"]},
+    "invert_healing": {"windows":["enter/none"]},
+    "justice": {"windows":["play/none"]},
+    "life_payment": {"windows":["enter/none"]},
+    "mirror": {"windows":["play/none"]},
+    "mirror_spell": {"windows":["enter/none"]},
+    "misdirect": {"windows":["play/none"]},
+    "murlocs_one": {"windows":["enter/none"]},
+    "murlocs_two": {"windows":["enter/none"]},
+    "no_heal": {"windows":["enter/none"]},
+    "oasis": {"windows":["play/none"],"outputs":{"summon":1}},
+    "other_class": {"windows":["enter/none"]},
+    "overload": {"windows":["enter/none","play/none"]},
+    "own_tax": {"windows":["enter/none"]},
+    "pick_return": {"windows":["play/none"]},
+    "pirate_captain": {"windows":["enter/none"]},
+    "pressure": {"windows":["play/none"]},
+    "prevent_lethal": {"windows":["play/none"]},
+    "pursue": {"windows":["enter/none"]},
+    "reckoning": {"windows":["play/none"]},
+    "recruit_murlocs": {"windows":["enter/none"]},
+    "redemption": {"windows":["play/none"]},
+    "redirect_spell": {"windows":["play/none"],"outputs":{"summon":1}},
+    "reflect": {"windows":["play/none"]},
+    "repeat_strike": {"windows":["enter/none"]},
+    "repentance": {"windows":["play/none"]},
+    "replicate_draw": {"windows":["enter/none"]},
+    "return_attacker": {"windows":["play/none"]},
+    "return_outcast": {"windows":["enter/none"]},
+    "runes": {"windows":["play/none"]},
+    "safe_neighbors": {"windows":["enter/none"]},
+    "safe_strike": {"windows":["play/none"]},
+    "secret_bow": {"windows":["play/none"]},
+    "shadow_copy": {"windows":["play/none"]},
+    "shield_loss": {"windows":["enter/none"]},
+    "short_match": {"windows":["enter/none"]},
+    "short_turn": {"windows":["enter/none"]},
+    "snake_trap": {"windows":["play/none"],"outputs":{"summon":1}},
+    "snipe": {"windows":["play/none"]},
+    "soulbound": {"windows":["play/none"]},
+    "spell_five": {"windows":["enter/none"]},
+    "spell_floor": {"windows":["enter/none"]},
+    "spines": {"windows":["enter/none"]},
+    "team": {"windows":["enter/none"]},
+    "third_card": {"windows":["play/none"],"outputs":{"summon":1}},
+    "train_hand": {"windows":["enter/none"]},
+    "truesilver": {"windows":["play/none"]},
+    "twilight": {"windows":["play/none"],"outputs":{"legacy":1}},
+    "units_floor": {"windows":["enter/none"]},
+    "units_tax": {"windows":["enter/none"]},
+    "vaporize": {"windows":["play/none"]},
+    "weapon_charge": {"windows":["enter/none"]},
+    "weapon_price": {"windows":["enter/none"]},
+    "weapon_two": {"windows":["enter/none"]},
+    "wind_overload": {"windows":["play/none"]},
+    "wolf": {"windows":["enter/none"]},
+    "wounded_five": {"windows":["enter/none"]},
+    "wounded_one": {"windows":["enter/none"]},
+    "wounded_six": {"windows":["enter/none"]},
+    "wounded_three": {"windows":["enter/none"]}
+  },
+  "offers": {
+    "blood_offer": {"windows":["battlecry/none"]},
+    "buff_offer": {"windows":["play/none"]},
+    "cry_offer": {"windows":["play/none"]},
+    "dark_beast": {"windows":["battlecry/none"]},
+    "deck_beast": {"windows":["battlecry/none"]},
+    "deck_spell": {"windows":["play/none"]},
+    "demon_offer": {"windows":["battlecry/none"]},
+    "dragon_offer": {"windows":["battlecry/none"]},
+    "freeze_offer": {"windows":["play/character"]},
+    "frost_strike": {"windows":["play/unit"],"value":[0,100]},
+    "gift": {"windows":["play/none"],"outputs":{"gain":3}},
+    "glacier": {"windows":["play/none"]},
+    "holy_offer": {"windows":["battlecry/none"]},
+    "idol": {"windows":["play/none"]},
+    "ivory": {"windows":["battlecry/none"]},
+    "mech_offer": {"windows":["battlecry/none"]},
+    "one_offer": {"windows":["battlecry/none"]},
+    "orb": {"windows":["play/character"],"value":[0,100]},
+    "outcast_offer": {"windows":["play/none"]},
+    "taunt_offer": {"windows":["battlecry/none"]},
+    "topdeck": {"windows":["battlecry/none"]},
+    "tracking": {"windows":["play/none"]},
+    "unholy_offer": {"windows":["battlecry/none"]}
+  },
+  "outcast": {
+    "": {"windows":["battlecry/none","play/none"],"value":[0,100]}
+  },
+  "outcome": {
+    "flame": {"windows":["play/ally"]},
+    "kill_copy": {"windows":["play/unit"],"value":[0,100]},
+    "kill_draw": {"windows":["play/none","play/unit"],"value":[0,100],"count":[1,32]},
+    "shock": {"windows":["play/unit"],"value":[0,100]},
+    "survive_draw": {"windows":["play/unit"],"value":[0,100]}
+  },
+  "pattern": {
+    "blast": {"windows":["play/unit"],"value":[0,100],"count":[1,32]},
+    "cone": {"windows":["play/unit"],"value":[0,100]},
+    "other_units": {"windows":["battlecry/none"],"value":[0,100]},
+    "others": {"windows":["battlecry/none","end/none"],"value":[0,100]},
+    "paired": {"windows":["battlecry/enemy","play/unit"],"value":[0,100]},
+    "remains": {"windows":["battlecry/none"],"value":[0,100],"count":[1,32]},
+    "sample": {"windows":["play/none"],"value":[0,100],"count":[1,32]},
+    "sweep": {"windows":["play/enemy"],"value":[0,100]}
+  },
+  "piles": {
+    "add": {"windows":["battlecry/none","castSpell/none","death/none"],"outputs":{"gain":1}},
+    "balance": {"windows":["play/unit"],"count":[1,32]},
+    "both": {"windows":["battlecry/none","enterDeath/none"],"count":[1,32]},
+    "buff": {"windows":["battlecry/none"],"value":[0,100]},
+    "clone": {"windows":["play/none"]},
+    "copy": {"windows":["battlecry/none","play/none"],"count":[1,32]},
+    "curator": {"windows":["battlecry/none"]},
+    "discard": {"windows":["battlecry/none"],"count":[1,32]},
+    "discount": {"windows":["play/none"],"value":[0,100]},
+    "dragon": {"windows":["death/none"],"value":[0,100]},
+    "equalize": {"windows":["play/none"]},
+    "fill_hand": {"windows":["battlecry/none"],"outputs":{"gain":1}},
+    "fill_spells": {"windows":["battlecry/none"]},
+    "guard_buff": {"windows":["battlecry/none"],"value":[0,100]},
+    "injured": {"windows":["play/none"]},
+    "mill": {"windows":["battlecry/none"]},
+    "pull": {"windows":["battlecry/none"]},
+    "recruit": {"windows":["play/none"],"value":[0,100]},
+    "reforge": {"windows":["play/none"]},
+    "remove": {"windows":["battlecry/none"]},
+    "shadow": {"windows":["battlecry/none"]},
+    "unspent": {"windows":["end/none"]}
+  },
+  "price": {
+    "free_secret": {"windows":["battlecry/none"]},
+    "free_spells": {"windows":["battlecry/none"]},
+    "next_combo": {"windows":["battlecry/none"],"value":[0,100]},
+    "next_demon": {"windows":["battlecry/none"],"value":[0,100]},
+    "next_spell": {"windows":["battlecry/none","play/none"],"value":[0,100]},
+    "next_weapon": {"windows":["battlecry/none"],"value":[0,100]},
+    "spell_tax": {"windows":["battlecry/none","play/none"],"value":[0,100]}
+  },
+  "protect": {
+    "": {"windows":["play/ally"]}
+  },
+  "pulse": {
+    "": {"windows":["ambush/none","death/none","end/none","enter/none"],"value":[0,100]}
+  },
+  "rally": {
+    "": {"windows":["enter/none","play/requiresAlly"],"value":[0,100]}
+  },
+  "random_friendly_buff": {
+    "": {"windows":["death/none"],"value":[0,100],"count":[1,32]}
+  },
+  "ravine": {
+    "": {"windows":["play/unit"],"value":[0,100]}
+  },
+  "remains": {
+    "buff": {"windows":["play/none"]},
+    "draw": {"windows":["play/none"]},
+    "gain": {"windows":["battlecry/none"]},
+    "harvest": {"windows":["play/unit"],"value":[0,100]}
+  },
+  "restore": {
+    "": {"windows":["battlecry/character","play/character"],"value":[0,100]},
+    "draw": {"windows":["play/character","play/friendly"],"value":[0,100],"count":[1,32]},
+    "full_guard": {"windows":["play/unit"]}
+  },
+  "sequence": {
+    "agent": {"windows":["battlecry/character"]},
+    "betray": {"windows":["play/foeUnit"]},
+    "buff_combo": {"windows":["battlecry/ally"]},
+    "challenge": {"windows":["end/none"]},
+    "crusade": {"windows":["play/none"]},
+    "duel": {"windows":["battlecry/foeUnit"]},
+    "edge_attack": {"windows":["battlecry/none"]},
+    "edwin": {"windows":["battlecry/none"]},
+    "kidnap": {"windows":["battlecry/unit"]},
+    "last_play": {"windows":["battlecry/none"]},
+    "last_spells": {"windows":["battlecry/none"]},
+    "return_next": {"windows":["play/none"]},
+    "shield_knight": {"windows":["battlecry/none"]},
+    "site_destroy": {"windows":["battlecry/foeSite"]},
+    "vanish": {"windows":["play/none"]},
+    "weaken": {"windows":["battlecry/foeUnit"]},
+    "weakest": {"windows":["end/none"]},
+    "wisdom": {"windows":["play/unit"]}
+  },
+  "shield": {
+    "": {"windows":["enter/none"]}
+  },
+  "silence": {
+    "": {"windows":["play/unit"]}
+  },
+  "spawn": {
+    "": {"windows":["death/none","enter/none"],"outputs":{"summon":1},"count":[1,32]}
+  },
+  "special": {
+    "awakening": {"windows":["play/none"]},
+    "banana": {"windows":["play/unit"]},
+    "bananas": {"windows":["battlecry/none"],"outputs":{"gain":1}},
+    "chord_random": {"windows":["play/none"],"outputs":{"summon":3}},
+    "chord_summon": {"windows":["play/none"],"outputs":{"summon":1}},
+    "chords": {"windows":["battlecry/none"],"outputs":{"gain":3}},
+    "companion": {"windows":["play/none"],"outputs":{"summon":3}},
+    "companions": {"windows":["play/none"],"outputs":{"summon":3}},
+    "demon_pair": {"windows":["battlecry/none"]},
+    "devour": {"windows":["battlecry/none"]},
+    "dream_pair": {"windows":["end/none"],"outputs":{"gain":5}},
+    "dreams": {"windows":["battlecry/none"],"outputs":{"gain":5}},
+    "faceless": {"windows":["battlecry/unit"]},
+    "fire_chain": {"windows":["play/unit"],"outputs":{"gain":1},"value":[0,100]},
+    "grizzly": {"windows":["battlecry/none"]},
+    "holy_wrath": {"windows":["play/unit"]},
+    "invent": {"windows":["battlecry/none"],"outputs":{"summon":4}},
+    "invent_buff": {"windows":["end/none"]},
+    "invent_chicken": {"windows":["start/none"],"outputs":{"transform":1}},
+    "invent_draw": {"windows":["start/none"]},
+    "invent_heal": {"windows":["end/none"]},
+    "nightmare": {"windows":["play/unit"]},
+    "pack": {"windows":["battlecry/none"]},
+    "signature": {"windows":["battlecry/none"],"pools":4},
+    "swap_bot": {"windows":["start/none"]},
+    "tea": {"windows":["battlecry/none"]}
+  },
+  "strike": {
+    "armor": {"windows":["play/character"],"value":[0,100]},
+    "beast": {"windows":["play/character"],"value":[0,100]},
+    "combo": {"windows":["play/character"],"value":[0,100]},
+    "discard": {"windows":["play/character"],"value":[0,100]},
+    "draw": {"windows":["play/character"],"value":[0,100]},
+    "empty": {"windows":["play/character"],"value":[0,100]},
+    "foe": {"windows":["battlecry/none","death/none","play/none"],"value":[0,100]},
+    "freeze": {"windows":["play/character","play/enemy"],"value":[0,100]},
+    "heal": {"windows":["play/character"],"value":[0,100]},
+    "provoke": {"windows":["battlecry/unit","play/unit"],"value":[0,100]},
+    "self": {"windows":["battlecry/none"],"value":[0,100]},
+    "siphon": {"windows":["battlecry/none"],"value":[0,100]},
+    "source": {"windows":["battlecry/none"],"value":[0,100]}
+  },
+  "totem_heal": {
+    "": {"windows":["end/none"]}
+  },
+  "transform": {
+    "": {"windows":["play/unit"],"outputs":{"transform":1}}
+  },
+  "tutor": {
+    "frost": {"windows":["death/none"]},
+    "highest": {"windows":["death/none"]},
+    "race:DEMON": {"windows":["play/none"],"count":[1,32]},
+    "race:PIRATE": {"windows":["battlecry/none"]}
+  },
+  "watch": {
+    "attack": {"windows":["end/none"]},
+    "both": {"windows":["end/none"]},
+    "ice": {"windows":["afterSpell/none"]},
+    "life": {"windows":["end/none"]},
+    "low_attack": {"windows":["summoned/none"]},
+    "restore": {"windows":["start/none"],"value":[0,100]},
+    "secret": {"windows":["end/none"]}
+  },
+  "wave": {
+    "": {"windows":["death/none","play/none"],"value":[0,100]}
+  },
+  "zones": {
+    "all": {"windows":["play/none"]},
+    "bounce": {"windows":["battlecry/ally","play/ally","play/foeUnit","play/unit"],"value":[0,100]},
+    "copy_hand": {"windows":["play/none"]},
+    "destroy": {"windows":["battlecry/bigUnit","battlecry/foeGuard","play/foeUnit","play/strongUnit","play/weakUnit","play/woundedFoe"]},
+    "random": {"windows":["death/none","play/none"]},
+    "steal": {"windows":["battlecry/smallFoe","play/foeUnit"]}
+  }
+}

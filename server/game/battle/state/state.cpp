@@ -1,48 +1,33 @@
-#include "battle/core/game.hpp"
+#include "battle/engine.hpp"
 #include <algorithm>
-#include <sstream>
+#include <bit>
 #include <set>
-#include <cereal/archives/portable_binary.hpp>
-#include <cereal/types/array.hpp>
-#include <cereal/types/string.hpp>
-#include <cereal/types/utility.hpp>
-#include <cereal/types/variant.hpp>
-#include <cereal/types/vector.hpp>
-#include <openssl/sha.h>
+#include <stdexcept>
+#include <type_traits>
 
 namespace ember {
-std::string snapshot(const State& s) {
-    std::ostringstream out(std::ios::binary);
-    cereal::PortableBinaryOutputArchive ar(out, cereal::PortableBinaryOutputArchive::Options::LittleEndian());
-    ar(s);
-    return std::move(out).str();
-}
-State restore(const std::string& bytes) {
-    std::istringstream in(bytes, std::ios::binary);
-    cereal::PortableBinaryInputArchive ar(in);
-    State s;
-    ar(s);
-    if (in.peek() != EOF) throw std::runtime_error("trailing snapshot data");
-    return s;
-}
-std::string digest(const std::string& data) {
-    unsigned char buf[SHA256_DIGEST_LENGTH];
-    SHA256(reinterpret_cast<const unsigned char*>(data.data()),data.size(),buf);
-    static constexpr char digits[] = "0123456789abcdef";
-    std::string result;
-    for(auto b:buf) { result += digits[b>>4]; result += digits[b&15]; }
-    return result;
-}
-std::string hash(const State& s) { return digest(snapshot(s)); }
 uint32_t State::random(uint32_t bound) {
     if (!bound) throw std::invalid_argument("empty sample");
-    pcg32 rng(seed, 17u);
-    rng.advance(cursor);
+
+    // PCG-XSH-RR 64/32, stream 17. Seek to the saved draw index by
+    // squaring the affine step x -> a*x+b in unsigned arithmetic mod 2^64.
+    constexpr uint64_t multiplier = 6364136223846793005ULL;
+    constexpr uint64_t increment = 2 * 17 + 1;
+    uint64_t x = (seed + increment) * multiplier + increment;
+    uint64_t a = multiplier, b = increment;
+    for (auto offset = cursor; offset; offset >>= 1) {
+        if (offset & 1) x = a * x + b;
+        b *= a + 1;
+        a *= a;
+    }
+    // Reject the incomplete residue range. Every draw consumes a position.
     const auto threshold = uint32_t(-bound) % bound;
     for (;;) {
-        const auto value = rng();
+        const auto bits = uint32_t(((x >> 18) ^ x) >> 27);
+        const auto value = std::rotr(bits, int(x >> 59));
         ++cursor;
         if (value >= threshold) return value % bound;
+        x = x * multiplier + increment;
     }
 }
 const Prompt* State::prompt() const {
@@ -59,45 +44,6 @@ int State::actor() const {
 const Unit* State::find(Id id) const {
     for (auto& p:players) for (auto& u:p.board) if (u.id==id) return &u;
     return nullptr;
-}
-int State::cost(const Bundle& b,int side,int index) const {
-    const auto& p=players.at(side);
-    const auto& slot=p.hand.at(index);
-    const auto& card=b.cards.at(slot.card);
-    const auto& price=p.prices;
-    const bool spell=card.kind=="spell" || card.kind=="secret";
-    if((spell && price.spellsFree) || (card.kind=="secret" && price.secretFree) || (p.freeDemon && card.isRace("DEMON"))) return 0;
-    int n=card.cost;
-    if(card.effect=="outcast_price" && (!index || index+1==int(p.hand.size()))) n=1;
-    if(card.effect=="hand_price") n-=int(p.hand.size())-1;
-    if(card.effect=="health_price") n-=hpCap-p.hp;
-    if(card.effect=="corpse_price") n-=price.spent;
-    if(card.effect=="weapon_price") n-=weaponPower(side);
-    if(card.effect=="board_price") for(const auto& seat:players)
-        n-=int(std::ranges::count_if(seat.board,[](auto& u){return !u.absent();}));
-    n-=slot.discount;
-    int floorDiscount=0;
-    if(spell) n+=price.taxNow;
-    if(card.kind=="unit" || spell) for(int seat:{side,1-side}) for(const auto& u:players[seat].board) {
-        if(u.flags&Muted) continue;
-        const auto& aura=b.cards.at(u.card).effect;
-        if(card.kind=="unit" && aura=="units_tax") ++n;
-        if(seat!=side) continue;
-        if(spell && aura=="spell_floor") ++floorDiscount;
-        if(card.kind=="unit") {
-            if(aura=="units_floor") floorDiscount+=2;
-            if(aura=="own_tax") n+=3;
-            if(aura=="first_unit" && !price.units) --n;
-        }
-    }
-    // A minimum-cost aura cannot raise a card that was already free.
-    if(n>0) n=std::max(1,n-floorDiscount);
-    if(spell) n-=price.spell;
-    if(card.kind=="weapon") n-=price.weapon;
-    if(card.isRace("DEMON")) n-=price.demon;
-    if(card.combo) n-=price.combo;
-    if(card.outcast) n-=price.outcast;
-    return std::max(0,n);
 }
 int State::flags(int side,const Unit& u) const {
     const auto& p=players[side];
@@ -116,10 +62,10 @@ bool State::canAct(int side,const Unit& u) const {
     if(u.attacks) return u.attacks<2 && (f&Windfury);
     return u.fresh?bool(f&(Charge|Rush)):u.ready;
 }
-int State::weaponPower(int side) const {
+int State::weaponPower(const Bundle& b,int side) const {
     const auto& p=players[side];
     if(!p.weapon) return 0;
-    int attack=p.weaponAttack+(p.weapon==1129222?p.armor:0);
+    int attack=p.weaponAttack+(b.effect(p.weapon)=="armor_blade"?p.armor:0);
     for(const auto& u:p.board) if(u.trait==Trait::Blacksmith && u.hp<u.maxHp) attack+=2;
     return attack;
 }
@@ -131,17 +77,17 @@ int State::spellPower(int side) const {
 bool State::healable(int side) const {
     return std::ranges::none_of(players.at(1-side).board,[](auto& u){return u.trait==Trait::NoHeal;});
 }
-int State::power(Id id) const {
+int State::power(const Bundle& b,Id id) const {
     if(id==1 || id==2) {
         const auto& p=players[id-1];
-        return p.bonusAttack + (id==leader(active) ? weaponPower(active) : 0);
+        return p.bonusAttack + (id==leader(active) ? weaponPower(b,active) : 0);
     }
     for (auto& p:players) {
         auto self=std::ranges::find(p.board,id,&Unit::id);
         if(self==p.board.end()) continue;
         if(self->location()) return 0;
         if(self->trait==Trait::HealthPower) return std::max(0,self->hp);
-        int value=self->attack+self->temporary+self->auraLife-self->weaken;
+        int value=self->attack+self->mods.sum(UnitMod::Attack)+self->auraLife;
         if(self->hp<self->maxHp) {
             if(self->flags&Enraged) value+=3;
             if(self->trait==Trait::WoundedOne) ++value;
@@ -153,7 +99,7 @@ int State::power(Id id) const {
         if(self->trait==Trait::AllMurlocs)
             for(const auto& seat:players) for(const auto& u:seat.board) if(u.id!=id && (u.tribes&Murloc)) ++value;
         for(auto it=p.board.begin();it!=p.board.end();++it) if(it!=self) {
-            value+=it->aura;
+            value+=it->attackAura();
             if(it->trait==Trait::Team) ++value;
             if(it->trait==Trait::TribeWolf && (self->tribes&Animal)) ++value;
             if(it->trait==Trait::TribeDemon && (self->tribes&Demon)) ++value;
@@ -168,10 +114,10 @@ int State::power(Id id) const {
     }
     return 0;
 }
-Deck availableTotems(const Player& p) {
+Deck Player::availableTotems(const Card& power) const {
     Deck free;
-    for(auto id:basicTotems)
-        if(std::ranges::find(p.board,id,&Unit::card)==p.board.end()) free.push_back(id);
+    for(auto id:power.summons)
+        if(std::ranges::find(board,id,&Unit::card)==board.end()) free.push_back(id);
     return free;
 }
 void check(const State& s,const Bundle& b) {
@@ -181,7 +127,7 @@ void check(const State& s,const Bundle& b) {
     for(auto& p:s.players) {
         if (p.board.size()>fieldCap || p.hand.size()>handCap || p.mana<0 || p.mana>manaCap || p.hp>hpCap ||
             p.crystals<0 || p.crystals>manaCap || p.armor<0 || p.corpses<0 || p.durability<0 ||
-            p.locked<0 || p.locked>p.crystals || p.overload<0 || p.played<0 ||
+            p.locked<0 || p.locked>p.crystals || p.overload<0 || !p.plays.valid() || !p.grave.valid() ||
             (p.weapon!=0)!=(p.durability>0) || (p.weapon && b.cards.at(p.weapon).kind!="weapon"))
             throw std::logic_error("player invariant");
         for(auto& u:p.board) if (!ids.insert(u.id).second || u.id<3 || u.id>=s.nextId || u.hp<=0 || !b.cards.contains(u.card) ||
@@ -189,6 +135,13 @@ void check(const State& s,const Bundle& b) {
             throw std::logic_error("entity invariant step="+std::to_string(s.version)+" turn="+std::to_string(s.turn)+
                 " card="+std::to_string(u.card)+" id="+std::to_string(u.id)+" hp="+std::to_string(u.hp)+
                 " max="+std::to_string(u.maxHp)+" flags="+std::to_string(u.flags)+" cooldown="+std::to_string(u.cooldown));
+        const auto valid=[&](const auto& m){
+            return m.valid() && (!m.by.card || b.cards.contains(m.by.card)) &&
+                (!m.value.card || b.cards.contains(m.value.card));
+        };
+        if(!std::ranges::all_of(p.mods.entries,valid)) throw std::logic_error("invalid player modifier");
+        for(const auto& u:p.board) if(!std::ranges::all_of(u.mods.entries,valid))
+            throw std::logic_error("invalid unit modifier");
         std::set<Id> instances;
         std::set<Id> secrets;
         for(Id id:p.secrets) if(b.cards.at(id).kind!="secret" || !secrets.insert(id).second || secrets.size()>secretCap)

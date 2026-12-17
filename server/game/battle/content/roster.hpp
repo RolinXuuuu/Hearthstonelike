@@ -1,7 +1,6 @@
 #pragma once
 #include <array>
 #include <cstdint>
-#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,13 +14,12 @@ struct DeckRule {
 };
 struct HeroDefinition {
     int power{};
-    std::string effect;
     std::vector<int32_t> deck;
 };
 struct Roster {
+    std::string version;
     std::map<int,HeroDefinition> heroes;
     std::map<int32_t,DeckRule> cards;
     bool valid(int hero, const std::vector<int32_t>& ids, bool complete=true) const;
-    static Roster load(const std::filesystem::path& file);
 };
 }

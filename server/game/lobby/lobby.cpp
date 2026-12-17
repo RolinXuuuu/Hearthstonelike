@@ -1,7 +1,8 @@
 #include "lobby.hpp"
-#include "app/entropy.hpp"
+#include "support/entropy.hpp"
 #include "content/versions.hpp"
 #include "room/room.hpp"
+#include "exchange/player_exchange.hpp"
 #include <mutex>
 #include <unordered_map>
 
@@ -39,13 +40,13 @@ class Lobby final:public Service {
 public:
     Lobby(net::io_context& ctx,const LobbyOptions& opt)
         :io(ctx),accountsOnly(opt.accountsOnly),versions(io,opt.versions),bots(opt.ai,stats),
-         archive(opt.replays),exchange(opt.exchange),
-         services{std::chrono::seconds(opt.turn),std::chrono::seconds(opt.grace),stats,bots,archive,exchange} {}
+         archive(opt.replays,stats),exchange(opt.exchange,opt.outbox,stats),
+         services{std::chrono::seconds(opt.turn),std::chrono::seconds(opt.grace),std::chrono::seconds(opt.retain),stats,bots,archive,exchange} {}
     void shutdown() override { bots.shutdown(); exchange.shutdown(); archive.shutdown(); }
     std::string metrics() override { return stats.render(); }
     void receive(Link peer,wire::Request req) override {
-        if(req.protocol()!=1 && req.protocol()!=2) return reject(peer,"PROTOCOL");
-        if(req.protocol()==1 && (accountsOnly || !req.ticket().empty())) return reject(peer,"ACCOUNT_REQUIRED");
+        if(req.protocol()!=wire::PROTOCOL_VERSION_CURRENT) return reject(peer,"PROTOCOL");
+        if(!req.account() && (accountsOnly || !req.ticket().empty())) return reject(peer,"ACCOUNT_REQUIRED");
         auto op=req.op();
         const bool fresh=op==wire::CREATE || op==wire::BOT;
         if((op==wire::ACT)!=!peer->room.empty()) return reject(peer,"SESSION");

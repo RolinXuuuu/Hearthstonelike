@@ -3,7 +3,7 @@ using Ember.Wire;
 namespace Ember.Presentation;
 
 // Store only public identities, resolved before deaths, transformations or control changes.
-public sealed record JournalEntry(int Turn,int Side,string Kind,int Card,int Hero,int TargetCard,int TargetHero)
+public sealed record JournalEntry(int Turn,int Side,EventType Kind,int Card,int Hero,int TargetCard,int TargetHero)
 {
     public int Version {get;init;}
 }
@@ -33,30 +33,30 @@ public sealed class ActionJournal
             return (-1,0,0);
         }
         bool power=false;
-        void Append(string kind,int side,int card,int hero,int target) {
-            if(side<0 || (card==0 && hero==0 && kind!="secret"))return;
+        void Append(EventType kind,int side,int card,int hero,int target) {
+            if(side<0 || (card==0 && hero==0 && kind!=EventType.Secret))return;
             var victim=Entity(target);
             entries.Insert(0,new(view.Turn,side,kind,card,hero,victim.card,victim.hero){Version=view.Version});
             if(entries.Count>Capacity)entries.RemoveAt(Capacity);
         }
         foreach(var e in view.Events) {
             switch(e.Type) {
-                case "play":case "counter":case "reveal":case "activate":
+                case EventType.Play:case EventType.Counter:case EventType.Reveal:case EventType.Activate:
                     Append(e.Type,Entity(e.Source).owner,e.Value,0,e.Target);break;
-                case "secret":
+                case EventType.Secret:
                     // Never consult the hand, secrets, event value or target for a hidden play.
                     Append(e.Type,Entity(e.Source).owner,0,0,0);break;
-                case "attack":
+                case EventType.Attack:
                     var source=Entity(e.Source);
                     Append(e.Type,source.owner,source.card,source.hero,e.Target);break;
-                case "cast" when !power && e.Source is 1 or 2 && e.Value!=0 && e.Value==before.Players[e.Source-1].PowerId:
-                    Append("power",e.Source-1,e.Value,0,e.Target);power=true;break;
+                case EventType.Cast when !power && e.Source is 1 or 2 && e.Value!=0 && e.Value==before.Players[e.Source-1].PowerId:
+                    Append(EventType.Cast,e.Source-1,e.Value,0,e.Target);power=true;break;
             }
         }
         if(!power && before!=view && before.Actor is 0 or 1) {
             var old=before.Players[before.Actor];var current=view.Players[before.Actor];
             if(!old.PowerUsed && current.PowerUsed && old.PowerId==current.PowerId)
-                Append("power",before.Actor,current.PowerId,0,0);
+                Append(EventType.Cast,before.Actor,current.PowerId,0,0);
         }
     }
 }

@@ -1,4 +1,3 @@
-using Ember.UI;
 using Ember.Model;
 using Ember.Wire;
 using Godot;
@@ -7,7 +6,7 @@ using View=Ember.Wire.View;
 
 namespace Ember.Presentation;
 
-internal sealed class CardMotion(UiSkin ui,BattleCards cards)
+internal sealed class CardMotion(IBattleSurface ui,IBattleHud hud,BattleCards cards)
 {
     Control? flight;
     public int Submitted {get;set;}
@@ -24,7 +23,7 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
         flight=null;
     }
 
-    public void Play(View before,View next,Dictionary<int,Control> hand) {
+    public void Play(View before,View next) {
         var play=PlayedCard.Find(before,next,Submitted);
         Submitted=0;
         if(play==null)return;
@@ -37,23 +36,14 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
         var sheet=ui.Group(0,0,204,267,layer);
         flight=sheet;
         if(local) {
-            if(!hand.TryGetValue(play.Index,out var source)){Clear();return;}
-            start=source.Position+source.Size*.5f;angle=source.RotationDegrees;
-            source.Hide();
             var slot=before.Players[before.Side].Hand[play.Index];
+            if(!hud.Lift(slot.Instance,out start,out angle)){Clear();return;}
             print=cards[slot.Card] with{Cost=slot.Cost,Attack=slot.Attack,Health=slot.Health};
             flight.Name=$"Played{slot.Instance}";
             var board=next.Players[next.Side].Board;
-            var arrival=next.Events.FirstOrDefault(e=>e.Type=="summon" && e.Value==slot.Card);
+            var arrival=next.Events.FirstOrDefault(e=>e.Type==EventType.Summon && e.Value==slot.Card);
             int index=arrival==null?-1:board.ToList().FindIndex(u=>u.Id==arrival.Target);
             stop=index<0?new V(Math.Clamp(start.X,414,636),617):BattleStage3D.UnitCenter(true,index,board.Count);
-            foreach(var (i,card) in hand) {
-                if(i==play.Index)continue;
-                var (at,rotation)=Fan(i<play.Index?i:i-1,hand.Count-1);
-                var slide=card.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-                slide.TweenProperty(card,"position",at,.18);
-                slide.TweenProperty(card,"rotation_degrees",rotation,.18);
-            }
         } else {
             start=new(795,-70);stop=new(142,370);angle=-16;
             if(!play.Concealed)print=cards[play.Card];
@@ -63,7 +53,7 @@ internal sealed class CardMotion(UiSkin ui,BattleCards cards)
         bool summon=print?.Kind is "unit" or "location";
         var (model,image)=ui.Emboss(sheet,print,suit,false);
         var foil=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/release.gdshader")};
-        var hue=print!=null && CardProfiles.BuiltIn.TryGetValue(print.Id,out var fx)?new Color(fx.Color):UiSkin.Accent(suit);
+        var hue=print!=null && CardProfiles.BuiltIn.TryGetValue(print.Id,out var fx)?new Color(fx.Color):Palette.Accent(suit);
         foil.SetShaderParameter("hue",hue);foil.SetShaderParameter("summon",summon);
         image.Material=foil;
         ui.Sound("nextpage",-18);

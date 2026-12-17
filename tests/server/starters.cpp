@@ -1,5 +1,7 @@
-#include "battle/core/game.hpp"
-#include "battle/content/paths.hpp"
+#include "driver.hpp"
+#include "content/load.hpp"
+#include "content/paths.hpp"
+#include "replay/snapshot.hpp"
 #include "projection/projection.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -8,7 +10,7 @@
 using namespace ember;
 namespace {
 const Bundle& library() {
-    static auto data=Bundle::load(contentRoot());
+    static auto data=loadBundle(contentRoot());
     return *data;
 }
 struct Table {
@@ -24,7 +26,7 @@ struct Table {
     }
     Id add(Player& owner,Id card,bool ready=true) {
         auto& c=b.cards.at(card);
-        owner.board.push_back({s.nextId++,card,c.attack,c.health,c.health,c.flags,0,ready});
+        owner.board.push_back({s.nextId++,card,c.attack,c.health,c.health,c.flags,ready});
         return owner.board.back().id;
     }
     bool act(Command c) {
@@ -101,11 +103,11 @@ TEST(Starters, AdjacencyAndEnrageAreLive) {
     Table t;
     auto id=t.add(t.me,1000045); auto gap=t.add(t.me,9001);
     auto wolf=t.add(t.me,1069668); auto right=t.add(t.me,9001);
-    EXPECT_EQ(t.s.power(id),2); EXPECT_EQ(t.s.power(gap),2); EXPECT_EQ(t.s.power(right),2);
+    EXPECT_EQ(t.s.power(t.b,id),2); EXPECT_EQ(t.s.power(t.b,gap),2); EXPECT_EQ(t.s.power(t.b,right),2);
     t.resolveOne(Damage{{{gap,1},{id,1}}});
-    EXPECT_EQ(t.s.power(id),6);
-    t.resolveOne(Heal{id,1}); EXPECT_EQ(t.s.power(id),3);
-    t.resolveOne(Status{wolf,Muted}); EXPECT_EQ(t.s.power(id),2); EXPECT_EQ(t.s.power(right),1);
+    EXPECT_EQ(t.s.power(t.b,id),6);
+    t.resolveOne(Heal{id,1}); EXPECT_EQ(t.s.power(t.b,id),3);
+    t.resolveOne(Status{wolf,Muted}); EXPECT_EQ(t.s.power(t.b,id),2); EXPECT_EQ(t.s.power(t.b,right),1);
 }
 TEST(Starters, BattlecryAndDeathrattleAreDifferentWindows) {
     Table t(11);
@@ -149,10 +151,10 @@ TEST(Starters, TargetsModifiersAndConditionalDamage) {
     ASSERT_TRUE(t.play(1000296,2)); EXPECT_EQ(t.foe.hp,27);
     auto pet=t.add(t.me,1001369);
     ASSERT_TRUE(t.play(1000296,2)); EXPECT_EQ(t.foe.hp,22);
-    ASSERT_TRUE(t.play(1069511,pet)); EXPECT_EQ(t.s.power(pet),4); EXPECT_EQ(t.s.find(pet)->hp,6);
+    ASSERT_TRUE(t.play(1069511,pet)); EXPECT_EQ(t.s.power(t.b,pet),4); EXPECT_EQ(t.s.find(pet)->hp,6);
     EXPECT_TRUE(t.s.find(pet)->flags&Guard);
     ASSERT_TRUE(t.play(1000943,pet)); ASSERT_TRUE(t.play(1000070,pet));
-    EXPECT_EQ(t.s.power(pet),11); EXPECT_EQ(t.s.find(pet)->maxHp,10);
+    EXPECT_EQ(t.s.power(t.b,pet),11); EXPECT_EQ(t.s.find(pet)->maxHp,10);
     t.me.hp=10;
     ASSERT_TRUE(t.play(1000919,2)); EXPECT_EQ(t.me.hp,12);
     EXPECT_FALSE(t.play(1120459,2));
@@ -176,11 +178,11 @@ TEST(Starters, GrowthChoiceAndTemporaryAttack) {
     ASSERT_TRUE(t.play(1069688)); ASSERT_TRUE(t.s.prompt());
     auto saved=restore(snapshot(t.s)); auto options=legal(t.s,t.b,0);
     ASSERT_EQ(options.size(),2);
-    ASSERT_TRUE(t.act(options[0])); EXPECT_EQ(t.s.power(1),4);
-    ASSERT_TRUE(apply(saved,t.b,0,options[1])); EXPECT_EQ(saved.players[0].armor,8); EXPECT_EQ(saved.power(1),0);
-    ASSERT_TRUE(t.play(1069558)); EXPECT_EQ(t.s.power(1),6); EXPECT_EQ(t.me.hand.size(),1);
-    ASSERT_TRUE(t.play(1059867)); EXPECT_EQ(t.s.power(1),14);
-    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(1),0);
+    ASSERT_TRUE(t.act(options[0])); EXPECT_EQ(t.s.power(t.b,1),4);
+    ASSERT_TRUE(apply(saved,t.b,0,options[1])); EXPECT_EQ(saved.players[0].armor,8); EXPECT_EQ(saved.power(t.b,1),0);
+    ASSERT_TRUE(t.play(1069558)); EXPECT_EQ(t.s.power(t.b,1),6); EXPECT_EQ(t.me.hand.size(),1);
+    ASSERT_TRUE(t.play(1059867)); EXPECT_EQ(t.s.power(t.b,1),14);
+    ASSERT_TRUE(t.act({Move::End})); EXPECT_EQ(t.s.power(t.b,1),0);
 }
 TEST(Starters, ComboCountsCardsAndOutcastUsesOriginalSlot) {
     Table t(6);
@@ -188,7 +190,7 @@ TEST(Starters, ComboCountsCardsAndOutcastUsesOriginalSlot) {
     ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,28);
     ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,24);
     ASSERT_TRUE(t.act({Move::End})); ASSERT_TRUE(t.act({Move::End}));
-    EXPECT_EQ(t.me.played,0);
+    EXPECT_EQ(t.me.played(),0);
     ASSERT_TRUE(t.play(9008)); ASSERT_TRUE(t.play(1000904,2)); EXPECT_EQ(t.foe.hp,20);
     for(Id card:{1069683,1069684}) for(int slot:{0,1,2}) {
         Table h(10);
@@ -256,7 +258,7 @@ TEST(Starters, HandInstancesPlacementAndPrivateProjection) {
     auto options=legal(t.s,t.b,0);
     EXPECT_EQ(std::ranges::count(options,Move::Play,&Command::kind),6);
     ASSERT_TRUE(t.act({Move::Play,0,0,0,one,1})); EXPECT_EQ(p.mana,9);
-    EXPECT_EQ(t.s.power(left),2); EXPECT_EQ(t.s.power(right),2);
+    EXPECT_EQ(t.s.power(t.b,left),2); EXPECT_EQ(t.s.power(t.b,right),2);
     ASSERT_EQ(p.board.size(),3); EXPECT_EQ(p.board[1].attack,4); EXPECT_EQ(p.board[1].maxHp,3);
     EXPECT_FALSE(t.act({Move::Play,0,0,0,one,1}));
     ASSERT_TRUE(t.act({Move::Play,0,0,0,two,3})); EXPECT_EQ(p.mana,7);
@@ -350,7 +352,7 @@ TEST(Starters, LocationOccupiesSlotAndHasSeparateActivation) {
     EXPECT_TRUE(t.s.find(id)->location());
     EXPECT_FALSE(t.act({Move::Activate,id,id})); EXPECT_FALSE(t.play(1069501,id));
     auto ally=t.add(t.me,1000045);
-    ASSERT_TRUE(t.act({Move::Activate,id,ally})); EXPECT_EQ(t.s.power(ally),7);
+    ASSERT_TRUE(t.act({Move::Activate,id,ally})); EXPECT_EQ(t.s.power(t.b,ally),7);
     ASSERT_EQ(t.s.find(id)->hp,2); EXPECT_FALSE(t.act({Move::Activate,id,ally}));
     auto v=project(t.s,t.b,1,{}); EXPECT_TRUE(v.players(0).board(0).location());
     EXPECT_EQ(v.players(0).board(0).cooldown(),2);
@@ -362,7 +364,7 @@ TEST(Starters, LocationOccupiesSlotAndHasSeparateActivation) {
             if(!i) EXPECT_FALSE(t.act({Move::Activate,id,target}));
         }
         ASSERT_TRUE(t.act({Move::Activate,id,target}));
-        EXPECT_EQ(t.s.power(target),6); EXPECT_EQ(t.s.find(target)->hp,4);
+        EXPECT_EQ(t.s.power(t.b,target),6); EXPECT_EQ(t.s.find(target)->hp,4);
     }
     EXPECT_FALSE(t.s.find(id));
     ASSERT_TRUE(t.play(1111459));
@@ -397,5 +399,5 @@ TEST(Starters, TokensCannotEnterAConstructedDeck) {
     decks[0][0]=9008;
     EXPECT_FALSE(data.roster.valid(1,decks[0],false));
     EXPECT_FALSE(data.valid(1,decks[0]));
-    EXPECT_THROW(create(data,1,{1,2},decks),std::invalid_argument);
+    EXPECT_THROW((void)create(data,1,{1,2},decks),std::invalid_argument);
 }

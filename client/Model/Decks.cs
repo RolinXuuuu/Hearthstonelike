@@ -21,10 +21,10 @@ public record Deck(string Name, int Faction, List<int> Cards)
     public int Revision {get;init;}
     public Deck Copy() => this with {Cards=[.. Cards]};
 }
-public record Profile(string Username,int Gold,Dictionary<int,int> Owned,Dictionary<int,int> Prices,List<Deck> Decks);
+public record Profile(string Username,int Gold,Dictionary<int,int> Owned,Dictionary<int,int> Prices,List<Deck> Decks,string RosterVersion="");
 public record MatchRow(string Id,string Outcome,string Opponent,string Deck,int Faction,int OpponentFaction,int Turns,string Reason,long Finished);
 public record MatchPage(List<MatchRow> Items,string Next);
-public record Catalogue(List<Card> Cards, List<HeroClass> Classes)
+public record Catalogue(List<Card> Cards, List<HeroClass> Classes,string RosterVersion="",string CatalogueVersion="")
 {
     static readonly Lazy<Catalogue> bundled = new(() => {
         using var data = typeof(Catalogue).Assembly.GetManifestResourceStream("hearthstonelike.cards.json")

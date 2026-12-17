@@ -1,4 +1,5 @@
 """Rejoin a private selection, let the fast turn expire and verify its replay."""
+import argparse
 import asyncio
 import json
 import os
@@ -53,11 +54,11 @@ async def play(url, sockets):
 
     def private(reply):
         v = reply.view
-        assert v.phase == 'main' and not v.skill and not v.legal and not v.option_labels
+        assert v.phase == p.VIEW_PHASE_MAIN and not v.skill and not v.legal and not v.option_labels
 
     before = states[side]
     v = before.view
-    assert v.phase in ('discover', 'target', 'option') and v.skill and v.legal
+    assert v.phase in (p.VIEW_PHASE_DISCOVER, p.VIEW_PHASE_TARGET, p.VIEW_PHASE_OPTION) and v.skill and v.legal
     assert all(m.kind == p.CHOOSE and m.request for m in v.legal)
     private(states[1-side])
     await sockets[side].close()
@@ -82,7 +83,7 @@ async def play(url, sockets):
     assert rejected.view.version == after.version and rejected.view.legal == after.legal
     # The timer resolves every pending request before handing over the turn.
     choices = []
-    while states[side].view.phase != 'main':
+    while states[side].view.phase != p.VIEW_PHASE_MAIN:
         assert len(choices) < 6
         choices.append(states[side].view.legal[0])
         await advance()
@@ -91,18 +92,20 @@ async def play(url, sockets):
     assert states[side].view.turn == v.turn+1 and states[0].view.actor == 1-side
     assert 0 < states[0].view.remaining_ms <= 15000
     await advance(p.Command(kind=p.CONCEDE))
-    assert all(r.view.phase == 'over' and r.view.winner == side for r in states)
+    assert all(r.view.phase == p.VIEW_PHASE_OVER and r.view.winner == side for r in states)
     print('card', v.skill, 'phase', v.phase, 'choices', len(choices), 'remaining_ms', after.remaining_ms)
     return choices
 
 
-async def run():
-    folder = Path(tempfile.mkdtemp(dir=ROOT/'out', prefix='choice-'))
-    print('evidence:', folder, flush=True)
+async def run(binary):
+    with tempfile.TemporaryDirectory(prefix='choice-') as td:
+        await isolated(binary,Path(td))
+
+
+async def isolated(binary,folder):
     for name in ('config', 'scripts'):
         shutil.copytree(ROOT/'content'/name, folder/name)
     suffix = '.exe' if os.name == 'nt' else ''
-    binary = ROOT/'out/win'
     local = port()
     url = f'ws://127.0.0.1:{local}'
     with (folder/'service.log').open('wb') as log:
@@ -142,4 +145,6 @@ async def run():
 
 
 if __name__ == '__main__':
-    asyncio.run(run())
+    cli = argparse.ArgumentParser()
+    cli.add_argument('--bin',type=Path,default=ROOT/'out/win')
+    asyncio.run(run(cli.parse_args().bin.resolve()))

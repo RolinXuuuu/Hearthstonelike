@@ -1,6 +1,40 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func readJSON(path string, dst any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, dst)
+}
+
+func TestDataCentreNeedsOnlyConstructionFacts(t *testing.T) {
+	dir := t.TempDir()
+	data, err := os.ReadFile("../../content/config/roster.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "roster.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openService(dir, filepath.Join(dir, "accounts.db"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	test := signup(t, s.handler(), "Builder")
+	deck := test.Profile.Decks[0]
+	if _, err = s.ticket(test.Token, ticketRequest{DeckID: deck.ID, Revision: deck.Revision, Op: 1, RosterVersion: s.version}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDraftAndMatchUseTheSameCollection(t *testing.T) {
 	c, err := loadCatalogue("../../content/config")

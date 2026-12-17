@@ -1,12 +1,18 @@
 #include "ai/search.hpp"
-#include "battle/content/paths.hpp"
+#include "content/load.hpp"
+#include "content/paths.hpp"
+#include "projection/projection.hpp"
+#include "replay/snapshot.hpp"
 #include "replay/record.hpp"
+#include "support/digest.hpp"
+#include <pcg_random.hpp>
 #include <atomic>
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <thread>
 #include <algorithm>
 
@@ -41,7 +47,19 @@ Deck constructed(const Bundle& b,int hero,pcg32& rng) {
     if(!b.valid(hero,deck)) throw std::runtime_error("cannot construct legal deck");
     return deck;
 }
-int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={},Coverage* coverage=nullptr,bool draft=false) {
+// Keep the observable columns independent of the binary snapshot layout. Each
+// view already includes its own legal moves and has no room clock or token.
+void traceStep(const State& s,const Bundle& b,int side,const Command& cmd,const Events& events) {
+    std::ostringstream sequence;
+    for(const auto& e:events)
+        sequence<<int(e.type)<<','<<e.source<<','<<e.target<<','<<e.value<<','<<e.cause.card<<','
+                <<e.cause.origin<<','<<e.cause.id<<','<<e.batch<<'\n';
+    std::cout<<s.seed<<' '<<s.version<<' '<<side<<' '<<int(cmd.kind)<<','<<cmd.source<<','<<cmd.target
+             <<','<<cmd.request<<','<<cmd.instance<<','<<cmd.position<<' '<<s.cursor<<' '<<digest(sequence.str());
+    for(int seat:{0,1}) std::cout<<' '<<digest(project(s,b,seat,events).SerializeAsString());
+    std::cout<<' '<<hash(s)<<'\n';
+}
+int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::string& file={},Coverage* coverage=nullptr,bool draft=false,bool trace=false) {
     const auto& heroes=b.roster.heroes;
     auto hero=[&](uint64_t k){return std::next(heroes.begin(),k%heroes.size())->first;};
     const auto pair=seed?seed-1:0;
@@ -52,8 +70,8 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
         for(int side:{0,1}) decks[side]=constructed(b,sides[side],picker);
     }
     State s=create(b,seed,sides,decks);
-    Record record{seed,sides,decks,b.hash,s.active};
-    const bool audit=coverage || !file.empty();
+    Record record{seed,sides,decks,b.hash,b.roster.version,s.active};
+    const bool audit=coverage || !file.empty() || trace;
     pcg32 rng(seed,72);
     while(s.phase!=Phase::Finished) {
         if(s.version>=1200) throw std::runtime_error("command limit");
@@ -81,9 +99,13 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
                 if(b.roster.cards.contains(card)) coverage->cards.insert(card);
             }
         }
+        Events events;
         const Id played=c.kind==Move::Play?s.players[side].hand.at(c.source).card:0;
         try {
-            if(!apply(s,b,side,c)) throw std::runtime_error("invalid generated command at step "+std::to_string(s.version+1));
+            auto result=step(s,b,side,c);
+            if(!result) throw std::runtime_error("invalid generated command at step "+std::to_string(s.version+1));
+            s=std::move(result->state);
+            if(audit) events=std::move(result->events);
             check(s,b);
         } catch(const std::exception& error) {
             throw std::runtime_error(std::string(error.what())+" move="+std::to_string(int(c.kind))+
@@ -96,7 +118,8 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
             if(coverage) ++coverage->snapshots;
             s=std::move(copy);
         }
-        if(audit) record.append(s,side,c,beam<0?"random":beam==side?"beam":"greedy");
+        if(trace) traceStep(s,b,side,c,events);
+        if(audit) record.append(s,side,c,beam<0?"random":beam==side?"beam":"greedy",events);
     }
     if(!file.empty()) {record.save(file); record=Record::load(file);}
     if(audit) {
@@ -110,10 +133,10 @@ int game(const Bundle& b,const ai::Weights& w,uint64_t seed,int beam,const std::
 }
 }
 int main(int argc,char** argv) try {
-    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs|audit|draft|draft-ai N [workers] [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
+    if(argc<3) throw std::invalid_argument("ember_sim fuzz|pairs|audit|draft|draft-ai N [workers] [firstSeed] | trace N [firstSeed] | record FILE [seed] | replay FILE [step] [snapshot] [bundle-root]");
     std::string mode=argv[1];
     const auto root=contentRoot(mode=="replay" && argc>=6 ? argv[5] : ".");
-    const auto bundle=Bundle::load(root);
+    const auto bundle=loadBundle(root);
     const auto& b=*bundle;
     if(mode=="replay") {
         auto s=Record::load(argv[2]).play(b,argc>=4?std::stoi(argv[3]):-1,true);
@@ -122,6 +145,15 @@ int main(int argc,char** argv) try {
         return 0;
     }
     const auto weights=ai::Weights::load(root/"config/ai.json");
+    if(mode=="trace") {
+        const int count=std::stoi(argv[2]);
+        const uint64_t first=argc>=4?std::stoull(argv[3]):1;
+        if(count<1) throw std::invalid_argument("trace requires a positive game count");
+        std::cout<<"seed step seat command cursor events seat0 seat1 state\n";
+        for(int i=0;i<count;++i) game(b,weights,first+i,-1,{},nullptr,true,true);
+        if(!std::cout.flush()) throw std::runtime_error("trace output failed");
+        return 0;
+    }
     if(mode=="record") {game(b,weights,argc>=4?std::stoull(argv[3]):42,-1,argv[2]);return 0;}
     const bool pairs=mode=="pairs" || mode=="draft-ai";
     const bool draft=mode=="draft" || mode=="draft-ai";

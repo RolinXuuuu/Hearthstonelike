@@ -6,6 +6,7 @@ func _initialize():
     run.call_deferred()
 
 func shot(key):
+    if DisplayServer.get_name()=="headless": return
     await RenderingServer.frame_post_draw
     if root.get_texture().get_image().save_png(dir.path_join(key+".png"))!=OK: quit(1)
 
@@ -34,13 +35,13 @@ func fill(prefix,value):
 
 func pointer(p,kind,pressed=false):
     var e=InputEventMouseMotion.new() if kind=="move" else InputEventMouseButton.new()
-    e.position=p*Vector2(root.size)/Vector2(1600,900)
+    e.position=p
     e.global_position=e.position
     if kind!="move":
         e.button_index=MOUSE_BUTTON_LEFT if kind=="left" else MOUSE_BUTTON_RIGHT
         e.pressed=pressed
     e.button_mask=(MOUSE_BUTTON_MASK_RIGHT if kind=="right" else MOUSE_BUTTON_MASK_LEFT) if pressed else 0
-    root.push_input(e)
+    root.push_input(e,true)
 
 func click(x,y):
     var p=Vector2(x,y)
@@ -60,6 +61,35 @@ func right(x,y):
 func print_title():
     var label=root.find_child("PrintName",true,false)
     return label.text if label else ""
+
+func deck_page():
+    var ids=root.find_children("Library*","Button",true,false).filter(func(b):return b.is_visible_in_tree()).map(func(b):return str(b.name))
+    var notes=labels().filter(func(t):return t.ends_with(" 种") or t.contains("  /  ") or t.begins_with("待调整"))
+    var names=root.find_children("*","LineEdit",true,false).filter(func(f):return f.is_visible_in_tree() and f.placeholder_text=="套牌名称").map(func(f):return f.text)
+    return [ids,notes,names]
+
+func filtered_inspection():
+    fill("套牌名称","翻页草稿")
+    var unfiltered=deck_page()
+    await click(202,129) # Neutral cards only.
+    var first=deck_page()
+    if first[1]==unfiltered[1]: return fail("Filter did not change the card count")
+    await click(681,830)
+    var before=deck_page()
+    if before[0].size()!=10 or before[0]==first[0] or before[2]!=["翻页草稿"]: return fail("Missing second filtered page or unsaved name")
+    if not before[1].has("待调整     29 / 30"): return fail("Lost draft before viewing")
+    var list=root.find_child("DeckList",true,false)
+    var rows=list.find_children("*","Label",true,false).map(func(n):return n.text)
+    await right(145,310)
+    if print_title()=="": return fail("Missing filtered-page inspection")
+    await click(1445,100)
+    if root.find_child("InspectionRoom",true,false) or root.find_child("Inspection",true,false): return fail("Stale inspection layer")
+    if before!=deck_page() or not is_instance_valid(list) or list.find_children("*","Label",true,false).map(func(n):return n.text)!=rows:
+        return fail("Inspection reset the page, filter or unsaved deck")
+    await click(1004,830)
+    if deck_page()!=unfiltered: return fail("Clear filter did not restore the library")
+    print("PASS inspection keeps filtered page, draft name and all 29 cards")
+    return true
 
 func test_mount():
     await right(1148,263)
@@ -149,7 +179,18 @@ func pull(a,b,key):
     await create_timer(.26).timeout
     if root.find_child("LiftedCard",true,false) or root.find_child("DropZone",true,false): return fail("Gesture leaked: "+key)
 
+func bindings():
+    var counts=[0,0,0,0,0,0,0,0]
+    var signals=["pressed","button_down","button_up","mouse_entered","mouse_exited","gui_input","toggled"]
+    for button in root.find_children("*","BaseButton",true,false):
+        counts[0]+=1
+        for n in signals.size():
+            counts[n+1]+=button.get_signal_connection_list(signals[n]).size()
+    print("Home bindings ",counts)
+    return counts
+
 func run():
+    if DisplayServer.get_name()=="headless": root.notify_mouse_entered()
     root.add_child(load("res://Main.tscn").instantiate())
     await create_timer(.77).timeout
     if not await test_mount(): return
@@ -195,6 +236,7 @@ func run():
     await click(1342,299)
     if not await expect("待调整     29 / 30"): return
     if root.find_child("DeckList",true,false).scroll_vertical!=141: return fail("List jumped after removal")
+    if not await filtered_inspection(): return
     await click(1534,125)
     await click(908,481)
     if not await expect("待调整     0 / 30"): return
@@ -256,26 +298,57 @@ func run():
     fill("套牌名称","铸造回环")
     await click(1310,831)
     if not await expect("铸造回环"): return
-    await click(1148,600)
-    for i in 2:
+    var cycles=int(OS.get_environment("WORKSHOP_CYCLES"))
+    var rounds=cycles if cycles else 2
+    await create_timer(.45).timeout
+    var before=bindings()
+    if not before[0] or not before[1]: return fail("No home button bindings found")
+    for i in rounds:
+        if i==0 or cycles: await click(1148,600)
         if not await expect("全部保留"): return
         await create_timer(.75).timeout
         if root.find_child("Award",true,false) or root.find_child("Action0",true,false) or is_instance_valid(bench): return fail("Stale page")
+        var previous=[]
+        if cycles:
+            for button in root.find_children("*","BaseButton",true,false):
+                previous.append(button.get_instance_id())
+            if previous.is_empty(): return fail("No opening buttons")
         await shot("deal%d"%i)
         await click(800,774)
         if not await expect("第 1 回合"): return
         await create_timer(.93).timeout
+        if cycles:
+            for button in root.find_children("*","BaseButton",true,false):
+                previous.append(button.get_instance_id())
         await click(1550,48)
         if not await expect("确认认输？"): return
         await click(907,485)
         if not await expect("落败"): return
         await create_timer(1.15).timeout
         await shot("result%d"%i)
-        await click(960 if i==0 else 645,695)
+        if cycles:
+            for button in root.find_children("*","BaseButton",true,false):
+                previous.append(button.get_instance_id())
+        await click(960 if not cycles and i==0 else 645,695)
+        if cycles:
+            if not await expect("铸造回环"): return
+            await create_timer(.45).timeout
+            for old in previous:
+                if is_instance_id_valid(old): return fail("Retained button after match "+str(i+1))
+            if bindings()!=before: return fail("Changed bindings after match "+str(i+1))
     if not await expect("铸造回环"): return
     await click(1424,55)
     if not await expect("对局记录"): return
-    if labels().count("铸造回环")!=2 or labels().count("落败")!=2: return fail("Unexpected history: "+str(labels()))
+    var page=1
+    var unread=rounds
+    while unread>0:
+        if not await expect("第 %d 页"%page): return
+        var rows=min(8,unread)
+        if labels().count("铸造回环")!=rows or labels().count("落败")!=rows:
+            return fail("Unexpected history: "+str(labels()))
+        unread-=rows
+        page+=1
+        if unread>0: await click(922,836)
     await shot("history")
     print("PASS workshop, collection, model, drag, cancel, code, account, rematch, history")
     root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

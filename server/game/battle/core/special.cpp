@@ -1,32 +1,31 @@
-#include "battle/core/game.hpp"
+#include "battle/core/skills.hpp"
 #include <algorithm>
 #include <set>
 
 namespace ember {
-void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& out) {
-    const auto& e=b.cards.at(k.card).effect;
+void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& out,Native e) {
     auto& p=s.players[k.side];
     auto& foe=s.players[1-k.side];
     auto self=std::ranges::find(p.board,k.source,&Unit::id);
     auto pick=[&](const auto& pool){return pool[s.random(uint32_t(pool.size()))];};
-    if(e=="holy_wrath") {
+    if(e==Native::special_holy_wrath) {
         if(p.lastDraw) out.emplace_back(Damage{{{k.target,b.cards.at(p.lastDraw).cost+s.spellPower(k.side)}}});
-    } else if(e=="faceless") {
+    } else if(e==Native::special_faceless) {
         auto u=s.find(k.target);
         if(self==p.board.end() || !u || u->absent()) return;
         *self=*u; self->id=k.source; self->fresh=true; self->attacks=self->returnTo=0;
         self->ready=bool(self->flags&(Charge|Rush));
-        ev.push_back({"transform",0,k.source,self->card});
-    } else if(e=="devour") {
+        ev.push_back({EventKind::Transform,0,k.source,self->card});
+    } else if(e==Native::special_devour) {
         if(self==p.board.end()) return;
         int attack=0,life=0;
         for(auto& u:p.board) if(!u.absent() && std::abs(&u-&*self)==1) {
-            attack+=s.power(u.id); life+=u.hp;
+            attack+=s.power(b,u.id); life+=u.hp;
         }
         self->attack+=attack; self->maxHp+=life; self->hp+=life;
         for(auto& u:p.board) if(!u.absent() && std::abs(&u-&*self)==1) u.hp=0;
-    } else if(e=="swap_bot" || e=="demon_pair") {
-        const bool swap=e=="swap_bot";
+    } else if(e==Native::special_swap_bot || e==Native::special_demon_pair) {
+        const bool swap=e==Native::special_swap_bot;
         if(swap && self==p.board.end()) return;
         Deck pool;
         for(int i=0;i<int(p.hand.size());++i) {
@@ -39,21 +38,18 @@ void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& ou
             unit.extraFlags=slot.flags; unit.inherited=slot.inherited;
             if(swap) {
                 unit.position=int(self-p.board.begin()); p.hand[i]=p.fresh(k.card);
-                ev.push_back({"return",leader(k.side),k.source,k.card}); p.board.erase(self);
+                ev.push_back({EventKind::Return,leader(k.side),k.source,k.card}); p.board.erase(self);
             } else p.hand.erase(p.hand.begin()+i);
             out.emplace_back(unit);
         }
         if(!swap) out.emplace_back(PileChange{k.side,PileOp::Recruit,"race:DEMON"});
-    } else if(e=="signature") {
-        if(p.signature) return;
-        p.signature=true; p.hand.clear();
-        static const std::array<Deck,4> hands{{
-            {1111365,1111365,1069501,1069501,1069500,1000192},
-            {1069521,1069521,1069522,1000306,1000391,1102745},
-            {1001093,1076297,1076297,1069691,1130721},
-            {1001171,1069625,1069625,1069551,1069629,1000352}}};
+    } else if(e==Native::special_signature) {
+        if(p.mods.has(PlayerMod::UsedOnce,k.card)) return;
+        p.mods.add(PlayerMod::UsedOnce,origin(k),{},{.card=k.card});
+        p.hand.clear();
+        const auto& hands=b.cards.at(k.card).pools;
         for(Id id:pick(hands)) p.hand.push_back(p.fresh(id));
-    } else if(e=="pack") {
+    } else if(e==Native::special_pack) {
         Deck pool,rare;
         for(auto& [id,rule]:b.roster.cards) {
             const auto& c=b.cards.at(id);
@@ -62,7 +58,7 @@ void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& ou
             if(c.rarity=="RARE" || c.rarity=="EPIC" || c.rarity=="LEGENDARY") rare.push_back(id);
         }
         for(int i=0;i<5 && !pool.empty();++i) out.emplace_back(FreePlay{k.side,pick(!i && !rare.empty()?rare:pool)});
-    } else if(e=="tea") {
+    } else if(e==Native::special_tea) {
         std::set<std::string> used;
         Deck chosen;
         for(int n=0;n<3;++n) {
@@ -73,8 +69,8 @@ void special(State& s,const Bundle& b,Skill k,Events& ev,std::vector<Action>& ou
             auto [id,race]=pick(pool); used.insert(race); chosen.push_back(id);
             out.emplace_back(Modify{id,1,1});
         }
-    } else if(e=="grizzly") {
+    } else if(e==Native::special_grizzly) {
         if(self!=p.board.end()) {self->maxHp-=int(foe.hand.size()); self->hp-=int(foe.hand.size());}
-    } else throw std::logic_error("unknown special: "+e);
+    } else throw std::logic_error("invalid special handler");
 }
 }

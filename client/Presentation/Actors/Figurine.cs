@@ -1,3 +1,4 @@
+using Ember.Wire;
 using Godot;
 
 namespace Ember.Presentation;
@@ -38,8 +39,8 @@ internal sealed class Figurine
     public void UpdateFlags(int mask,bool active)=>Flags(active?currentFlags|mask:currentFlags&~mask);
     public void Flags(int flags) {
         currentFlags=flags;
-        Surface.SetShaderParameter("ice",(flags&8)!=0?1f:0f);
-        Surface.SetShaderParameter("ink",(flags&4)!=0?1f:0f);
+        Surface.SetShaderParameter("ice",(flags&(int)UnitFlag.Frozen)!=0?1f:0f);
+        Surface.SetShaderParameter("ink",(flags&(int)UnitFlag.Hidden)!=0?1f:0f);
     }
     public void Reset() {
         foreach(var p in new[]{"ash","ice","flash","ink"})Surface.SetShaderParameter(p,0f);

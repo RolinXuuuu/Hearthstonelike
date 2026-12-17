@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 )
 
@@ -20,8 +24,9 @@ type classDef struct {
 }
 
 type roster struct {
-	heroes map[int]classDef
-	rules  map[int]cardRule
+	version string
+	heroes  map[int]classDef
+	rules   map[int]cardRule
 }
 
 func readRoster(path string) (*roster, error) {
@@ -29,10 +34,15 @@ func readRoster(path string) (*roster, error) {
 		Classes []classDef
 		Cards   []cardRule
 	}
-	if err := readJSON(path, &src); err != nil {
+	data, err := os.ReadFile(path)
+	if err != nil {
 		return nil, err
 	}
-	r := &roster{map[int]classDef{}, map[int]cardRule{}}
+	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	if err := json.Unmarshal(data, &src); err != nil {
+		return nil, err
+	}
+	r := &roster{hex.EncodeToString(digest(string(data))), map[int]classDef{}, map[int]cardRule{}}
 	powers := map[int]bool{}
 	for _, h := range src.Classes {
 		if _, exists := r.heroes[h.ID]; exists || h.ID < 1 || h.Power.ID <= 0 || powers[h.Power.ID] {

@@ -37,7 +37,8 @@ public sealed class CardTrail(CardIndex index, Card root)
 {
     readonly List<Card> waypoints = [root];
     public Card Current => waypoints[^1];
-    public Card? Original => index.Find(Current.Id);
+    public Card? Find(int id) => index.Find(id);
+    public Card? Original => Find(Current.Id);
     public bool CanReturn => waypoints.Count > 1;
     public IEnumerable<CardLink> Links => index.Links(Current.Id);
 

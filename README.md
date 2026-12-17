@@ -1,6 +1,8 @@
 # hearthstonelike
 
-Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go 玩家数据服和 C++23 对战服。卡牌效果由 Lua 5.4.9 和 sol2 3.5.0 编排。双人房、Beam 陪练、模拟器和回放执行同一个 `battle` 静态库。
+Windows 桌面卡牌游戏。Godot 4.8 .NET 客户端提交操作意图，C++23 对战服务为每个房间串行提交局面，Go 数据中心负责账号、资产、准入和战绩。双人房、陪练、模拟器与战报复播调用同一个无会话 [战斗引擎](server/game/battle/engine.hpp)。Lua 5.4.9 脚本通过受限接口编排卡效。
+
+本次契约使用协议 `3`、引擎 `0.4.0` 和快照格式 `4`。切换时同步更新客户端、服务和配置，历史战报须用匹配的引擎和内容复播。规则入口见 [engine.hpp](server/game/battle/engine.hpp)，各端的写入权限与未通过的发布条件见 [验收清单](docs_agent/架构重构计划.md)。
 
 **联机试玩：** 解压 Windows 联机包，双击 `Emberfall.exe`。两人都以游客身份进入，或分别登录不同账号。「好友对战」中一人创建房间，另一人输入六位房间码加入。[联机说明](docs_agent/联机说明.txt)
 
@@ -18,27 +20,37 @@ Windows 桌面卡牌游戏。Godot 4.8 .NET / C# / .NET 10 客户端连接 Go �
 | 制作卡牌、调整技能和预组 | [卡牌源数据](content/source/) · [技能脚本](content/scripts/) · [导出工具](tools/export.py) |
 | 修改消息、运行测试、构建发布 | [协议](protocol/game.proto) · [测试](tests/) · [工具](tools/) · [部署](deploy/) |
 
-[项目目录说明](docs_agent/项目目录说明.md) · [游戏架构设计](docs_agent/游戏架构设计.md) · [技术栈清单](docs_agent/00技术栈清单.md) · [微服务开发计划](docs_agent/微服务开发计划.md)
+[重构计划与验收清单](docs_agent/架构重构计划.md) · [项目目录说明](docs_agent/项目目录说明.md) · [游戏架构设计](docs_agent/游戏架构设计.md) · [技术栈清单](docs_agent/00技术栈清单.md) · [微服务开发计划](docs_agent/微服务开发计划.md)
 
 ## Windows 源码构建
 
-使用 Windows x64、PowerShell 7、VS 2022 C++ 桌面工具（v143 14.44、Windows SDK、CMake 和 Ninja）、CMake 3.25+、Go 1.25+、Git、Python 3.11+、系统 tar 和 curl。在仓库根目录运行：
+完整构建使用 Windows x64、PowerShell 7、VS 2022 C++ 桌面工具（v143 14.44、Windows SDK、CMake 和 Ninja）、CMake 3.25+、Go 1.25+、Git、Python 3.11+、系统 tar 和 curl。下列命令在仓库根目录执行。
 
 ```powershell
 ./tools/bootstrap.ps1
 . ./tools/env.ps1
-python tools/export.py
+python -B -X utf8 tools/export.py --check
 ./tools/build.ps1 -Jobs 4
 dotnet build client/hearthstonelike.csproj --no-restore
 dotnet test tests/client/ClientTests.csproj --no-restore
-& $godot --headless --recovery-mode --path client --import
+& $godot --headless --recovery-mode --single-threaded-scene --path client --import
 ./tools/package.ps1 -Name hearthstonelike-local
 ./tools/package.ps1 -Online -Name Emberfall-online-win-x64
 ```
 
 联机包使用 `Windows Online` 导出预设，把游戏资源和 .NET 运行环境嵌入 `Emberfall.exe`。联机地址和证书配置见 [OnlineServer](client/Network/OnlineServer.cs)。本机包和编辑器仍默认连接本机服务。
 
-`bootstrap.ps1` 将 .NET SDK、Godot 编辑器、Windows 模板和 Luban 放在 `.tools/`。发布和编辑器依赖分别用 `packages.export.lock.json`、`packages.lock.json` 锁定。`build.ps1` 固定 vcpkg 基线和 MSVC 工具集，执行 CTest。首次准备依赖需要网络。重复打包使用不同 `-Name`，避免覆盖正在测试的版本。
+`bootstrap.ps1` 将 .NET SDK、Godot 编辑器和 Windows 模板放在 `.tools/`。发布、编辑器和测试依赖使用锁文件还原。`build.ps1` 运行 CTest 和 Go 测试，在 `out/win/build-stamp.json` 记录实际构建输入。`package.ps1` 通过 [清单工具](tools/release.py) 校验本机包程序、配置和导出版本。两类包均生成 `release.json` 与 `SHA256SUMS`，联机包可单独导出。重复打包使用不同的 `-Name`。
+
+本机 Godot 4.8 Mono 普通无窗口导入在最小 C# 工程也会异常退出。上面使用恢复模式导入，编辑器可能输出热重载计时器诊断。运行游戏、客户端操作、导出包分开验收。
+
+仅验证引擎时需要支持 C++23 的编译器和 CMake，无需 Godot、Lua、网络库或数据库。
+
+```powershell
+cmake -S server/game/battle -B out/battle -DCMAKE_BUILD_TYPE=Release
+cmake --build out/battle --config Release
+ctest --test-dir out/battle -C Release --output-on-failure
+```
 
 原生构建入口是 [server/CMakeLists.txt](server/CMakeLists.txt)，`build.ps1` 自动处理旧构建目录的 CMake 缓存，并测试、编译 Go 服务。源码调试时从仓库根目录开两个终端，分别运行 `./out/win/ember_player.exe` 和 `./out/win/ember_server.exe`，另开 PowerShell，执行 `. ./tools/env.ps1` 后运行 `& $godot --path client`。数据服地址 `http://127.0.0.1:9073`，对战服地址 `ws://127.0.0.1:9071`，指标端点 `http://127.0.0.1:9072/metrics`。开发时读取 `content/`，Windows 游戏包和 Linux 容器直接读取工作目录的 `config/`、`scripts/`。
 
@@ -55,14 +67,15 @@ docker compose -f deploy/compose.yml logs -f game
 docker compose -f deploy/compose.yml --profile monitor down
 ```
 
-第一行启动对战服和依赖的玩家数据服。第二行启动 Prometheus 和 Grafana，面板地址 `http://127.0.0.1:3000`，首次登录修改管理员口令。默认绑定本机，`players` 卷保存账号数据，`exchange` 卷交接入场票和结算，`replays` 卷保存完整对局。可用 `docker cp hearthstonelike-game-1:/game/replays out/archive` 导出。容器以 UID 65534 运行。
+第一行启动两服，第二行启动 Prometheus 和 Grafana，面板地址为 `http://127.0.0.1:3000`。容器以 UID 65534 运行。`players` 卷保存账号，`exchange` 卷交接票据、结果和收据，`outbox` 卷保存本机待发，`replays` 卷保存完整战报。账号房返回 `STORED` 表示本机已持久化。数据中心提交事务后才可查到战绩。补投和异常隔离见 [玩家数据服](docs_agent/玩家数据服.md)。
 
 远程账号服在反向代理启用 HTTPS，转发数据服 `/v1/`。对战服使用 WSS，通过只读挂载提供 PEM 证书链和私钥，再传入 `--cert 路径 --key 路径 --accounts-only 1`；客户端填写配套的 `https://` 和 `wss://` 地址。指标端口仅保留在管理网络。`--threads 4 --ai 2 --turn 75 --grace 90` 控制 IO 线程数、AI 线程数、回合秒数和断线宽限期。
 
 ## 内容生产
 
-1. 在 [卡表源文件](content/source/) 维护 `catalogue.json`、`effects.json`、`classes.json` 和 `tokens.json`。职业、技能、预组和普通卡的收藏限制由导出器校验。
-2. 运行 `python -X utf8 tools/export.py` 生成对战服卡表、共享构筑规则和客户端公开数据。用 `python -X utf8 tools/export.py --check` 检查生成物。
+1. 在 [卡表源文件](content/source/) 维护 `catalogue.json`、`classes.json`、`effects.json`、`tokens.json`。预组使用稳定 ID。每张收藏牌显式声明效果。新增脚本、效果、触发组合或固定产物时同步检查 [机制声明](content/source/abilities.json)。
+   `value` 仅保存数值，`count` 表示次数。固定产物用 `outputs` 及明确的 ID 列表。增加原生实现时同时检查 [脚本和效果注册](server/game/battle/core/native.inc) 及 [触发对照](tests/server/triggers.cpp)，重新构建服务后再加载。
+2. 执行 `python -B -X utf8 tools/export.py` 生成 `content/config/` 下的 `roster.json`、`cards.json`、`rules.json` 及 `client/cards.json`。用 `--check` 确认四份数据无差异。Go 仅加载构筑表。
 3. 在 [Lua 脚本](content/scripts/) 编排卡效。导出时会检查卡效配置和脚本文件，发布前逐张验证正常结算、边界、网络投影和复播。
 4. 原始卡图在 `art/Cards/`，动态裁切见 [CardIllustrations](client/UI/Common/CardIllustrations.cs)。[Three.js 建模工具](tools/foundry/) 生成英雄、职业徽记、桌台、战场和卡框到 `client/Media/Foundry/`。
 5. Blender 源文件在 `art/`，导入模型在 `client/Media/Models/`。图像、音效来源见 [资源清单](client/Media/Licenses/ArtSources.txt)。
@@ -72,14 +85,27 @@ docker compose -f deploy/compose.yml --profile monitor down
 ```powershell
 python -m pip install -r tools/requirements.txt
 ./out/deps/x64-ember/tools/protobuf/protoc.exe -Iprotocol --python_out=out game.proto
-python tests/client/desktop.py $godot --screens
+python -B -X utf8 tools/export.py --coverage | ConvertFrom-Json | Group-Object category | Select-Object Name,Count
+python -B -m unittest discover -s tests/content -v
+python -B -m unittest discover -s tests/architecture -v
+python -B tests/client/desktop.py $godot --headless
+python -B tests/client/meridian.py $godot --scenario reuse --headless
+python -B tests/client/friends.py $godot --headless --lethal
+python -B tests/client/workshop.py $godot --headless
+python -B tests/client/workshop.py $godot --headless --cycles 12
+./tests/client/roster.ps1 -Headless -Animate
 go -C server/player test ./...
-python tests/integration/player.py --local --godot $godot --screens
-python tests/integration/network.py
+python -B tests/integration/player.py --local --godot $godot --headless
+python -B tests/integration/choice_timeout.py
+python -B tests/integration/rules.py
+python -B tests/integration/rules.py --full
+python -B tests/integration/load.py
 python tests/integration/rollout.py
 ./out/win/ember_sim.exe record out/demo.json 465
 ./out/win/ember_sim.exe replay out/demo.json 12 out/step12.bin
 ./out/win/ember_bench.exe --benchmark_out=out/bench.json --benchmark_out_format=json
 ```
 
-`desktop.py` 需要已构建的 Godot 客户端、导入过的资源及 `tools/env.ps1` 提供的 `$godot`。测试启动临时 WebSocket 服务，用固定局面验证鼠标交互和协议命令。`--screens` 将换牌、满手牌、预览、瞄准及选牌截图输出到 `out/`。`network.py` 连接已启动的服务；`rollout.py` 自行创建隔离的临时服务，保留测试内容和战报。负载、AI 配对赛和指标口径见 [游戏架构设计](docs_agent/游戏架构设计.md)。
+桌面测试需要已构建的客户端、导入过的资源及 `tools/env.ps1` 提供的 `$godot`。`--headless` 验证逻辑和输入，实体渲染与帧时需另做实机验收。`desktop.py` 使用固定局面验证输入序列。`player.py`、`rollout.py`、`choice_timeout.py` 和 `load.py` 启动隔离服务。`network.py` 直连已在运行的服务，仅用于明确的测试地址。详细覆盖和验收状态见 [架构重构计划](docs_agent/架构重构计划.md)。
+
+`ember_sim trace 121 1` 输出每步指令、游标、事件、双方视图和状态摘要。用 `python -B tests/integration/rules.py --compare before.txt after.txt` 定位第一处差异。只在有意切换快照结构时加 `--changed-snapshot`，它仍会核对双方合法操作、可见事实和事件顺序。

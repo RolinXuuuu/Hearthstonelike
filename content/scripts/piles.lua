@@ -24,8 +24,9 @@ return {resolve = function(ctx,p)
     elseif kind == 'fill_spells' then
         local count = 10-ctx:hand_size()
         if count > 0 then ctx:pile('tutor','spell',count) end
-    elseif kind == 'add' then ctx:add_card(p.value)
-    elseif kind == 'fill_hand' then for i=1,10-ctx:hand_size() do ctx:add_card(p.value) end
+    elseif kind == 'add' or kind == 'fill_hand' then
+        local card = ctx:outputs('gain')[1]
+        for i=1,kind == 'add' and 1 or 10-ctx:hand_size() do ctx:add_card(card) end
     elseif kind == 'unspent' then if ctx:resource('mana') > 0 then ctx:draw(1) end
     elseif kind == 'shadow' then
         if ctx:resource('hand_shadow') > 0 then ctx:modify_attack(ctx.source,1); ctx:modify_life(ctx.source,1) end

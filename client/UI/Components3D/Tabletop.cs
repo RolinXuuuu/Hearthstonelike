@@ -36,16 +36,18 @@ internal sealed class Tabletop
         preview=Studio.Viewport(root,512,360,2.31f);
         preview.RenderTargetUpdateMode=SubViewport.UpdateMode.Disabled;
     }
+    bool smooth;
     public void QualityLevel(int level) {
         Quality=Math.Clamp(level,0,2);
-        if(GodotObject.IsInstanceValid(World)) {
-            World.Size=Quality switch {0=>new(1280,720),1=>new(1920,1080),_=>new(2240,1260)};
-            World.Msaa3D=Quality==2?Viewport.Msaa.Msaa2X:Viewport.Msaa.Disabled;
-        }
+        if(GodotObject.IsInstanceValid(World))Studio.Quality(World,Quality,smooth);
+    }
+    public void Attach(SubViewport view,bool smoothEdges) {
+        World=view;
+        smooth=smoothEdges;
+        Studio.Quality(view,Quality,smooth);
     }
     public void Open(Control screen,string page) {
-        World=Studio.Viewport(screen,1600,900,9,false);
-        QualityLevel(Quality);
+        Attach(Studio.Viewport(screen,1600,900,9,false),false);
         var art=new TextureRect{ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             Texture=World.GetTexture(),Size=new(1600,900),MouseFilter=Control.MouseFilterEnum.Ignore};
         screen.AddChild(art);

@@ -41,7 +41,7 @@ func TestDeckRevisionUsesStoredSnapshot(t *testing.T) {
 	if err != nil || p.Decks[0].Revision != d.Revision+1 {
 		t.Fatal("revision not advanced", err)
 	}
-	if _, err := s.ticket(a.Token, ticketRequest{DeckID: d.ID, Revision: d.Revision, Op: 3}); err != conflict {
+	if _, err := s.ticket(a.Token, ticketRequest{RosterVersion: s.version, DeckID: d.ID, Revision: d.Revision, Op: 3}); err != conflict {
 		t.Fatal("expected stale ticket rejection", err)
 	}
 	var response struct{ Error string }

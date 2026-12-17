@@ -7,6 +7,7 @@
 namespace ember {
 struct Metrics {
     std::atomic<uint64_t> rejected{}, ai_nodes{}, ai_us{}, ai_pending{}, faults{}, active{}, training{};
+    std::atomic<uint64_t> pendingResults{}, oldestResultSeconds{}, deliveryFailures{}, recoveredSeats{}, quarantinedResults{}, archiveFailures{};
     void recordAction(uint64_t microseconds);
     std::string render() const;
 private:

@@ -5,8 +5,7 @@ namespace Ember.Presentation;
 internal sealed class SoundPlayer
 {
     readonly Dictionary<string,AudioStream> sounds=[];
-    readonly AudioStreamPlayer[] channels=new AudioStreamPlayer[8];
-    readonly bool autoplay;
+    readonly AudioStreamPlayer[] channels;
     int channel;
     ulong lastHover;
     bool muted;
@@ -16,7 +15,8 @@ internal sealed class SoundPlayer
     }
 
     public SoundPlayer(Node root,bool autoplay) {
-        this.autoplay=autoplay;
+        // Headless audio still exercises cue selection, mixing and disposal.
+        channels=autoplay ? [] : new AudioStreamPlayer[8];
         for(int i=0;i<channels.Length;i++) root.AddChild(channels[i]=new AudioStreamPlayer());
         root.TreeExiting+=()=>{Stop();sounds.Clear();};
     }
@@ -29,7 +29,7 @@ internal sealed class SoundPlayer
     }
 
     public void Play(string id,float volume) {
-        if(Muted || autoplay) return;
+        if(Muted || channels.Length==0) return;
         if(id.EndsWith("hover")) {
             var now=Time.GetTicksMsec();
             if(now-lastHover<85) return;

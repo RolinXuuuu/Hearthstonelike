@@ -1,14 +1,16 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Ember.Presentation;
 using Godot;
-using static Ember.UI.UiSkin;
 
 namespace Ember.UI;
 
 internal sealed class BinderyScene
 {
     const float Tilt=.145f;
-    readonly UiSkin ui;
+    readonly UiCanvas ui;
+    readonly CardRenderer renderer;
+    readonly Func<bool> canHover;
     readonly Node3D table;
     readonly Dictionary<string,MeshInstance3D> parts;
     readonly Dictionary<int,(Node3D slot,Vector3 home)> prints=[];
@@ -18,10 +20,11 @@ internal sealed class BinderyScene
     readonly ShaderMaterial[] glass=new ShaderMaterial[8];
     int[] ids=[];
     int direction;
-    public BinderyScene(UiSkin skin,int faction,Action change) {
-        ui=skin;
-        var world=new SubViewport{Name="BinderyView",Size=new(1920,1080),OwnWorld3D=true,
-            GuiDisableInput=true,Msaa3D=Viewport.Msaa.Msaa2X,RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible};
+    public BinderyScene(UiCanvas skin,CardRenderer renderer,Func<bool> canHover,int faction,Action change) {
+        ui=skin;this.renderer=renderer;this.canHover=canHover;
+        var world=new SubViewport{Name="BinderyView",OwnWorld3D=true,
+            GuiDisableInput=true,RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible};
+        ui.Table.Attach(world,true);
         ui.Stage.AddChild(world);
         world.AddChild(new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=9,Position=Vector3.Back*18,Current=true});
         Foundry.Light(world);
@@ -90,7 +93,7 @@ internal sealed class BinderyScene
             var entry=new Node3D{Name=$"Clamp{i}"};table.AddChild(entry);
             var pose=new Vector3(.068f,0,0);
             var target=At(143.5f+i%5*211,317.5f+i/5*292,.24f);
-            var print=ui.DisplayCard(entry,cards[i]);print.Scale=Vector3.One*.755f;
+            var print=renderer.DisplayCard(entry,cards[i]);print.Scale=Vector3.One*.755f;
             var move=entry.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             entry.Position=target+new Vector3(direction*.32f,-.1f,.63f);
             entry.Rotation=pose+new Vector3(-.28f,direction*.94f,.019f);
@@ -111,7 +114,7 @@ internal sealed class BinderyScene
             lift.TweenProperty(slot,"position",basePose+(up?new Vector3(0,.016f,.31f):Vector3.Zero),.17);
             lift.TweenProperty(slot,"rotation",new Vector3(up?Tilt:.068f,up?.07f:0,0),.16);
         }
-        button.MouseEntered+=()=>{if(!ui.Selecting && !ui.ModalOpen)Hover(true);};
+        button.MouseEntered+=()=>{if(canHover())Hover(true);};
         button.MouseExited+=()=>Hover(false);
     }
 }

@@ -27,6 +27,7 @@ __pycache__/
 /replays/
 /player-data/
 /player-exchange/
+/match-outbox/
 /server/player/player
 /server/player/player.exe
 /logs/

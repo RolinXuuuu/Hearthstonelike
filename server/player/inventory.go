@@ -4,9 +4,15 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	bolt "go.etcd.io/bbolt"
 )
+
+type order struct {
+	PlayerID  string      `json:"playerId"`
+	Time      int64       `json:"time"`
+	Cards     map[int]int `json:"cards"`
+	GoldDelta int         `json:"goldDelta"`
+	Balance   int         `json:"balance"`
+}
 
 type purchaseRequest struct {
 	CardID, Target int
@@ -15,7 +21,7 @@ type purchaseRequest struct {
 
 // Target is the desired number owned, so replaying an order never buys another copy.
 func (s *service) purchase(token string, in purchaseRequest) (snapshot, error) {
-	return s.profile(token, func(tx *bolt.Tx, p *player) error {
+	return s.profile(token, func(p *profileDraft) error {
 		added := map[int]int{}
 		if in.AllFree {
 			if in.CardID != 0 || in.Target != 0 {
@@ -47,9 +53,8 @@ func (s *service) purchase(token string, in purchaseRequest) (snapshot, error) {
 			p.Gold -= price * n
 			p.Owned[id] += n
 		}
-		return put(tx.Bucket(orders), []byte(randomID()), map[string]any{
-			"playerId": p.ID, "time": time.Now().Unix(), "cards": added, "goldDelta": p.Gold - before, "balance": p.Gold,
-		})
+		p.order = &order{PlayerID: p.ID, Time: time.Now().Unix(), Cards: added, GoldDelta: p.Gold - before, Balance: p.Gold}
+		return nil
 	})
 }
 
@@ -59,7 +64,7 @@ func (p player) index(id string) int {
 
 func (s *service) saveDeck(token, id string, d deck) (snapshot, error) {
 	d.Name = strings.TrimSpace(d.Name)
-	return s.profile(token, func(_ *bolt.Tx, p *player) error {
+	return s.profile(token, func(p *profileDraft) error {
 		if err := s.validate(d, p.Owned, false); err != nil {
 			return err
 		}
@@ -83,7 +88,7 @@ func (s *service) saveDeck(token, id string, d deck) (snapshot, error) {
 }
 
 func (s *service) deleteDeck(token, id string, revision int) (snapshot, error) {
-	return s.profile(token, func(_ *bolt.Tx, p *player) error {
+	return s.profile(token, func(p *profileDraft) error {
 		i := p.index(id)
 		if i < 0 || p.Decks[i].Revision != revision {
 			return conflict

@@ -1,9 +1,8 @@
-using Ember.UI;
 using Godot;
 
 namespace Ember.Presentation;
 
-internal sealed class EffectPool(UiSkin ui)
+internal sealed class EffectPool(IBattleSurface ui)
 {
     readonly PackedScene template=GD.Load<PackedScene>("res://Presentation/Effects/Primitives/EffectPulse.tscn");
     readonly Stack<EffectPulse> idle=[];
@@ -15,7 +14,7 @@ internal sealed class EffectPool(UiSkin ui)
             pulse=template.Instantiate<EffectPulse>();
             ui.Stage.GetParent().AddChild(pulse);
         }
-        int density=ui.SimpleEffects?4:8+5*ui.Table.Quality;
+        int density=ui.SimpleEffects?4:8+5*ui.Quality;
         pulse.Begin(fx,from,to,launch,density,targets);
         live.Add((pulse,time,launch?fx.Flight:life));
     }

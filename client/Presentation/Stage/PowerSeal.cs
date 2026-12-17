@@ -1,4 +1,3 @@
-using Ember.UI;
 using Godot;
 
 namespace Ember.Presentation;
@@ -8,7 +7,6 @@ internal sealed class PowerSeal
     readonly Node3D socket,pivot,ring;
     readonly MeshInstance3D insignia;
     Node3D? projection;
-    Button? hotspot;
     readonly ShaderMaterial enamel=Foundry.Alloy(),housing=Foundry.Alloy();
     Tween? flip,press;
     bool used,ready;
@@ -24,7 +22,7 @@ internal sealed class PowerSeal
         var back=Part("Interlock");
         pivot=new Node3D{Name="Hinge"};socket.AddChild(pivot);
         back.Reparent(pivot,false);
-        enamel.SetShaderParameter("enamel",UiSkin.Ink.Lerp(UiSkin.Accent(faction),.51f));
+        enamel.SetShaderParameter("enamel",Palette.Ink.Lerp(Palette.Accent(faction),.51f));
         Foundry.Mount(pivot,$"Seal{faction}",enamel);
         insignia=(MeshInstance3D)Part("Insignia");
     }
@@ -32,9 +30,8 @@ internal sealed class PowerSeal
         if(GodotObject.IsInstanceValid(projection)){projection!.Hide();projection.QueueFree();}
         projection=null;
     }
-    public void Ignite(UiSkin ui,bool simple) {
+    public void Ignite(IBattleSurface ui,bool simple) {
         ClearCast();
-        if(GodotObject.IsInstanceValid(hotspot))hotspot!.Hide();
         ui.Sound($"f1_power_{Faction}",-10);
         if(simple)return;
         // Reuse only the raised inlay of the seal, leaving the hinge free to flip underneath.
@@ -89,18 +86,14 @@ internal sealed class PowerSeal
         flip.TweenProperty(pivot,"position:z",.42f,.16).SetEase(Tween.EaseType.Out);
         flip.TweenProperty(pivot,"position:z",0f,.20).SetDelay(.18);
     }
-    public void Bind(Button hit) {
-        hotspot=hit;
-        void Touch(float depth,float light) {
-            if(!ready || used || !GodotObject.IsInstanceValid(socket))return;
-            press?.Kill();press=socket.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-            press.TweenProperty(socket,"position:z",depth,.09);
-            press.TweenProperty(enamel,"shader_parameter/hover",light,.1);
-        }
-        hit.MouseEntered+=()=>Touch(.56f,.87f);
-        hit.MouseExited+=()=>Touch(.43f,.32f);
-        hit.ButtonDown+=()=>Touch(.30f,1.15f);
-        hit.ButtonUp+=()=>Touch(.43f,.32f);
+    public void Touch(Contact contact) {
+        var (depth,light)=contact switch {
+            Contact.Hover=>(.56f,.87f),Contact.Pressed=>(.30f,1.15f),_=>(.43f,.32f)
+        };
+        if(!ready || used || !GodotObject.IsInstanceValid(socket))return;
+        press?.Kill();press=socket.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        press.TweenProperty(socket,"position:z",depth,.09);
+        press.TweenProperty(enamel,"shader_parameter/hover",light,.1);
     }
     public void Remove() {
         ClearCast();

@@ -4,7 +4,7 @@ return {resolve = function(ctx,p)
         elseif ctx.answer == 1 then ctx:hero_attack(4)
         else ctx:armor(8) end
     elseif p.effect == 'growth' then
-        if ctx:at_cap() then ctx:add_card(9009) else ctx:growth(1) end
+        if ctx:at_cap() then ctx:add_card(ctx:outputs('gain')[1]) else ctx:growth(1) end
     elseif p.effect == 'armor_draw' then ctx:armor(p.value); ctx:draw(1)
     elseif p.effect == 'armor' then ctx:armor(p.value)
     elseif p.effect == 'bite' then ctx:armor(p.value); ctx:hero_attack(p.value)

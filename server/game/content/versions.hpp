@@ -1,18 +1,24 @@
 #pragma once
-#include "battle/core/game.hpp"
+#include "content/load.hpp"
+#include <filesystem>
+#include <memory>
 #include <utility>
 #include <boost/asio.hpp>
-#include <atomic>
+#include <mutex>
 
 namespace ember {
 // New rooms take one snapshot. Existing rooms keep their immutable bundle.
 class Versions {
-    std::atomic<std::shared_ptr<const Bundle>> current;
+    mutable std::mutex gate;
+    std::shared_ptr<const PublishedBundle> current;
     boost::asio::steady_timer timer;
     std::filesystem::path pointer, loaded;
     void refresh();
 public:
     Versions(boost::asio::io_context&, const std::filesystem::path&);
-    std::shared_ptr<const Bundle> snapshot() const { return current.load(); }
+    std::shared_ptr<const PublishedBundle> snapshot() const {
+        std::lock_guard lock(gate);
+        return current;
+    }
 };
 }

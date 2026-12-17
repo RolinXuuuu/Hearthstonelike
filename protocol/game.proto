@@ -2,14 +2,97 @@ syntax = "proto3";
 package ember.wire;
 option csharp_namespace = "Ember.Wire";
 
+// Every request uses the same wire contract. Authentication is independent.
+enum ProtocolVersion { PROTOCOL_VERSION_UNKNOWN=0; PROTOCOL_VERSION_CURRENT=3; }
+enum Settlement { NONE_DUE=0; PENDING=1; STORED=2; }
 enum Op { NONE=0; CREATE=1; JOIN=2; BOT=3; RESUME=4; ACT=5; }
 enum Kind { INVALID=0; KEEP=1; PLAY=2; ATTACK=3; POWER=4; END=5; CHOOSE=6; CONCEDE=7; ACTIVATE=8; TRADE=9; }
+// Only the acting seat sees a pending choice. Settling belongs to the room.
+enum ViewPhase {
+  VIEW_PHASE_UNKNOWN=0;
+  VIEW_PHASE_MULLIGAN=1;
+  VIEW_PHASE_MAIN=2;
+  VIEW_PHASE_DISCOVER=3;
+  VIEW_PHASE_OPTION=4;
+  VIEW_PHASE_TARGET=5;
+  VIEW_PHASE_SETTLING=6;
+  VIEW_PHASE_OVER=7;
+}
+// Event order, cause and batch are part of the public animation contract.
+// Values that update the visible board are deltas for presentation only.
+enum EventType {
+  EVENT_TYPE_UNKNOWN=0;
+  EVENT_TYPE_PLAY=1; // Source is the acting leader, target is optional, value is a public card ID.
+  EVENT_TYPE_CAST=2; // Source and target are entities, value is the public ability card ID.
+  EVENT_TYPE_ATTACK=3; // Source is the attacker and target is the defender.
+  EVENT_TYPE_COUNTER=4; // The attempted card ID is public after interception.
+  EVENT_TYPE_SECRET=5; // Only source is public. No identity, target, origin or cause is sent.
+  EVENT_TYPE_REVEAL=6; // Source is the owner, value is the revealed secret ID.
+  EVENT_TYPE_ACTIVATE=7; // Source is a location, value is its card ID.
+  EVENT_TYPE_TRADE=8; // Only the owner receives the traded card ID.
+  EVENT_TYPE_SUMMON=9; // Source is the owner, target is the new entity, value is its card ID.
+  EVENT_TYPE_BUILD=10; // Same payload as summon, for a location.
+  EVENT_TYPE_AWAKEN=11; // Source is the entity, value is its card ID.
+  EVENT_TYPE_TRANSFORM=12; // Target changes form, value is its new card ID.
+  EVENT_TYPE_CONTROL=13; // Source gains the target, value is the card ID.
+  EVENT_TYPE_RETURN=14; // Source recovers target into hand, value is its former public identity.
+  EVENT_TYPE_COLLAPSE=15; // Source is the removed location, value is its card ID.
+  EVENT_TYPE_DEATH=16; // Source is the removed entity, value is its card ID.
+  EVENT_TYPE_EQUIP=17; // Source is the owner, value is a weapon card ID.
+  EVENT_TYPE_UNEQUIP=18; // Source is the owner, value is the lost weapon ID.
+  EVENT_TYPE_HERO=19; // Source is the leader, value is a hero card ID.
+  EVENT_TYPE_NEW_POWER=20; // Source is the leader, value is the new power ID.
+  EVENT_TYPE_BLOCK=21; // Target absorbed a hit.
+  EVENT_TYPE_DAMAGE=22; // Value is the gross hit on target before armor. No client adjudication.
+  EVENT_TYPE_HEAL=23; // Value is effective healing received by target.
+  EVENT_TYPE_ARMOR=24; // Signed change on target. Absorption precedes the related damage.
+  EVENT_TYPE_AURA=25; // Value is the current aura on target.
+  EVENT_TYPE_STATUS_ADD=26; // Value is a UnitFlag bit mask for target.
+  EVENT_TYPE_STATUS_REMOVE=27; // Value is a UnitFlag bit mask for target.
+  EVENT_TYPE_POWER_DELTA=28; // Value is the signed attack change on target.
+  EVENT_TYPE_LIFE_DELTA=29; // Value is the signed health change on target.
+  EVENT_TYPE_LIFE_COST=30; // Source paid value health.
+  EVENT_TYPE_HAND_BUFF=31; // Only the source and amount are public.
+  EVENT_TYPE_CORPSES=32; // Signed resource change on the target leader.
+  EVENT_TYPE_DRAW=33; // Source is the owner. No drawn ID.
+  EVENT_TYPE_BURN=34; // Source is the owner. No hidden ID.
+  EVENT_TYPE_DISCARD=35; // Value is the card revealed on discard.
+  EVENT_TYPE_COPY=36; // Source is the recipient. No private identity.
+  EVENT_TYPE_GENERATE=37; // Source is the recipient. No generated ID.
+  EVENT_TYPE_TURN=38; // Source is the new active leader, value is the turn number.
+}
+// Unit.flags, HandSlot.extra_flags and status event values are bit masks.
+enum UnitFlag {
+  UNIT_FLAG_NONE=0;
+  UNIT_FLAG_GUARD=1;
+  UNIT_FLAG_SHIELD=2;
+  UNIT_FLAG_HIDDEN=4;
+  UNIT_FLAG_FROZEN=8;
+  UNIT_FLAG_MUTED=16;
+  UNIT_FLAG_CHARGE=32;
+  UNIT_FLAG_EPHEMERAL=64;
+  UNIT_FLAG_WINDFURY=128;
+  UNIT_FLAG_REBORN=256;
+  UNIT_FLAG_LIFE_STEAL=512;
+  UNIT_FLAG_SPELL_POWER=1024;
+  UNIT_FLAG_BEAST=2048;
+  UNIT_FLAG_ADJACENT=4096;
+  UNIT_FLAG_ENRAGED=8192;
+  UNIT_FLAG_LOCATION=16384;
+  UNIT_FLAG_RUSH=32768;
+  UNIT_FLAG_IMMUNE=65536;
+  UNIT_FLAG_POISON=131072;
+  UNIT_FLAG_ELUSIVE=262144;
+  UNIT_FLAG_CHILL=524288;
+  UNIT_FLAG_PACIFIST=1048576;
+  UNIT_FLAG_IGNORE_GUARD=2097152;
+}
 message Command {
   Kind kind=1; int32 source=2; int32 target=3; int32 request=4;
   int32 instance=5; int32 position=6;
 }
 message Request {
-  uint32 protocol=1;
+  ProtocolVersion protocol=1;
   Op op=2;
   string room=3;
   string token=4;
@@ -18,7 +101,10 @@ message Request {
   uint64 seq=7;
   int32 version=8;
   Command command=9;
-  string ticket=10; // One-use player service credential, only for V2 CREATE/JOIN/BOT.
+  string ticket=10; // One-use player service credential for account CREATE/JOIN/BOT.
+  bool account=11;
+  string roster_version=12;
+  string catalogue_version=13;
 }
 message Unit {
   int32 id=1; int32 card=2; int32 attack=3; int32 hp=4;
@@ -28,7 +114,7 @@ message Unit {
 }
 message HandSlot {
   int32 card=1; int32 instance=2; int32 cost=3; int32 attack=4; int32 health=5;
-  bool life_cost=6; bool temporary=7; int32 extra_flags=8; int32 inherited=9;
+  bool life_cost=6; bool temporary=7; int32 extra_flags=8; int32 inherited_spell_power=9;
 }
 message Player {
   int32 faction=1; int32 hp=2; int32 mana=3; int32 crystals=4;
@@ -43,13 +129,13 @@ message Player {
   bool immune=31;
 }
 message Event {
-  string type=1; int32 source=2; int32 target=3; int32 value=4;
+  EventType type=1; int32 source=2; int32 target=3; int32 value=4;
   // Public presentation context. Scope identifiers to the current resolution.
   int32 cause_card_id=5; int32 origin_id=6; int32 batch_id=7; int32 cause_id=8;
 }
 message View {
   int32 version=1; int32 turn=2; int32 actor=3; int32 winner=4;
-  string phase=5; repeated Player players=6; repeated Command legal=7;
+  ViewPhase phase=5; repeated Player players=6; repeated Command legal=7;
   repeated Event events=8; int32 remaining_ms=9; int32 skill=10; int32 side=11;
   repeated string option_labels=12;
   int32 active=13;
@@ -61,4 +147,6 @@ message Face {
 message Reply {
   string error=1; string room=2; string token=3; uint64 ack=4;
   string content=5; View view=6; repeated Face faces=7; bool training=8;
+  string roster_version=9; string match_id=10; Settlement settlement=11;
+  string catalogue_version=12;
 }

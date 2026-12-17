@@ -24,6 +24,7 @@ services:
       - "127.0.0.1:9072:9072"
     volumes:
       - replays:/game/replays
+      - outbox:/game/match-outbox
       - exchange:/game/player-exchange
       - ../out/content:/content:ro
     cpus: 4
@@ -49,5 +50,6 @@ volumes:
   players:
   exchange:
   replays:
+  outbox:
   samples:
   grafana:

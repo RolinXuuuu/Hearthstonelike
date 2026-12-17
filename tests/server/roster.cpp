@@ -1,10 +1,10 @@
-#include "battle/content/roster.hpp"
+#include "content/load.hpp"
 #include <gtest/gtest.h>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
 TEST(Roster, SharedConstructionContract) {
-    auto r=ember::Roster::load("content/config/roster.json");
+    auto r=ember::loadRoster("content/config/roster.json");
     ASSERT_EQ(r.heroes.size(),11);
     ASSERT_EQ(r.cards.size(),673);
     for(const auto& [id,h]:r.heroes) {

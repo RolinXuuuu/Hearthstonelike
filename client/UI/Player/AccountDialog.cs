@@ -1,13 +1,13 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Godot;
-using static Ember.UI.UiSkin;
 
 namespace Ember.UI;
 
-internal sealed class AccountDialog(UiSkin ui)
+internal sealed class AccountDialog(UiCanvas ui,UiDialogs dialogs)
 {
     public void SignIn(Action<string,string,bool,Label> submit,bool register=false,string name="") {
-        var frame=ui.Dialog(register?"创建账号":"账号登录",604,register?535:452);
+        var frame=dialogs.Dialog(register?"创建账号":"账号登录",604,register?535:452);
         var user=ui.Field(name,"账号  ·  3 至 16 个字符",70,109,464,58,16,frame);
         var pass=ui.Field("","密码  ·  至少 8 个字符",70,185,464,58,128,frame);
         pass.Secret=true;
@@ -35,10 +35,10 @@ internal sealed class AccountDialog(UiSkin ui)
     }
 
     public void Show(Profile p,Action refresh,Action logout) {
-        var frame=ui.Dialog("玩家档案",594,387);
-        ui.Text(p.Username,40,92,514,60,29,Ivory,frame,face:ui.bold);
+        var frame=dialogs.Dialog("玩家档案",594,387);
+        ui.Text(p.Username,40,92,514,60,29,Ivory,frame,face:ui.Fonts.Bold);
         ui.Text($"{p.Gold} 金币      ·      {p.Owned.Count} 种卡牌      ·      {p.Decks.Count} 套牌",40,158,514,50,21,Gold,frame);
-        ui.Btn("同步存档",62,247,223,68,()=>{ui.CloseModal();refresh();},true,22,frame,"rotate-ccw");
-        ui.Btn("退出账号",309,247,223,68,()=>{ui.CloseModal();logout();},false,22,frame,"arrow-left");
+        ui.Btn("同步存档",62,247,223,68,()=>{dialogs.CloseModal();refresh();},true,22,frame,"rotate-ccw");
+        ui.Btn("退出账号",309,247,223,68,()=>{dialogs.CloseModal();logout();},false,22,frame,"arrow-left");
     }
 }

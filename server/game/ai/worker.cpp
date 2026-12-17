@@ -1,5 +1,5 @@
 #include "worker.hpp"
-#include "battle/content/paths.hpp"
+#include "content/paths.hpp"
 
 namespace ember::ai {
 Worker::Worker(int threads, Metrics& stats)
@@ -19,7 +19,7 @@ void Worker::submit(Observation obs, std::shared_ptr<const Bundle> bundle,
         metrics.ai_nodes+=result.nodes;
         --metrics.ai_pending;
         // Only the room strand may inspect or change live game state.
-        boost::asio::post(owner,[done,result,error,v=obs.sample.version]{done(v,result.command,error);});
+        boost::asio::post(owner,[done,result,error,v=obs.sample().version]{done(v,result.command,error);});
     });
 }
 }

@@ -9,11 +9,20 @@ if($Online) {
 if($Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]+$') {throw 'Invalid release name'}
 $dest="$root/out/$Name"
 if((Test-Path $dest) -or (Test-Path "$dest.zip")) {throw 'Release already exists. Choose a new -Name.'}
+$releaseOptions=@()
+if($Online){$releaseOptions+='--online'}
+python -B -X utf8 tools/export.py --check
+if($LASTEXITCODE){throw 'Stale generated content'}
+$sourceId=python -B -X utf8 tools/release.py identity
+if($LASTEXITCODE){throw 'Cannot identify release inputs'}
+python -B -X utf8 tools/release.py check @releaseOptions
+if($LASTEXITCODE){throw 'Release inputs differ from the last successful build'}
+
 function Export-Game($preset,$output,$artifacts) {
     New-Item (Split-Path $output) -ItemType Directory -Force | Out-Null
     $start=Get-Date
     $editor=$godot.Replace('_console.exe','.exe')
-    $p=Start-Process $editor -WindowStyle Hidden -PassThru -ArgumentList "--headless --recovery-mode --path client --export-release `"$preset`" ../$output" -RedirectStandardOutput out/export.log -RedirectStandardError out/export.err
+    $p=Start-Process $editor -WindowStyle Hidden -PassThru -ArgumentList "--headless --recovery-mode --single-threaded-scene --path client --export-release `"$preset`" ../$output" -RedirectStandardOutput out/export.log -RedirectStandardError out/export.err
     if(!$p.WaitForExit(240000)) {throw 'Godot export timed out. Check out/export.log and out/export.err.'}
     if($p.ExitCode) {throw 'Godot export failed; see out/export.err'}
     foreach($artifact in $artifacts) {
@@ -21,6 +30,8 @@ function Export-Game($preset,$output,$artifacts) {
     }
 }
 function Complete-Package {
+    python -B -X utf8 tools/release.py package --expect $sourceId --dest $dest @releaseOptions
+    if($LASTEXITCODE){throw 'Cannot package stale binaries, desktop export or rules'}
     New-Item -Type Directory "$dest/licenses" | Out-Null
     Copy-Item .tools/godot-*.txt,.tools/dotnet/ThirdPartyNotices.txt "$dest/licenses"
     Copy-Item client/Media/Licenses/*.txt "$dest/licenses"
@@ -61,6 +72,8 @@ if($Online) {
 }
 if(!$SkipExport) {
     Export-Game 'Windows Desktop' 'out/game/hearthstonelike.exe' @('out/game/hearthstonelike.pck','out/game/data_hearthstonelike_windows_x86_64/hearthstonelike.dll')
+    python -B -X utf8 tools/release.py export --expect $sourceId
+    if($LASTEXITCODE){throw 'Cannot verify the desktop export'}
 }
 New-Item -Type Directory "$dest/config" | Out-Null
 Copy-Item out/game/hearthstonelike.exe,out/game/hearthstonelike.pck,out/game/data_hearthstonelike_windows_x86_64 $dest -Recurse

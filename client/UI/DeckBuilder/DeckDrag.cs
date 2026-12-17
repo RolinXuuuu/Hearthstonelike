@@ -1,6 +1,6 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Godot;
-using static Ember.UI.UiSkin;
 using V=Godot.Vector2;
 
 namespace Ember.UI;
@@ -9,7 +9,11 @@ namespace Ember.UI;
 internal sealed partial class DeckDrag : Node
 {
     static readonly Rect2 Ledger=new(1137,166,445,615),Folio=new(29,166,1062,604);
-    UiSkin ui=null!;
+    UiCanvas ui=null!;
+    UiPages pages=null!;
+    UiDialogs dialogs=null!;
+    CardRenderer prints=null!;
+    CardInspector inspector=null!;
     Button? origin;
     V start;
     Card card=null!;
@@ -21,8 +25,8 @@ internal sealed partial class DeckDrag : Node
     Label hint=null!;
     Rect2 target;
 
-    public static DeckDrag Attach(UiSkin ui,Control parent) {
-        var drag=new DeckDrag{ui=ui,Name="DeckDrag"};
+    public static DeckDrag Attach(UiCanvas ui,UiPages pages,UiDialogs dialogs,CardRenderer prints,CardInspector inspector,Control parent) {
+        var drag=new DeckDrag{ui=ui,pages=pages,dialogs=dialogs,prints=prints,inspector=inspector,Name="DeckDrag"};
         parent.AddChild(drag);
         drag.GetWindow().FocusExited+=drag.Cancel;
         drag.SetProcessInput(false);
@@ -34,7 +38,7 @@ internal sealed partial class DeckDrag : Node
     }
     public void Bind(Button button,Card item,bool remove,Func<string?> check,Action apply) {
         button.GuiInput+=input=>{
-            if(input is not InputEventMouseButton{ButtonIndex:MouseButton.Left,Pressed:true} down || ui.ModalOpen)return;
+            if(input is not InputEventMouseButton{ButtonIndex:MouseButton.Left,Pressed:true} down || dialogs.ModalOpen)return;
             Cancel();
             origin=button;start=button.GetGlobalTransform()*down.Position;
             card=item;removing=remove;commit=apply;error=check();target=remove?Folio:Ledger;
@@ -42,7 +46,7 @@ internal sealed partial class DeckDrag : Node
         };
     }
     void Lift() {
-        ui.HidePreview();ui.Selecting=true;ui.Sound("tab_in",-18);
+        inspector.HidePreview();pages.Selecting=true;ui.Sound("tab_in",-18);
         origin!.Modulate=new Color(.55f,.53f,.5f);
         Color tint=error!=null?Coral:removing?Gold:Jade;
         zone=ui.Group(target.Position.X,target.Position.Y,target.Size.X,target.Size.Y);
@@ -52,9 +56,9 @@ internal sealed partial class DeckDrag : Node
         style.SetBorderWidthAll(3);style.SetCornerRadiusAll(8);border.AddThemeStyleboxOverride("panel",style);
         ghost=ui.Group(0,0,219,288);ghost.ZIndex=49;ghost.Name="LiftedCard";
         ui.Shadow(27,30,170,238,ghost,glow:tint,blur:16);
-        engraving=ui.Emboss(ghost,card,card.Faction,true).model;
+        engraving=prints.Emboss(ghost,card,card.Faction,true).model;
         ui.Plate(-38,278,295,42,Ink,ghost,9,3,false,tint);
-        hint=ui.Text(error??(removing?"移出套牌":"加入套牌"),-36,278,291,42,19,tint,ghost,face:ui.bold,outline:2);
+        hint=ui.Text(error??(removing?"移出套牌":"加入套牌"),-36,278,291,42,19,tint,ghost,face:ui.Fonts.Bold,outline:2);
     }
     void Move(V point) {
         if(ghost==null)Lift();
@@ -71,13 +75,13 @@ internal sealed partial class DeckDrag : Node
         if(IsInstanceValid(origin))origin.Modulate=Colors.White;
         if(ghost!=null) {
             ghost.Hide();ghost.QueueFree();zone!.Hide();zone.QueueFree();ghost=zone=null;
-            ui.Selecting=false;
+            pages.Selecting=false;
         }
         origin=null;commit=null;
     }
     public override void _Input(InputEvent e) {
         if(origin==null)return;
-        if(ui.ModalOpen || !origin.IsVisibleInTree()){Cancel();return;}
+        if(dialogs.ModalOpen || !origin.IsVisibleInTree()){Cancel();return;}
         if(e is InputEventKey{Keycode:Key.Escape,Pressed:true} or InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true}) {
             Cancel();GetViewport().SetInputAsHandled();return;
         }

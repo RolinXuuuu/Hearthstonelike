@@ -3,7 +3,7 @@ WORKDIR /src/server/player
 COPY server/player/go.mod server/player/go.sum ./
 RUN go mod download
 COPY server/player/*.go ./
-COPY content/config/*.json /src/content/config/
+COPY content/config/roster.json /src/content/config/
 COPY tests/content/decks.json /src/tests/content/
 RUN go test ./... && CGO_ENABLED=0 go build -trimpath -o /ember_player . && mkdir /player-data /player-exchange
 FROM scratch AS player
@@ -11,7 +11,7 @@ WORKDIR /game
 COPY --from=player-build /ember_player .
 COPY --from=player-build --chown=65534:65534 /player-data/ ./player-data/
 COPY --from=player-build --chown=65534:65534 /player-exchange/ ./player-exchange/
-COPY content/config/*.json ./config/
+COPY content/config/roster.json ./config/
 USER 65534:65534
 EXPOSE 9073
 ENTRYPOINT ["./ember_player", "--listen", "0.0.0.0:9073"]
@@ -37,6 +37,7 @@ COPY --from=build /build/ember_server .
 COPY content/config/*.json ./config/
 COPY content/scripts ./scripts
 COPY --from=build --chown=65534:65534 /replays/ ./replays/
+COPY --from=build --chown=65534:65534 /replays/ ./match-outbox/
 COPY --from=build --chown=65534:65534 /replays/ ./player-exchange/
 USER 65534:65534
 EXPOSE 9071 9072

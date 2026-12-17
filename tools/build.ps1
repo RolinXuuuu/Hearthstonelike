@@ -32,16 +32,22 @@ cmake -S server -B out/win -G Ninja -DCMAKE_BUILD_TYPE=Release -DVCPKG_APPLOCAL_
     '-DVCPKG_HOST_TRIPLET=x64-ember' "-DVCPKG_INSTALLED_DIR=$root/out/deps" @extra
 if($LASTEXITCODE) { throw 'Configuration failed' }
 if(!$ConfigureOnly) {
+    python -B -X utf8 tools/export.py --check
+    if($LASTEXITCODE) {throw 'Stale content. Run tools/export.py and review the changes first.'}
+    $sourceId=python -B -X utf8 tools/release.py identity
+    if($LASTEXITCODE) {throw 'Cannot identify release inputs'}
     $flags=@()
     if($Clean) { $flags+='--clean-first' }
     cmake --build out/win -j $Jobs @flags
     if($LASTEXITCODE) { throw 'Build failed' }
     $deps=& "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe" -C out/win -t deps
-    if(!($deps -match 'battle[\\/]core[\\/]game\.hpp')) {throw 'Ninja did not track game.hpp. Check the localized /showIncludes prefix.'}
+    if(!($deps -match 'battle[\\/]engine\.hpp')) {throw 'Ninja did not track engine.hpp. Check the localized /showIncludes prefix.'}
     ctest --test-dir out/win --output-on-failure
     if($LASTEXITCODE) { throw 'Tests failed' }
     go -C server/player test ./...
     if($LASTEXITCODE) { throw 'Player tests failed' }
     go -C server/player build -trimpath -o ../../out/win/ember_player.exe .
     if($LASTEXITCODE) { throw 'Player build failed' }
+    python -B -X utf8 tools/release.py build --expect $sourceId
+    if($LASTEXITCODE) {throw 'Cannot verify the completed build'}
 }

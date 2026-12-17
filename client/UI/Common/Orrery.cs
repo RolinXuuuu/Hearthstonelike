@@ -1,43 +1,17 @@
+using static Ember.Presentation.Palette;
+using static Ember.UI.CardRenderer;
 using Ember.Model;
 using Ember.Presentation;
 using Godot;
-using static Ember.UI.UiSkin;
 using V=Godot.Vector2;
 
 namespace Ember.UI;
 
-internal sealed partial class UiSkin
-{
-    public void BindInspection(Control item,Func<Card> resolve,Action? dismiss=null) {
-        item.GuiInput+=e=>{
-            if(e is not InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true} ||
-               Selecting || ModalOpen || !item.IsVisibleInTree())return;
-            item.AcceptEvent();dismiss?.Invoke();Examine(resolve());
-        };
-    }
-    public void CloseInspection() {if(modal?.Name=="InspectionRoom")CloseModal();}
-    public void Examine(Card card) {
-        if(ModalOpen || Selecting || !Stage.IsVisibleInTree() || Catalogue.BuiltIn.Index.Find(card.Id)==null)return;
-        HidePreview();
-        modal=RectAt(0,0,1600,900,new Color("080911d8"));
-        modal.Name="InspectionRoom";modal.ZIndex=65;modal.MouseFilter=Control.MouseFilterEnum.Stop;
-        var viewer=Put(new Orrery(),0,0,1600,900,modal);
-        viewer.Open(this,card);
-        Sound("modalwindow_swoosh_enter",-16);
-    }
-    public Node3D TwoSided(Node3D holder,Card card) {
-        var spindle=new Node3D{Name="Spindle"};holder.AddChild(spindle);
-        var print=DisplayCard(spindle,card);print.Position=new(0,0,.052f);
-        var reverse=MountCard(spindle,null,card.Faction,null);
-        reverse.Rotation=new(0,Mathf.Pi,0);reverse.Position=new(0,0,-.052f);
-        return spindle;
-    }
-    public static string CardRole(Card card)=>Role(card);
-}
-
 internal sealed partial class Orrery : Control
 {
-    UiSkin ui=null!;
+    UiCanvas ui=null!;
+    CardRenderer prints=null!;
+    Action close=null!;
     CardTrail trail=null!;
     Node3D desk=null!,platen=null!,spindle=null!,iris=null!,scaleRing=null!,bezel=null!;
     Control? captions;
@@ -46,11 +20,12 @@ internal sealed partial class Orrery : Control
     float step,turn;
     int page;
 
-    public void Open(UiSkin skin,Card card) {
+    public void Open(UiCanvas skin,CardRenderer renderer,Card card,CardIndex index,Action dismiss) {
         Name="Orrery";MouseFilter=MouseFilterEnum.Stop;PivotOffset=Size*.5f;
-        ui=skin;trail=new(Catalogue.BuiltIn.Index,card);
-        var view=new SubViewport{Name="OrreryView",Size=new(1920,1080),TransparentBg=true,OwnWorld3D=true,
-            GuiDisableInput=true,Msaa3D=Viewport.Msaa.Msaa2X,RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible};
+        ui=skin;prints=renderer;close=dismiss;trail=new(index,card);
+        var view=new SubViewport{Name="OrreryView",TransparentBg=true,OwnWorld3D=true,
+            GuiDisableInput=true,RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible};
+        Studio.Quality(view,ui.Table.Quality,true);
         AddChild(view);
         view.AddChild(new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=9,Position=Vector3.Back*17,Current=true});
         Foundry.Light(view);
@@ -59,7 +34,7 @@ internal sealed partial class Orrery : Control
         iris=Part("Iris");scaleRing=Part("Register");bezel=Part("Aperture");
         ui.Put(new TextureRect{Texture=view.GetTexture(),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             MouseFilter=MouseFilterEnum.Ignore},0,0,1600,900,this);
-        var key=ui.Tool("x","关闭",1418,73,54,ui.CloseModal,this);key.Name="ClosePrint";
+        var key=ui.Tool("x","关闭",1418,73,54,close,this);key.Name="ClosePrint";
         void Bind(string part,string icon,string tip,int x,Action move) {
             var knob=Part(part);var surface=Foundry.Alloy();((MeshInstance3D)knob).MaterialOverride=surface;
             var hit=ui.Hit(x-34,764,68,68,()=>{move();ui.Sound("select",-17);},this);
@@ -95,10 +70,10 @@ internal sealed partial class Orrery : Control
         ui.Sound("nextpage",-17);
     }
     public override void _Input(InputEvent input) {
-        if(!IsVisibleInTree() || !ui.ModalOpen)return;
+        if(!IsVisibleInTree() || IsQueuedForDeletion())return;
         if(input is InputEventMouseButton{ButtonIndex:MouseButton.Right,Pressed:true}) {
             GetViewport().SetInputAsHandled();
-            if(trail.Back())ShowPrint();else ui.CloseModal();
+            if(trail.Back())ShowPrint();else close();
         }
     }
     public override void _Process(double delta) {
@@ -116,7 +91,7 @@ internal sealed partial class Orrery : Control
         start=null;rotation=new(.14f,-.73f);aim=V.Zero;step+=Mathf.Tau/7;page=0;
         if(IsInstanceValid(platen)){platen.Hide();platen.QueueFree();}
         platen=new Node3D{Name=$"Plate{trail.Current.Id}"};desk.AddChild(platen);
-        spindle=ui.TwoSided(platen,trail.Current);spindle.Scale=Vector3.One*1.64f;
+        spindle=prints.TwoSided(platen,trail.Current);spindle.Scale=Vector3.One*1.64f;
         _Process(0);
         Engrave();
     }
@@ -163,7 +138,7 @@ internal sealed partial class Orrery : Control
         var proofs=new Node3D{Name="Proofs"};platen.AddChild(proofs);
         var card=trail.Current;
         Label Line(string text,int y,int w,int h,int size,Color hue,string name,Font? font=null) {
-            font??=ui.bold;
+            font??=ui.Fonts.Bold;
             while(size>13 && font.GetStringSize(text,fontSize:size).X>w-4)size--;
             var line=ui.Text(text,1180-w*.5f,y,w,h,size,hue,captions,face:font,outline:2);
             line.Name=name;return line;
@@ -178,42 +153,42 @@ internal sealed partial class Orrery : Control
         var changes=Changes(card,trail.Original);
         int height=changes==""?125:92;
         string text=card.Text.Length>0?card.Text:CardRole(card);
-        var (copy,size)=ui.RuleLines(text,26,455,height-5);
-        var rule=ui.Text(copy,949,267,462,height,size,Ivory,captions,face:ui.bold,outline:2);
+        var (copy,size)=prints.RuleLines(text,26,455,height-5);
+        var rule=ui.Text(copy,949,267,462,height,size,Ivory,captions,face:ui.Fonts.Bold,outline:2);
         rule.Name="PrintRules";rule.AutowrapMode=TextServer.AutowrapMode.Arbitrary;rule.AddThemeConstantOverride("line_spacing",0);
         if(changes!="")Line(changes,363,470,33,19,Jade,"PrintChanges");
-        if(!string.IsNullOrWhiteSpace(card.Artist))Line(card.Artist,799,494,39,18,Dim,"Artist",ui.digits);
+        if(!string.IsNullOrWhiteSpace(card.Artist))Line(card.Artist,799,494,39,18,Dim,"Artist",ui.Fonts.Digits);
         var links=trail.Links.ToArray();
         if(links.Length==0) {
-            Line("卡牌原画",495,396,44,24,Gold,"RailTitle",ui.titleFont);
-            if(ui.Illustrations.Get(card.Id) is {} art) {
+            Line("卡牌原画",495,396,44,24,Gold,"RailTitle",ui.Fonts.Title);
+            if(ui.Assets.Illustrations.Get(card.Id) is {} art) {
                 float w=200f*art.GetWidth()/art.GetHeight();
                 ui.Plate(1180-w/2,564,w,200,Ink,captions,15,4,false,Brass,$"Art/{card.Id}");
                 foreach(var s in new[]{-1,1}) {
                     float x=1180+s*(w*.25f+127);
                     ui.Icon(s<0?"sparkles":"layers",x-15,621,30,captions,Gold);
-                    ui.Text(s<0?Provenance(card):CardRole(card),x-51,665,102,34,19,Dim,captions,face:ui.bold);
+                    ui.Text(s<0?Provenance(card):CardRole(card),x-51,665,102,34,19,Dim,captions,face:ui.Fonts.Bold);
                 }
             } else Line("缺少原画",640,330,50,23,Dim,"MissingArt");
             return;
         }
         const int slots=4;
         int pages=(links.Length+slots-1)/slots;
-        Line(pages==1?"关联卡牌":$"关联卡牌    {page+1} / {pages}",495,365,44,24,Gold,"RailTitle",ui.titleFont);
+        Line(pages==1?"关联卡牌":$"关联卡牌    {page+1} / {pages}",495,365,44,24,Gold,"RailTitle",ui.Fonts.Title);
         if(pages>1)foreach(int dir in new[]{-1,1}) {
             var turnKey=ui.Tool(dir<0?"chevron-left":"chevron-right",dir<0?"上一页":"下一页",1158+dir*181,492,44,
                 ()=>{page+=dir;Engrave();},captions);
-            Disable(turnKey,page+dir<0 || page+dir>=pages);
+            UiCanvas.Disable(turnKey,page+dir<0 || page+dir>=pages);
         }
         var visible=links.Skip(page*slots).Take(slots).ToArray();
         for(int i=0;i<visible.Length;i++) {
-            var link=visible[i];var other=Catalogue.BuiltIn.Index.Find(link.Card)!;
+            var link=visible[i];var other=trail.Find(link.Card)!;
             float x=1180+(i-(visible.Length-1)*.5f)*(visible.Length==4?121:146);
             var slot=new Node3D{Name=$"Proof{other.Id}",Position=new((x-800)*.01f,-2.24f,.1f)};
             proofs.AddChild(slot);
-            var print=ui.DisplayCard(slot,other);float scale=visible.Length==4?.46f:.504f;
+            var print=prints.DisplayCard(slot,other);float scale=visible.Length==4?.46f:.504f;
             print.Scale=Vector3.One*scale;
-            ui.Text(Relation(link.Kind),x-57,550,114,31,18,link.Kind=="source"?Aqua:Gold,captions,face:ui.bold,outline:2);
+            ui.Text(Relation(link.Kind),x-57,550,114,31,18,link.Kind=="source"?Aqua:Gold,captions,face:ui.Fonts.Bold,outline:2);
             var button=ui.Hit(x-58,587,116,178,()=>{if(trail.Follow(other.Id)){ui.Sound("nextpage",-15);ShowPrint();}},captions);
             button.Name=$"Follow{other.Id}";button.TooltipText=other.Name;
             Tween? lift=null;

@@ -4,6 +4,7 @@ func _initialize():
     run.call_deferred()
 
 func screenshot(name):
+    if DisplayServer.get_name()=="headless": return
     await RenderingServer.frame_post_draw
     var path = OS.get_environment("BATTLE_SHOTS").path_join(name + ".png")
     if root.get_texture().get_image().save_png(path) != OK:
@@ -16,13 +17,13 @@ func fail(message):
 
 func pointer(at, kind, held=false):
     var e = InputEventMouseMotion.new() if kind == "move" else InputEventMouseButton.new()
-    e.position = at * Vector2(root.size) / Vector2(1600,900)
+    e.position = at
     e.global_position = e.position
     if kind != "move":
         e.button_index = MOUSE_BUTTON_RIGHT if kind == "right" else MOUSE_BUTTON_LEFT
         e.pressed = held
     e.button_mask = (MOUSE_BUTTON_MASK_RIGHT if kind == "right" else MOUSE_BUTTON_MASK_LEFT) if held else 0
-    root.push_input(e)
+    root.push_input(e,true)
 
 func drag(start, end):
     pointer(start, "move")
@@ -265,7 +266,47 @@ func positions(stage):
     xs.sort()
     return xs
 
+func widget_ids():
+    var ids={}
+    for button in root.find_children("*","Button",true,false):
+        var key=String(button.name)
+        if button.is_visible_in_tree() and (key.begins_with("Hand") or key.begins_with("Unit")):
+            if ids.has(key): return {}
+            ids[key]=button.get_instance_id()
+    return ids
+
+func reuse():
+    var original=widget_ids()
+    if original.size()!=16 or original.get("Hand200")==original.get("Hand201"):
+        return fail("Missing or shared initial controls")
+    for i in 180:
+        if root.find_children("*","Label",true,false).any(func(label):return label.text=="对手暂时离线"): break
+        await create_timer(.02).timeout
+    if not root.find_children("*","Label",true,false).any(func(label):return label.text=="对手暂时离线"):
+        return fail("Missing connection update")
+    if original!=widget_ids(): return fail("A connection update rebuilt the table")
+    var last=original
+    for i in range(1,6):
+        click(Vector2(1468,398))
+        for j in 120:
+            if root.find_children("*","Label",true,false).any(func(label):return label.text=="第 %d 回合"%(12+i*2)): break
+            await create_timer(.025).timeout
+        await process_frame
+        var now=widget_ids()
+        if now.is_empty(): return fail("Duplicate controls")
+        if i<5 and now.get("Hand201")!=original["Hand201"]: return fail("Reassigned a surviving card")
+        if i==1 and (now.has("Hand200") or now.size()!=15 or now.get("Unit11")!=original.get("Unit11")):
+            return fail("Failed to reuse stable entities")
+        if i==2 and (not now.has("Unit11") or now["Unit11"]==last.get("Unit11")): return fail("Stale transformed print")
+        if i==3 and (now.has("Unit11") or not now.has("Unit31")): return fail("Rebirth reused the previous identity")
+        if i==4 and (now.has("Unit31") or not now.has("Hand303")): return fail("Card did not return to hand")
+        if i==5 and (now.size()!=15 or now.get("Hand201")==last.get("Hand201")): return fail("Recovery missed full sync")
+        last=now
+    print("PASS reuse, connection, duplicate cards, transform, rebirth, bounce and recovery")
+    quit(0)
+
 func placement(stage):
+    var surviving=widget_ids().get("Hand302")
     var first = Vector2(690,814)
     var slot = Vector2(800,498)
     var victim = Vector2(329,300)
@@ -305,6 +346,7 @@ func placement(stage):
     click(victim)
     await create_timer(.85).timeout
     if positions(stage) != [486,643,800,957,1114]: return fail("Targeted summon did not occupy chosen position")
+    if not surviving or widget_ids().get("Hand302")!=surviving: return fail("Replaced second card after index shift")
     click(Vector2(793,814))
     pointer(Vector2(1250,510), "move")
     await create_timer(.28).timeout
@@ -337,11 +379,11 @@ func journal(stage):
     if not await examine(1,"secret"): return fail("Hidden identity reached action rail")
     await screenshot("hidden")
     var wheel=InputEventMouseButton.new()
-    wheel.position=Vector2(83,280)*Vector2(root.size)/Vector2(1600,900)
+    wheel.position=Vector2(83,280)
     wheel.global_position=wheel.position
     wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN
     wheel.pressed=true
-    root.push_input(wheel)
+    root.push_input(wheel,true)
     await create_timer(.29).timeout
     if guide.position.y>=top-.2: return fail("No wheel travel")
     click(Vector2(83,650))
@@ -500,11 +542,13 @@ func wind(stage):
     await screenshot("escapement")
     # The PNG write can consume the next frame's entire time budget.
     await process_frame
-    await RenderingServer.frame_post_draw
+    if DisplayServer.get_name()=="headless": await process_frame
+    else: await RenderingServer.frame_post_draw
     click(at)
     if light.get_shader_parameter("phase")!=0.: return fail("Key did not retrigger")
     await create_timer(.1).timeout
-    await RenderingServer.frame_post_draw
+    if DisplayServer.get_name()=="headless": await process_frame
+    else: await RenderingServer.frame_post_draw
     if light.get_shader_parameter("phase")<=0. or light.get_shader_parameter("phase")>.24: return fail("Failed to restart")
     pointer(outside,"move")
     await create_timer(1.2).timeout
@@ -727,6 +771,7 @@ func transmute(stage,simple):
     root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 
 func run():
+    if DisplayServer.get_name()=="headless": root.notify_mouse_entered()
     if OS.get_environment("BATTLE_TEST")=="simple":
         var config=ConfigFile.new()
         config.set_value("display","simple_fx",true)
@@ -743,6 +788,7 @@ func run():
     if stage != null and OS.get_environment("BATTLE_TEST") == "powers": return await powers(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "mana": return await mana(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "spell": return await spell()
+    if stage != null and OS.get_environment("BATTLE_TEST") == "reuse": return await reuse()
     if stage != null and OS.get_environment("BATTLE_TEST") == "placement": return await placement(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "melee": return await melee(stage)
     if stage != null and OS.get_environment("BATTLE_TEST") == "journal": return await journal(stage)

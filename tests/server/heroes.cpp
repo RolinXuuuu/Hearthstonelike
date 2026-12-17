@@ -1,5 +1,7 @@
-#include "battle/core/game.hpp"
-#include "battle/content/paths.hpp"
+#include "driver.hpp"
+#include "content/load.hpp"
+#include "content/paths.hpp"
+#include "replay/snapshot.hpp"
 #include "projection/projection.hpp"
 #include "replay/record.hpp"
 #include <gtest/gtest.h>
@@ -8,7 +10,7 @@
 using namespace ember;
 namespace {
 const Bundle& live() {
-    static auto data=Bundle::load(contentRoot());
+    static auto data=loadBundle(contentRoot());
     return *data;
 }
 State mainPhase(int hero) {
@@ -32,10 +34,11 @@ TEST(Heroes, EveryOrderedOpening) {
         auto decks=b.presets(left,right);
         auto s=create(b,seed,{left,right},decks);
         int first=s.active, second=1-first;
-        Record log{seed,{left,right},decks,b.hash,first};
+        Record log{seed,{left,right},decks,b.hash,b.roster.version,first};
         auto step=[&](int side,Command c) {
-            ASSERT_TRUE(apply(s,b,side,c));
-            log.append(s,side,c,"test");
+            Events events;
+            ASSERT_TRUE(apply(s,b,side,c,&events));
+            log.append(s,side,c,"test",events);
             check(s,b);
         };
         for(int i:{0,1}) {
@@ -49,7 +52,7 @@ TEST(Heroes, EveryOrderedOpening) {
         step(first,{Move::Keep,7});
         EXPECT_EQ(s.players[first].hand.size(),4);
         ASSERT_EQ(s.players[second].hand.size(),5);
-        EXPECT_EQ(s.players[second].hand.back().card,bonusMana);
+        EXPECT_EQ(s.players[second].hand.back().card,b.bonusMana);
         step(first,{Move::End});
         EXPECT_EQ(s.players[second].mana,1);
         step(second,{Move::End});
@@ -91,7 +94,7 @@ TEST(Heroes, CostsTargetsLimitsAndRefresh) {
         case 4: ASSERT_EQ(p.board.size(),1); EXPECT_EQ(p.board.front().card,9001); EXPECT_FALSE(p.board.front().ready); break;
         case 5: EXPECT_EQ(p.hp,28); break;
         case 6: EXPECT_EQ(p.weaponAttack,1); EXPECT_EQ(p.durability,2); break;
-        case 7: EXPECT_EQ(availableTotems(p).size(),3); break;
+        case 7: EXPECT_EQ(p.availableTotems(b.power(hero)).size(),3); break;
         case 8: EXPECT_EQ(p.hp,24); EXPECT_EQ(p.hand.size(),hand+1); break;
         case 9: EXPECT_EQ(p.armor,1); EXPECT_EQ(p.bonusAttack,1); break;
         case 10: EXPECT_EQ(p.bonusAttack,1); break;
@@ -121,11 +124,11 @@ TEST(Heroes, TargetsAndSummonLimits) {
         EXPECT_FALSE(canPower(s));
         if(hero==7) {
             p.board.clear();
-            for(auto id:basicTotems) p.board.push_back({s.nextId++,id,1,1,1});
+            for(auto id:b.power(hero).summons) p.board.push_back({s.nextId++,id,1,1,1});
             EXPECT_FALSE(canPower(s));
             p.board.pop_back();
             ASSERT_TRUE(apply(s,b,s.active,{Move::Power}));
-            EXPECT_EQ(p.board.back().card,basicTotems.back());
+            EXPECT_EQ(p.board.back().card,b.power(hero).summons.back());
         }
     }
     for(int hero:{2,5}) {

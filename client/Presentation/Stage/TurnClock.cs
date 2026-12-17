@@ -1,4 +1,3 @@
-using Ember.UI;
 using Godot;
 using View=Ember.Wire.View;
 
@@ -31,7 +30,7 @@ internal sealed class TurnClock
         bool done=enabled && v.Legal.Count==1;
         glow=done?.37f:enabled?.12f:0;
         key.SetShaderParameter("enamel",new Color(done?"227553":enabled?"bc4119":"29303b"));
-        light.SetShaderParameter("enamel",done?UiSkin.Jade:enabled?UiSkin.Aqua:UiSkin.Brass);
+        light.SetShaderParameter("enamel",done?Palette.Jade:enabled?Palette.Aqua:Palette.Brass);
         light.SetShaderParameter("hover",done?1f:0f);
         press?.Kill();press=null;
         key.SetShaderParameter("hover",glow);
@@ -60,21 +59,18 @@ internal sealed class TurnClock
         dial.SetShaderParameter("enamel",new Color(danger?"8b210f":"16323b"));
     }
 
-    public void Bind(Button hit,Label label) {
-        void Push(float depth,float tilt,float shine,float offset) {
-            if(!enabled || !GodotObject.IsInstanceValid(plunger))return;
-            press?.Kill();
-            press=plunger.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-            press.TweenProperty(plunger,"position:z",depth,.085);
-            press.TweenProperty(plunger,"position:y",-offset*.01f,.085);
-            press.TweenProperty(plunger,"rotation:x",tilt,.085);
-            press.TweenProperty(key,"shader_parameter/hover",shine,.085);
-            press.TweenProperty(label,"position:y",offset,.085);
-        }
-        hit.MouseEntered+=()=>Push(.09f,-.06f,.68f,-1);
-        hit.MouseExited+=()=>Push(0,0,glow,0);
-        hit.ButtonDown+=()=>Push(-.092f,.065f,.08f,3);
-        hit.ButtonUp+=()=>Push(0,0,glow,0);
+    public Tween? Touch(Contact contact) {
+        var (depth,tilt,shine,offset)=contact switch {
+            Contact.Hover=>(.09f,-.06f,.68f,-1),Contact.Pressed=>(-.092f,.065f,.08f,3),_=>(0f,0f,glow,0)
+        };
+        if(!enabled || !GodotObject.IsInstanceValid(plunger))return null;
+        press?.Kill();
+        press=plunger.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        press.TweenProperty(plunger,"position:z",depth,.085);
+        press.TweenProperty(plunger,"position:y",-offset*.01f,.085);
+        press.TweenProperty(plunger,"rotation:x",tilt,.085);
+        press.TweenProperty(key,"shader_parameter/hover",shine,.085);
+        return press;
     }
 
     public void Remove() {

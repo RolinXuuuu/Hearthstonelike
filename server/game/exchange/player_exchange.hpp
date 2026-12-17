@@ -1,33 +1,18 @@
 #pragma once
-#include "battle/core/game.hpp"
-#include <utility>
-#include <boost/asio/any_io_executor.hpp>
-#include <boost/asio/thread_pool.hpp>
-#include <functional>
+#include "match_gateway.hpp"
+#include "outbox.hpp"
 
 namespace ember {
-struct EntryTicket {
-    std::string player, deckName;
-    int faction{};
-    Deck cards;
-};
-
-struct MatchResult {
-    std::array<std::string,2> players, decks;
-    std::array<int,2> factions;
-    int winner, turns;
-    std::string reason;
-};
-
-class PlayerExchange {
-    struct Delivery;
+class PlayerExchange final:public MatchGateway {
     const std::filesystem::path folder;
-    boost::asio::thread_pool writer{1};
-    void enqueue(Delivery);
+    Outbox outbox;
+    boost::asio::thread_pool readers{2};
+    std::optional<EntryTicket> take(const std::string& token,int op,const std::string& room) const;
 public:
-    explicit PlayerExchange(const std::filesystem::path& path):folder(path) {}
-    std::optional<EntryTicket> redeem(const std::string& token, int op, const std::string& room) const;
-    void publish(const MatchResult&, boost::asio::any_io_executor owner, std::function<void()> done);
-    void shutdown() { writer.join(); }
+    PlayerExchange(const std::filesystem::path& path,const std::filesystem::path& spool,Metrics& stats)
+        :folder(path),outbox(spool,path,stats) {}
+    void redeem(std::string token,int op,std::string room,boost::asio::any_io_executor owner,Admission) override;
+    void publish(const MatchResult&,boost::asio::any_io_executor owner,std::function<void()> done) override;
+    void shutdown() {readers.join();outbox.shutdown();}
 };
 }

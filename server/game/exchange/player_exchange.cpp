@@ -1,11 +1,9 @@
 #include "player_exchange.hpp"
-#include "app/entropy.hpp"
+#include "support/digest.hpp"
 #include <boost/asio/post.hpp>
-#include <boost/asio/steady_timer.hpp>
 #include <chrono>
 #include <fstream>
 #include <nlohmann/json.hpp>
-#include <spdlog/spdlog.h>
 
 namespace ember {
 namespace fs=std::filesystem;
@@ -15,18 +13,17 @@ int64_t nowSeconds() {
     return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 }
 
-void writeResult(const fs::path& dir, const std::string& id, const std::string& data) {
-    fs::create_directories(dir);
-    const auto tmp=dir/(id+".tmp");
-    std::ofstream out(tmp,std::ios::binary);
-    out.exceptions(std::ios::badbit|std::ios::failbit);
-    out<<data;
-    out.close();
-    fs::rename(tmp,dir/(id+".json"));
-}
 }
 
-std::optional<EntryTicket> PlayerExchange::redeem(const std::string& token, int op, const std::string& room) const {
+void PlayerExchange::redeem(std::string token,int op,std::string room,boost::asio::any_io_executor owner,Admission done) {
+    boost::asio::post(readers,[this,token=std::move(token),op,room=std::move(room),
+                               owner=std::move(owner),done=std::move(done)]() mutable {
+        auto entry=take(token,op,room);
+        boost::asio::post(owner,[done=std::move(done),entry=std::move(entry)]() mutable {done(std::move(entry));});
+    });
+}
+
+std::optional<EntryTicket> PlayerExchange::take(const std::string& token, int op, const std::string& room) const {
     if(token.size()!=64) return std::nullopt;
     const auto name=digest(token);
     const auto dir=folder/"tickets";
@@ -41,6 +38,7 @@ std::optional<EntryTicket> PlayerExchange::redeem(const std::string& token, int 
             return std::nullopt;
         const auto& snapshot=ticket.at("deck");
         EntryTicket entry;
+        entry.rosterVersion=ticket.value("rosterVersion","");
         ticket.at("player").get_to(entry.player);
         if(entry.player.size()!=64) return std::nullopt;
         snapshot.at("name").get_to(entry.deckName);
@@ -53,33 +51,13 @@ std::optional<EntryTicket> PlayerExchange::redeem(const std::string& token, int 
     }
 }
 
-struct PlayerExchange::Delivery {
-    std::string id, data;
-    boost::asio::any_io_executor owner;
-    std::function<void()> done;
-};
-
 void PlayerExchange::publish(const MatchResult& result, boost::asio::any_io_executor owner, std::function<void()> done) {
-    const auto id=digest(std::to_string(entropy())+":"+std::to_string(entropy()));
-    nlohmann::json data={{"id",id},{"players",result.players},{"decks",result.decks},{"factions",result.factions},
-        {"winner",result.winner},{"turns",result.turns},{"finished",nowSeconds()},{"reason",result.reason}};
-    enqueue({id,data.dump(),std::move(owner),std::move(done)});
-}
-
-// Reuse the exact payload on retry. Only a published .json may unlock the final view.
-void PlayerExchange::enqueue(Delivery delivery) {
-    boost::asio::post(writer,[this,pending=std::move(delivery)]() mutable {
-        try {
-            writeResult(folder/"results",pending.id,pending.data);
-        } catch(const std::exception& e) {
-            spdlog::error("pending match {}: {}",pending.id,e.what());
-            auto retry=std::make_shared<boost::asio::steady_timer>(pending.owner,std::chrono::seconds(2));
-            retry->async_wait([this,retry,pending=std::move(pending)](auto ec) mutable {
-                if(!ec) enqueue(std::move(pending));
-            });
-            return;
-        }
-        boost::asio::post(pending.owner,std::move(pending.done));
+    const auto finished=nowSeconds();
+    nlohmann::json data={{"id",result.id},{"players",result.players},{"decks",result.decks},{"factions",result.factions},
+        {"winner",result.winner},{"turns",result.turns},{"finished",finished},{"reason",result.reason},
+        {"content",result.content},{"rosterVersion",result.rosterVersion}};
+    outbox.enqueue(result.id,data.dump(),finished,[owner=std::move(owner),done=std::move(done)]() mutable {
+        boost::asio::post(owner,std::move(done));
     });
 }
 }

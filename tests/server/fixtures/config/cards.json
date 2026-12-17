@@ -347,9 +347,14 @@
     "trigger": "play",
     "script": "transform",
     "target": "unit",
-    "value": 9001,
+    "value": 0,
     "count": 1,
-    "art": "mist3"
+    "art": "mist3",
+    "outputs": {
+      "transform": [
+        9001
+      ]
+    }
   },
   {
     "id": 10023,
@@ -411,9 +416,14 @@
     "trigger": "death",
     "script": "spawn",
     "target": "none",
-    "value": 9001,
+    "value": 0,
     "count": 1,
-    "art": "sun1"
+    "art": "sun1",
+    "outputs": {
+      "summon": [
+        9001
+      ]
+    }
   },
   {
     "id": 10027,
@@ -475,9 +485,14 @@
     "trigger": "enter",
     "script": "spawn",
     "target": "none",
-    "value": 9001,
+    "value": 0,
     "count": 2,
-    "art": "sun5"
+    "art": "sun5",
+    "outputs": {
+      "summon": [
+        9001
+      ]
+    }
   },
   {
     "id": 10031,
@@ -907,9 +922,14 @@
     "trigger": "play",
     "script": "mist",
     "target": "foeUnit",
-    "value": 9001,
+    "value": 0,
     "count": 1,
-    "art": "tide2"
+    "art": "tide2",
+    "outputs": {
+      "transform": [
+        9001
+      ]
+    }
   },
   {
     "id": 10058,

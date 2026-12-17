@@ -1,6 +1,6 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Godot;
-using static Ember.UI.UiSkin;
 
 namespace Ember.UI;
 
@@ -14,17 +14,17 @@ internal static class CardFilters
     public static string Race(string key)=>Races.FirstOrDefault(v=>v.key==key).text??"随从";
     public static string? School(string key)=>Schools.FirstOrDefault(v=>v.key==key).text;
 
-    public static void Show(UiSkin ui,CardQuery initial,Func<CardQuery,int> count,Action<CardQuery> apply) {
-        var frame=ui.Dialog("筛选卡牌",1140,656);
+    public static void Show(UiCanvas ui,UiDialogs dialogs,CardQuery initial,Func<CardQuery,int> count,Action<CardQuery> apply) {
+        var frame=dialogs.Dialog("筛选卡牌",1140,656);
         var value=initial;
         var rows=new List<Action>();
-        var hits=ui.Text("",375,552,337,59,21,Gold,frame,face:ui.bold);
+        var hits=ui.Text("",375,552,337,59,21,Gold,frame,face:ui.Fonts.Bold);
         void Update() {
             foreach(var paint in rows)paint();
             hits.Text=$"找到 {count(value)} 种卡牌";
         }
         void Line(string label,int y,Func<string> selected,Action<string> select,params (string key,string text)[] choices) {
-            ui.Text(label,39,y,100,50,20,Dim,frame,face:ui.bold);
+            ui.Text(label,39,y,100,50,20,Dim,frame,face:ui.Fonts.Bold);
             foreach(var (item,i) in choices.Prepend((key:"",text:"全部")).Select((pair,i)=>(pair,i))) {
                 int col=i%9,row=i/9;
                 var b=ui.Hit(151+col*104,y+row*64,96,50,()=>{
@@ -33,7 +33,7 @@ internal static class CardFilters
                 b.Name="Pick"+label+(item.key==""?"Any":item.key);
                 ui.Plate(0,0,96,50,Ink,b,8,2,false,Brass);
                 var active=ui.Plate(0,0,96,50,new Color("17605e"),b,8,3,false,Gold,lit:true);
-                var text=ui.Text(item.text,0,0,96,50,19,Ivory,b,face:ui.bold,outline:2);
+                var text=ui.Text(item.text,0,0,96,50,19,Ivory,b,face:ui.Fonts.Bold,outline:2);
                 rows.Add(()=>{active.Visible=selected()==item.key;text.Modulate=active.Visible?Gold:Ivory;});
                 b.MouseEntered+=()=>b.Modulate=new Color(1.2f,1.2f,1.2f);
                 b.MouseExited+=()=>b.Modulate=Colors.White;
@@ -46,7 +46,7 @@ internal static class CardFilters
         Line("种族",319,()=>value.Race,k=>value=value with{Race=k},Races);
         Line("派系",451,()=>value.School,k=>value=value with{School=k},Schools);
         ui.Btn("重置",72,545,246,66,()=>{value=new(Group:initial.Group,Text:initial.Text);Update();},false,21,frame,"rotate-ccw");
-        ui.Btn("查看卡牌",777,545,285,66,()=>{ui.CloseModal();apply(value);},true,22,frame,"check");
+        ui.Btn("查看卡牌",777,545,285,66,()=>{dialogs.CloseModal();apply(value);},true,22,frame,"check");
         Update();
     }
 }

@@ -27,7 +27,7 @@ TEST(Special, EveryGiftIsPrivateTemporaryAndClassSpecific) {
     EXPECT_EQ(gifts,11);
 }
 TEST(Special, RewindOnlyOnceAndKeepChosenBonus) {
-    Table t; t.me.beastLast=true; ASSERT_TRUE(t.play(1131356));
+    Table t; t.me.plays.entries={{1000067}}; t.me.plays.advance(); ASSERT_TRUE(t.play(1131356));
     ASSERT_TRUE(t.s.prompt()); EXPECT_EQ(t.s.prompt()->labels.size(),3);
     ASSERT_TRUE(answer(t,t.s.prompt()->options[0])); EXPECT_TRUE(t.me.hand.empty());
     ASSERT_TRUE(answer(t,2)); ASSERT_TRUE(t.s.prompt());
@@ -40,7 +40,7 @@ TEST(Special, TradeChecksInstanceAndDrawsBeforeInsertion) {
         Table t; t.me.deck={9001}; t.me.hand={t.me.fresh(id)};
         EXPECT_FALSE(t.act({Move::Trade,0,0,0,2}));
         ASSERT_TRUE(t.act({Move::Trade,0,0,0,1}));
-        EXPECT_EQ(t.me.mana,9); EXPECT_EQ(t.me.played,0); EXPECT_EQ(t.me.deck,Deck{id});
+        EXPECT_EQ(t.me.mana,9); EXPECT_EQ(t.me.played(),0); EXPECT_EQ(t.me.deck,Deck{id});
         EXPECT_EQ(t.me.hand[0].card,9001); EXPECT_FALSE(t.act({Move::Trade,0,0,0,1}));
     }
 }
@@ -55,7 +55,7 @@ TEST(Special, WeaponDeathsWindfuryAndReplacement) {
 }
 TEST(Special, WeaponAttackAndDamageRestrictions) {
     Table t; t.me.armor=8; ASSERT_TRUE(t.play(1129222)); EXPECT_FALSE(t.act({Move::Attack,1,2}));
-    EXPECT_EQ(t.s.power(1),8); ASSERT_TRUE(t.act({Move::Attack,1,t.add(t.foe)})); EXPECT_TRUE(t.foe.board.empty());
+    EXPECT_EQ(t.s.power(t.b,1),8); ASSERT_TRUE(t.act({Move::Attack,1,t.add(t.foe)})); EXPECT_TRUE(t.foe.board.empty());
     Table z; ASSERT_TRUE(z.play(1116718)); z.one(Damage{{{1,12}}}); EXPECT_EQ(z.me.hp,30); EXPECT_EQ(z.me.durability,3);
     Table w; ASSERT_TRUE(w.play(1000810)); ASSERT_TRUE(w.act({Move::Attack,1,w.add(w.foe)}));
     EXPECT_EQ(w.me.durability,1); EXPECT_EQ(w.me.weaponAttack,6);
@@ -66,9 +66,9 @@ TEST(Special, HeroCardAndSkillTaxPersist) {
     EXPECT_EQ(t.me.armor,5); EXPECT_EQ(t.me.weapon,9305); EXPECT_EQ(t.me.durability,8);
     EXPECT_EQ(project(t.s,t.b,0,{}).players(0).power_id(),9306);
     ASSERT_TRUE(t.act({Move::Power})); ASSERT_EQ(t.me.board.size(),1); EXPECT_EQ(t.me.board.front().card,9308);
-    Table z(5); ASSERT_TRUE(z.play(1001368)); z.me.powerTax=2;
+    Table z(5); ASSERT_TRUE(z.play(1001368)); z.me.mods.add(PlayerMod::PowerTax,{1,1120433,2},{},{2});
     EXPECT_EQ(project(z.s,z.b,1,{}).players(0).power_cost(),4);
-    ASSERT_TRUE(z.act({Move::Power,0,2})); EXPECT_EQ(z.foe.hp,28); EXPECT_EQ(z.me.powerTax,0);
+    ASSERT_TRUE(z.act({Move::Power,0,2})); EXPECT_EQ(z.foe.hp,28); EXPECT_EQ(z.me.mods.sum(PlayerMod::PowerTax),0);
 }
 TEST(Special, TrapsRecheckTargetsAndDistinguishSummons) {
     Table t; t.foe.secrets={1000232,1086235,1000195};
@@ -128,7 +128,7 @@ TEST(Special, CorpseTutorDrawsSpendersNotGeneratorsOrDiscounts) {
 }
 TEST(Special, LifePaymentAndInheritedSpellDamage) {
     Table t(11); auto id=t.add(t.me,1130593); t.one(Damage{{{id,99}}}); ASSERT_EQ(t.me.hand.size(),1);
-    int n=t.s.cost(t.b,0,0); t.me.mana=0; t.me.hp=n; Command cmd{Move::Play,0,0,0,t.me.hand[0].instance};
+    int n=t.s.price(t.b,0,0).amount; t.me.mana=0; t.me.hp=n; Command cmd{Move::Play,0,0,0,t.me.hand[0].instance};
     EXPECT_FALSE(t.act(cmd)); t.me.hp=n+1; ASSERT_TRUE(t.act(cmd)); EXPECT_EQ(t.me.hp,1);
     Table z; ASSERT_TRUE(z.play(1113180)); EXPECT_EQ(z.s.spellPower(0),2);
     z.one(Damage{{{z.me.board[0].id,99}}}); z.one(Draw{0}); ASSERT_EQ(z.me.hand.size(),1);
@@ -138,19 +138,19 @@ TEST(Special, ForcedAttackAndTemporaryAuras) {
     Table t; auto enemy=t.add(t.foe,9001); ASSERT_TRUE(t.play(1127474,enemy)); EXPECT_FALSE(t.s.find(enemy));
     Table z; auto id=z.add(z.me,9001); z.add(z.me,1109166); auto target=z.add(z.foe);
     ASSERT_TRUE(z.play(1130586)); ASSERT_TRUE(z.act({Move::Attack,id,target})); ASSERT_TRUE(z.s.find(id));
-    EXPECT_EQ(z.s.find(id)->hp,2); EXPECT_EQ(z.s.power(id),3);
+    EXPECT_EQ(z.s.find(id)->hp,2); EXPECT_EQ(z.s.power(z.b,id),3);
     Table w; w.add(w.me,1000009); w.add(w.me,1000237); w.me.faction=5;
     ASSERT_TRUE(w.act({Move::Power,0,2})); EXPECT_EQ(w.foe.hp,26);
 }
 TEST(Special, DuelRunsPastFortyEightStrikesButStopsAtTheOriginalInstance) {
     Table t; auto defender=t.add(t.foe,1102228);
     auto& victim=t.foe.board[0]; victim.attack=0; victim.hp=victim.maxHp=80; victim.flags|=Shield;
-    ASSERT_TRUE(t.play(1127474,defender)); EXPECT_EQ(t.count("attack"),81);
+    ASSERT_TRUE(t.play(1127474,defender)); EXPECT_EQ(t.count(EventKind::Attack),81);
     ASSERT_EQ(t.foe.board.size(),1); EXPECT_NE(t.foe.board.front().id,defender);
     EXPECT_EQ(t.foe.board.front().hp,1); EXPECT_FALSE(t.foe.board.front().flags&Reborn);
     EXPECT_TRUE(t.s.queue.empty()); EXPECT_EQ(t.me.board[0].hp,10);
     Table z; auto counter=z.add(z.foe); ASSERT_TRUE(z.play(1127474,counter));
-    EXPECT_TRUE(z.me.board.empty()); EXPECT_EQ(z.count("attack"),3); EXPECT_EQ(z.s.find(counter)->hp,2);
+    EXPECT_TRUE(z.me.board.empty()); EXPECT_EQ(z.count(EventKind::Attack),3); EXPECT_EQ(z.s.find(counter)->hp,2);
 }
 TEST(Special, ResumedEffectsUseTheSameMagicModifiersAsDirectCasts) {
     Table t; t.add(t.me,1000009); t.add(t.me,1069655);
@@ -163,7 +163,7 @@ TEST(Special, ResumedEffectsUseTheSameMagicModifiersAsDirectCasts) {
     ASSERT_TRUE(z.play(1000920)); ASSERT_TRUE(answer(z,2)); ASSERT_TRUE(answer(z,2));
     EXPECT_EQ(z.foe.hp,23); // The minion's heal is inverted but not doubled.
     z.me.hp=29; ASSERT_TRUE(z.play(1127471)); EXPECT_EQ(z.me.hp,5);
-    EXPECT_FALSE(z.me.healed); EXPECT_EQ(z.count("heal"),0);
+    EXPECT_FALSE(z.me.healed); EXPECT_EQ(z.count(EventKind::Heal),0);
 }
 TEST(Special, DormantUnitCannotBeTargetedOrCleared) {
     Table t; ASSERT_TRUE(t.play(1127593)); const auto id=t.me.board[0].id;
@@ -182,12 +182,12 @@ TEST(Special, DormantSlotsAndImmuneHeroesStayOutOfFollowupChoices) {
     EXPECT_FALSE(t.s.find(asleep)->flags&Frozen); EXPECT_TRUE(t.s.find(aura)->flags&Frozen);
     ASSERT_TRUE(t.play(1117723)); ASSERT_TRUE(answer(t,2)); ASSERT_TRUE(t.s.prompt());
     EXPECT_EQ(t.s.prompt()->options,Deck{aura}); ASSERT_TRUE(answer(t,aura));
-    EXPECT_FALSE(t.foe.invulnerable()); EXPECT_EQ(t.s.find(asleep)->sleep,2);
+    EXPECT_FALSE(t.foe.invulnerable(t.b)); EXPECT_EQ(t.s.find(asleep)->sleep,2);
 }
 TEST(Special, DormantOnlyBoardDoesNotConsumeSecretsOrReduceGiantCost) {
     Table t; ASSERT_TRUE(t.play(1127593)); t.foe.secrets={1126890,1001091};
     ASSERT_TRUE(t.play(1000710)); EXPECT_EQ(t.foe.secrets.size(),2);
-    t.me.hand={t.me.fresh(1000211)}; EXPECT_EQ(t.s.cost(t.b,0,0),10);
+    t.me.hand={t.me.fresh(1000211)}; EXPECT_EQ(t.s.price(t.b,0,0).amount,10);
     t.me.bonusAttack=1; ASSERT_TRUE(t.act({Move::Attack,1,2}));
     EXPECT_EQ(t.foe.secrets.size(),2); EXPECT_EQ(t.foe.hp,26);
     t.add(t.me,9001); ASSERT_TRUE(t.play(1000710)); EXPECT_EQ(t.foe.secrets,Deck{1001091});

@@ -1,7 +1,6 @@
 using Ember.Model;
 using Ember.Precheck;
 using Ember.Presentation;
-using Ember.UI;
 using Ember.Wire;
 using Godot;
 using static Godot.GodotObject;
@@ -11,7 +10,13 @@ using View=Ember.Wire.View;
 
 namespace Ember.Controls;
 
-internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
+internal interface ISelectionSurface : IBattleSurface
+{
+    bool Selecting {get;set;}
+    void HidePreview();
+}
+
+internal sealed class BattleInput(ISelectionSurface ui, Dictionary<int,Button> targets,
                                   Func<bool> ready, Action<Cmd> submit,BattleStage3D stage)
 {
     List<Cmd>? focus;
@@ -48,7 +53,9 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
         ui.Sound("tab_in",-16);
         selectedSource=source;source.Modulate=new Color(1.27f,1.23f,1.08f);
         if(card is { Kind:"unit" or "location" } && row!=null) {
-            placement=new PlacementGuide(ui,stage,targets,row.Select(u=>u.Id),card,instance);
+            placement=new PlacementGuide(ui,stage,(id,x)=>{
+                if(targets.TryGetValue(id,out var bar) && IsInstanceValid(bar))bar.Position=new(x-65,bar.Position.Y);
+            },row.Select(u=>u.Id),card,instance);
             source.Modulate=new Color(.6f,.6f,.6f,.48f);
         } else if(moves[0].Target!=0)Highlight(moves);
     }
@@ -89,7 +96,7 @@ internal sealed class BattleInput(UiSkin ui, Dictionary<int,Button> targets,
         ui.Sound("select",-17);
     }
     public void Entity(int id,Button b,View v){
-        if(v.Phase=="target") {
+        if(v.Phase==ViewPhase.Target) {
             if(BattleChecks.Target(v.Legal,id) is {} choose)Submit(choose);
         } else if(focus!=null && BattleChecks.Target(focus,id) is {} hit) Submit(hit);
         else Select(BattleChecks.Moves(v,BattleChecks.Moves(v,Kind.Activate,id).Count>0?Kind.Activate:Kind.Attack,id),b);

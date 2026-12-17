@@ -1,4 +1,3 @@
-using Ember.UI;
 using Godot;
 
 namespace Ember.Presentation;
@@ -31,7 +30,7 @@ internal sealed class WindingKey
         press.TweenProperty(brass,"shader_parameter/hover",glow,.09);
     }
 
-    void Wind(UiSkin ui) {
+    public void Wind(IBattleSurface ui) {
         spin?.Kill();ui.Sound("f1_wind",-15);
         var from=wheel.Rotation.Z;
         shutters.Visible=true;
@@ -47,27 +46,15 @@ internal sealed class WindingKey
         spin.TweenCallback(Callable.From(()=>{shutters.Visible=false;Cruise();}));
     }
 
-    public void Bind(UiSkin ui) {
-        var button=ui.Hit(100,772,90,90);button.Name="Wind";button.TooltipText="上弦";
-        bool armed=false;
-        button.MouseEntered+=()=>{if(!ui.Selecting)Push(.05f,.69f);};
-        button.MouseExited+=()=>{armed=false;Push(-.07f,0);};
-        button.ButtonDown+=()=>{
-            armed=!ui.Selecting && !ui.ModalOpen;
-            if(armed)Push(-.19f,1.35f);
-        };
-        button.ButtonUp+=()=>Push(-.07f,0);
-        button.Pressed+=()=>{
-            if(armed && !ui.Selecting && !ui.ModalOpen)Wind(ui);
-            armed=false;
-        };
-        // The HUD is replaced on every snapshot. Do not schedule a tween while leaving the tree.
-        button.TreeExiting+=()=>{
-            armed=false;
-            if(!GodotObject.IsInstanceValid(key) || !key.IsInsideTree())return;
-            press?.Kill();press=null;
-            key.Position=new(key.Position.X,key.Position.Y,-.07f);
-            brass.SetShaderParameter("hover",0f);
-        };
+    public void Touch(Contact contact) {
+        if(contact==Contact.Pressed)Push(-.19f,1.35f);
+        else if(contact==Contact.Hover)Push(.05f,.69f);
+        else Push(-.07f,0);
+    }
+    public void Release() {
+        if(!GodotObject.IsInstanceValid(key) || !key.IsInsideTree())return;
+        press?.Kill();press=null;
+        key.Position=new(key.Position.X,key.Position.Y,-.07f);
+        brass.SetShaderParameter("hover",0f);
     }
 }

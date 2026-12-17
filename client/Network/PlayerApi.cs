@@ -30,7 +30,11 @@ internal sealed class PlayerApi : IDisposable
         http??=OnlineServer.CreatePlayerClient(endpoint);
         using var reply=await http.SendAsync(request);
         if(!reply.IsSuccessStatusCode)throw new PlayerError((await reply.Content.ReadFromJsonAsync<Failure>())?.Error??"SERVER");
-        return await reply.Content.ReadFromJsonAsync<T>()??throw new JsonException();
+        var result=await reply.Content.ReadFromJsonAsync<T>()??throw new JsonException();
+        var profile=result is Auth auth ? auth.Profile : result as Profile;
+        if(profile!=null && profile.RosterVersion!=Catalogue.BuiltIn.RosterVersion)
+            throw new PlayerError("ROSTER_MISMATCH");
+        return result;
     }
     public async Task<Profile> Login(string url,string username,string password,bool register) {
         if(!Secure(url))throw new PlayerError("URL");
@@ -55,7 +59,7 @@ internal sealed class PlayerApi : IDisposable
         return Send<Profile>(HttpMethod.Put,path,draft with{Id=original.Id,Revision=original.Revision});
     }
     public async Task<string> Ticket(Op op,string room,Deck deck) {
-        var entry=await Send<Entry>(HttpMethod.Post,"match-tickets",new{op=(int)op,room,deckId=deck.Id,deck.Revision});
+        var entry=await Send<Entry>(HttpMethod.Post,"match-tickets",new{op=(int)op,room,deckId=deck.Id,deck.Revision,Catalogue.BuiltIn.RosterVersion});
         if(string.IsNullOrEmpty(entry.Ticket))throw new JsonException();
         return entry.Ticket;
     }

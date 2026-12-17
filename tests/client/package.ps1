@@ -5,7 +5,7 @@ $folder=Join-Path $zipFile.DirectoryName ("check-"+[Guid]::NewGuid().ToString('N
 $original=$env:APPDATA
 Expand-Archive -LiteralPath $zipFile.FullName -DestinationPath $folder
 $release=Join-Path $folder $zipFile.BaseName
-foreach($required in 'Play.cmd','Play.md','SHA256SUMS','hearthstonelike.exe','hearthstonelike.pck','ember_server.exe','ember_player.exe','ember_sim.exe',
+foreach($required in 'Play.cmd','Play.md','release.json','SHA256SUMS','hearthstonelike.exe','hearthstonelike.pck','ember_server.exe','ember_player.exe','ember_sim.exe',
                      'data_hearthstonelike_windows_x86_64/hearthstonelike.dll','config/roster.json') {
     if(!(Test-Path -LiteralPath (Join-Path $release $required))){throw "No $required"}
 }
@@ -24,6 +24,15 @@ foreach($item in $files) {
     $expected.Remove($relative)
 }
 if($expected.Count){throw "Missing files: $($expected.Keys -join ', ')"}
+$stamp=Get-Content -Encoding utf8 -LiteralPath "$release/release.json" -Raw | ConvertFrom-Json
+if($stamp.mode -ne 'local' -or $stamp.source -notmatch '^[0-9a-f]{64}$') {throw 'Missing local build identity'}
+foreach($section in 'services','runtime','client') {
+    if(!$stamp.$section){throw "Missing release group: $section"}
+    foreach($entry in $stamp.$section.PSObject.Properties) {
+        $file=Join-Path $release $entry.Name
+        if($entry.Value -ne (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash){throw "Release mismatch: $($entry.Name)"}
+    }
+}
 $roster=Get-Content -Encoding utf8 -LiteralPath "$release/config/roster.json" -Raw | ConvertFrom-Json
 if($roster.cards.Count -ne 673 -or $roster.classes.Count -ne 11 -or ($roster.classes.id | Sort-Object -Unique).Count -ne 11 -or
     ($roster.classes | Where-Object {$_.deck.Count -ne 30})) {throw 'Invalid starter content'}
@@ -64,13 +73,17 @@ try {
     if($records.Count -ne 1){throw "Expected exactly one practice replay: $folder"}
     $record=$records[0]
     $data=Get-Content -Raw -LiteralPath $record.FullName | ConvertFrom-Json
+    foreach($key in 'engine','protocol','snapshot','content','rosterVersion') {
+        if($data.$key -ne $stamp.versions.$key){throw "Replay contract mismatch: $key"}
+    }
     if(!$data.steps.Count -or $data.steps.Count -ne $steps -or $data.factions[0] -ne $hero -or $data.factions[1] -ne $opponent) {
         throw "Replay and client disagree: $record"
     }
     foreach($step in $data.steps) {
         if($step[7] -notin 'beam','human' -or $step[1] -eq 7){throw "Unexpected fallback or concession in $record"}
     }
-    $hash=$data.steps[-1][-1]
+    # Field 8 is the post-command state hash. Field 9 is the event hash.
+    $hash=$data.steps[-1][8]
     Push-Location $release
     try {
         $result=& ./ember_sim.exe replay $record.FullName -1 "$folder/final.bin" . | Tee-Object -FilePath "$folder/replay.log"

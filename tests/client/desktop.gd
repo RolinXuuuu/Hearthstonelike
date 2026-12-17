@@ -12,19 +12,19 @@ func window_point(point: Vector2):
 
 func move(point: Vector2, held = false):
     var event = InputEventMouseMotion.new()
-    event.position = window_point(point)
+    event.position = point
     event.global_position = event.position
     event.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
-    root.push_input(event)
+    root.push_input(event,true)
 
 func button(point: Vector2, down: bool):
     var event = InputEventMouseButton.new()
-    event.position = window_point(point)
+    event.position = point
     event.global_position = event.position
     event.button_index = MOUSE_BUTTON_LEFT
     event.pressed = down
     event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
-    root.push_input(event)
+    root.push_input(event,true)
 
 func click(x, y):
     var p = Vector2(x,y)
@@ -32,20 +32,6 @@ func click(x, y):
     button(p,true)
     button(p,false)
     await wait_frame(.15)
-
-func purchase(x, y, total):
-    # The shop tab stays fixed even when the purchase changes the card grid.
-    var sample = Vector2i(window_point(Vector2(434,51)))
-    var before = root.get_texture().get_image().get_pixelv(sample).get_luminance()
-    var check = func():
-        var current = root.get_texture().get_image().get_pixelv(sample).get_luminance()
-        if absf(current - before) > .03:
-            push_error("Shop flashed during purchase: %f -> %f" % [before, current])
-            quit(1)
-    RenderingServer.frame_post_draw.connect(check)
-    await click(x,y)
-    await expect("已收集   %d / 120 张" % total)
-    RenderingServer.frame_post_draw.disconnect(check)
 
 func find_text(text):
     for label in root.find_children("*", "Label", true, false):
@@ -59,16 +45,14 @@ func expect(text):
             print("UI OK: ", text)
             return
         await wait_frame()
-    push_error("UI missing: " + text)
+    var all = root.find_children("*","Label",true,false).filter(func(n):return n.is_visible_in_tree()).map(func(n):return n.text)
+    push_error("UI missing: " + text + " in " + str(all).left(480))
     quit(1)
 
 func shot(name):
-    if OS.has_environment("EMBER_SCREENSHOTS"):
+    if DisplayServer.get_name()!="headless" and OS.has_environment("EMBER_SCREENSHOTS"):
         await RenderingServer.frame_post_draw
         root.get_texture().get_image().save_png(OS.get_environment("EMBER_SCREENSHOTS") + "/" + name + ".png")
-
-func playing_models():
-    return root.find_children("*", "AnimationPlayer", true, false).filter(func(p): return p.is_playing()).size()
 
 func display_settings(main):
     await click(1531,61)
@@ -76,6 +60,11 @@ func display_settings(main):
     await wait_frame(.18)
     await click(709,459)
     await wait_frame(.19)
+    var world = root.find_child("ConsoleView",true,false)
+    if not world or world.size!=Vector2i(1280,720):
+        push_error("Quality change did not reach the live scene")
+        quit(1)
+        return
     await click(661,536)
     await click(856,536)
     await shot("display-settings")
@@ -89,14 +78,15 @@ func display_settings(main):
     await wait_frame(.2)
     var toggles = root.find_children("*", "CheckBox", true, false)
     var views = root.find_children("*", "SubViewport", true, false)
-    if toggles.size() != 2 or not toggles.all(func(box): return box.button_pressed) or not views.any(func(v): return v.size == Vector2i(1280,720)):
-        push_error("Graphics preferences were lost after recreating the client")
+    if toggles.size() != 3 or not toggles.all(func(box): return box.text == "垂直同步" or box.button_pressed) or not views.any(func(v): return v.name=="ConsoleView" and v.size == Vector2i(1280,720)):
+        push_error("Graphics preferences were lost: %s %s" % [toggles.map(func(x):return [x.text, x.button_pressed]),views.map(func(x):return x.size)])
         quit(1)
         return
     print("UI OK: display preferences restored")
     quit(0)
 
 func run():
+    root.notify_mouse_entered()
     var main = load("res://Main.tscn").instantiate()
     root.add_child(main)
     await wait_frame(.4)
@@ -104,20 +94,17 @@ func run():
     if OS.has_environment("EMBER_PLAYER_TEST"):
         await account_flow()
         return
-    await click(1160,648)
+    await click(1020,733)
     await expect("创建房间")
     await wait_frame(.15)
     await click(1059,307)
-    await click(1150,748)
-    await expect("保存套牌")
-    await click(1480,295)
-    await expect("待调整     29 / 30")
-    await click(319,310)
+    await click(1276,733)
     await expect("可用     30 / 30")
-    await click(681,826)
-    await expect("2  /  5")
+    await click(1342,299)
+    await expect("待调整     29 / 30")
     await click(64,55)
-    await click(1130,539)
+    await expect("挑战陪练")
+    await click(1148,600)
     await expect("全部保留")
     await wait_frame(.55)
     await click(335,442)
@@ -128,11 +115,13 @@ func run():
     await expect("第 8 回合")
     await wait_frame(.2)
     await shot("nine-cards")
-    var board_models = playing_models()
+    var board = root.find_children("Piece*", "Node3D", true, false)
+    var leaders = root.find_children("Hero*", "Node3D", true, false)
     move(Vector2(800,490))
     await wait_frame(.4)
-    if board_models != 4 or playing_models() != board_models + 1:
-        push_error("Expected four playing board rigs plus one live hover portrait")
+    var rig = root.find_child("CardStudio",true,false)
+    if board.size()!=2 or leaders.size()!=2 or not rig or not rig.find_child("Glass",true,false):
+        push_error("Expected two pieces, two leaders and a hover portrait, found %s %s %s" % [board,leaders,rig])
         quit(1)
         return
     await shot("unit-preview")
@@ -159,7 +148,7 @@ func run():
     await click(800,426)
     await expect("选择一项效果")
     await click(1035,450)
-    await expect("天光信标 · 选择目标")
+    await expect("野性印记 · 选择目标")
     await click(800,500)
     await wait_frame(.3)
     await click(800,500)
@@ -196,32 +185,31 @@ func account_flow():
     await expect("星海旅人")
     await wait_frame(.35)
     await shot("player-home")
-    await click(560,62)
-    await expect("已收集   56 / 120 张")
-    await click(634,124)
-    await wait_frame(.25)
-    await shot("player-shop")
-    await purchase(164,454,57)
-    await purchase(164,454,58)
-    await purchase(1426,50,120)
+    var total = int(OS.get_environment("EMBER_COLLECTION_SIZE"))
+    await click(1284,55)
+    await expect("已收集   %d / %d 张" % [total,total])
+    await click(1490,124)
     await expect("已集齐全部卡牌")
+    await shot("player-shop")
+    # A full account cannot buy again. Leave and re-open the collection.
+    await click(1426,50)
+    await expect("已收集   %d / %d 张" % [total,total])
     await click(214,54)
     await expect("前往商城")
     await wait_frame(.25)
     await shot("player-collection")
     await click(66,48)
-    await click(1148,749)
-    await expect("我的收藏")
-    await click(1545,50)
+    await click(1276,733)
+    await expect("可用     30 / 30")
     fill("套牌名称", "远洋之歌")
     await wait_frame(.25)
     await shot("player-builder")
     await click(1290,829)
     await expect("远洋之歌")
-    await click(1142,539)
+    await click(1148,600)
     await expect("全部保留")
     await click(797,772)
-    await expect("结束回合")
+    await expect("第 1 回合")
     await wait_frame(.35)
     await click(1553,48)
     await expect("确认认输？")
@@ -231,7 +219,7 @@ func account_flow():
     await wait_frame(.65)
     await click(649,694)
     await expect("远洋之歌")
-    await click(721,65)
+    await click(1424,55)
     await expect("落败")
     await expect("远洋之歌")
     await wait_frame(.3)
@@ -242,14 +230,16 @@ func account_flow():
     await wait_frame(.2)
     await click(919,535)
     await expect("登录 / 注册")
-    await expect("逐日之火")
+    await expect(OS.get_environment("EMBER_STARTER_NAME"))
     await click(140,62)
     await wait_frame(.2)
     fill("账号", "星海旅人")
     fill("密码", "test-player-pass")
     await click(806,564)
     await expect("星海旅人")
-    await click(1418,399)
-    await click(1418,399)
+    for i in 11:
+        if find_text("远洋之歌"): break
+        await click(786,448)
     await expect("远洋之歌")
-    quit(0)
+    print("PASS account, full inventory, persisted deck, concession, history, logout and login")
+    root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

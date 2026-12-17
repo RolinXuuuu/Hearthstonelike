@@ -1,11 +1,19 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Ember.Presentation;
 using Godot;
 
 namespace Ember.UI;
 
-internal sealed partial class UiSkin
+internal sealed partial class CardRenderer
 {
+    public Node3D TwoSided(Node3D holder,Card card) {
+        var spindle=new Node3D{Name="Spindle"};holder.AddChild(spindle);
+        var print=DisplayCard(spindle,card);print.Position=new(0,0,.052f);
+        var reverse=MountCard(spindle,null,card.Faction,null);
+        reverse.Rotation=new(0,Mathf.Pi,0);reverse.Position=new(0,0,-.052f);
+        return spindle;
+    }
     SubViewport Typeset(Node host,Card card) {
         var print=new SubViewport{Name="Typeset",Size=new(528,720),TransparentBg=true,Disable3D=true,
             GuiDisableInput=true,RenderTargetUpdateMode=SubViewport.UpdateMode.Once};
@@ -25,7 +33,7 @@ internal sealed partial class UiSkin
         studio.AddChild(new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=3.87f,Position=Vector3.Back*8,Current=true});
         Foundry.Light(studio).ShadowEnabled=false;
         var frame=MountCard(studio,card,suit,print);
-        var image=Put(new TextureRect{Texture=studio.GetTexture(),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+        var image=ui.Put(new TextureRect{Texture=studio.GetTexture(),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             MouseFilter=Control.MouseFilterEnum.Ignore},0,0,host.Size.X,host.Size.Y,host);
         return (frame,image);
     }
@@ -36,7 +44,7 @@ internal sealed partial class UiSkin
         frame.Name=card==null?"Reverse":$"Print{card.Id}";
         if(card==null)return frame;
         var window=new ShaderMaterial{Shader=GD.Load<Shader>("res://Presentation/Shaders/portrait.gdshader")};
-        window.SetShaderParameter("art",Texture($"Art/{card.Id}"));
+        window.SetShaderParameter("art",ui.Assets.Texture($"Art/{card.Id}"));
         window.SetShaderParameter("oval",card.Kind=="unit");
         window.SetShaderParameter("foil",card.Rarity switch {"LEGENDARY"=>1f,"EPIC"=>.74f,"RARE"=>.42f,_=>.1f});
         frame.AddChild(new MeshInstance3D{Name="Glass",Mesh=new QuadMesh{Size=new(card.Kind=="unit"?1.82f:1.94f,1.46f)},
@@ -54,10 +62,10 @@ internal sealed partial class CardInspection : Control
     Node3D frame=null!;
     Vector3 aim;
 
-    public void Build(UiSkin ui,Card card,bool hand) {
+    public void Build(UiCanvas ui,CardRenderer prints,Card card,bool hand) {
         Name="Inspection";MouseFilter=MouseFilterEnum.Ignore;ZIndex=45;PivotOffset=Size*.5f;
         ui.Shadow(45,52,276,391,this,blur:27);
-        frame=ui.Emboss(this,card,card.Faction,true).model;
+        frame=prints.Emboss(this,card,card.Faction,true).model;
         frame.Rotation=new(.24f,-.32f,.09f);
         var tween=CreateTween().SetParallel().SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
         tween.TweenProperty(this,"scale",Vector2.One,.17).From(Vector2.One*.72f);

@@ -1,6 +1,6 @@
+using static Ember.Presentation.Palette;
 using Ember.Presentation;
 using Godot;
-using static Ember.UI.UiSkin;
 using View=Ember.Wire.View;
 
 namespace Ember.UI;
@@ -9,7 +9,7 @@ internal sealed partial class BattlePage
 {
     void Result(View view,bool snap) {
         // A stationary pointer can re-enter the skill button during the final HUD rebuild.
-        ui.HidePreview();ui.Selecting=true;
+        inspector.HidePreview();pages.Selecting=true;
         int faction=view.Players[view.Side].Faction;
         bool won=view.Winner==view.Side,draw=view.Winner==2;
         var (title,cue,tint,angle)=won ? ("胜利","victory",Gold,10f) :
@@ -44,9 +44,9 @@ internal sealed partial class BattlePage
         var port=Part("Port");var starboard=Part("Starboard");var gear=Part("Gear");
         var display=ui.Put(new TextureRect{Texture=scene.GetTexture(),MouseFilter=Control.MouseFilterEnum.Ignore,
             ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize},200,32,1200,600,shade);
-        var caption=ui.Text(title,400,457,800,110,75,won?Gold:Ivory,shade,face:ui.titleFont,outline:5);
+        var caption=ui.Text(title,400,457,800,110,75,won?Gold:Ivory,shade,face:ui.Fonts.Title,outline:5);
         var stats=ui.Text($"{Leaders[faction]}  ·  {Factions[faction]}       {view.Turn} 回合   /   {view.Version} 步",
-            360,589,880,52,23,Ivory,shade,face:ui.bold,outline:3);
+            360,589,880,52,23,Ivory,shade,face:ui.Fonts.Bold,outline:3);
         bool practice=training && code!="DEMO";
         var leave=ui.Btn("返回主界面",practice?497:655,656,290,76,backToHome,!practice,25,shade,"arrow-left");
         Button? again=null;
@@ -54,7 +54,7 @@ internal sealed partial class BattlePage
             again=ui.Btn("再战一局",813,656,290,76,()=>repeatPractice(view),true,25,shade,"swords");
             again.Name="RepeatPractice";
         }
-        ui.Note=ui.Text("",230,754,1140,48,22,Gold,shade,face:ui.bold,outline:3);
+        pages.Note=ui.Text("",230,754,1140,48,22,Gold,shade,face:ui.Fonts.Bold,outline:3);
 
         void Pose(float t) {
             float open=Mathf.SmoothStep(0,.48f,t),settle=Mathf.SmoothStep(.17f,.84f,t);

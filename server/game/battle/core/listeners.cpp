@@ -1,4 +1,4 @@
-#include "battle/core/game.hpp"
+#include "battle/core/triggers.hpp"
 
 namespace ember {
 void notify(const State& s,const Bundle& b,std::vector<Action>& out,const std::string& window,int owner,Id subject,Id card) {
@@ -13,7 +13,7 @@ void notify(const State& s,const Bundle& b,std::vector<Action>& out,const std::s
             if(window=="summoned" && u.id==subject) continue;
             if(filter=="overload" && (!card || !b.cards.at(card).overload)) continue;
             if(filter=="holy" && (!card || b.cards.at(card).school!="HOLY")) continue;
-            if(filter=="low_attack" && s.power(subject)>3) continue;
+            if(filter=="low_attack" && s.power(b,subject)>3) continue;
             if(filter=="self" && u.id!=subject) continue;
             if(filter=="unit" && subject<=2) continue;
             if(filter=="ally" && seat!=owner) continue;

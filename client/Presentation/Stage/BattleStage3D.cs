@@ -1,11 +1,13 @@
-using Ember.UI;
+using Ember.Wire;
 using Godot;
 using View=Ember.Wire.View;
 using V=Godot.Vector2;
 
 namespace Ember.Presentation;
 
-internal sealed class BattleStage3D(UiSkin ui)
+internal enum Contact { Rest, Hover, Pressed }
+
+internal sealed class BattleStage3D(IBattleSurface ui)
 {
     readonly Dictionary<int,BattlePiece> actors=[];
     readonly Dictionary<int,PowerSeal> seals=[];
@@ -13,17 +15,19 @@ internal sealed class BattleStage3D(UiSkin ui)
     WindingKey winding=null!;
     readonly Dictionary<int,ManaRail> mana=[];
     public void TimeLeft(double seconds)=>clock?.TimeLeft(seconds);
-    public void BindClock(Button button,Label label)=>clock!.Bind(button,label);
-    public void BindPower(int side,Button hit)=>seals[side].Bind(hit);
+    public TurnClock Clock=>clock!;
+    public PowerSeal Seal(int side)=>seals[side];
+    public WindingKey Winding=>winding;
     public void ClearCasts() {foreach(var seal in seals.Values)seal.ClearCast();}
-    public void PowerUsed(View last,View next,bool simple=false) {
-        if(next.Version!=last.Version+1 || last.Side!=next.Side || last.Actor is not (0 or 1))return;
+    public int? PowerUsed(View last,View next,bool simple=false) {
+        if(next.Version!=last.Version+1 || last.Side!=next.Side || last.Actor is not (0 or 1))return null;
         int side=last.Actor;
         var before=last.Players[side];var after=next.Players[side];
-        if(before.PowerUsed || !after.PowerUsed || before.PowerId!=after.PowerId || before.Faction!=after.Faction)return;
-        if(!seals.TryGetValue(side,out var seal) || seal.Faction!=after.Faction)return;
+        if(before.PowerUsed || !after.PowerUsed || before.PowerId!=after.PowerId || before.Faction!=after.Faction)return null;
+        if(!seals.TryGetValue(side,out var seal) || seal.Faction!=after.Faction)return null;
         Get(side+1)?.Play("Cast");
         seal.Ignite(ui,simple);
+        return side;
     }
     public SubViewport World {get;private set;}=null!;
     static Vector3 Point(V p,float z)=>new((p.X-800)*.01f,(450-p.Y)*.01f,z);
@@ -32,6 +36,7 @@ internal sealed class BattleStage3D(UiSkin ui)
     readonly Dictionary<int,V> lastPosition=[];
     public static V UnitCenter(bool ours,int slot,int count)=>new(Precheck.BattleChecks.SlotX(slot,count),ours?494:300);
     public static V Leader(bool ours)=>new(800,ours?664:131);
+    public IEnumerable<int> Entities=>actors.Keys;
     public BattlePiece? Get(int id)=>actors.GetValueOrDefault(id);
     public V At(int id)=>anchors.GetValueOrDefault(id,lastPosition.GetValueOrDefault(id,new(800,399)));
     public V Socket(int id,string name)=>Get(id) is {} a?Pixel(a.Socket(name)):At(id);
@@ -40,8 +45,9 @@ internal sealed class BattleStage3D(UiSkin ui)
         var parent=ui.Stage.GetParent<Control>();
         if(!GodotObject.IsInstanceValid(World)||World.GetParent()!=parent) {
             Reset();
-            World=new SubViewport{Name="MeridianView",Size=new(1920,1080),OwnWorld3D=true,
+            World=new SubViewport{Name="MeridianView",OwnWorld3D=true,
                 RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible,GuiDisableInput=true};
+            Studio.Quality(World,ui.Quality);
             parent.AddChild(World);
             World.AddChild(new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=9,
                 Position=new(0,0,16),Near=.1f,Far=32,Current=true});
@@ -54,9 +60,8 @@ internal sealed class BattleStage3D(UiSkin ui)
                 clock.CreateTween().SetLoops().TweenProperty(clock,"rotation:z",to,88).From(0f);
             }
         }
-        ui.Put(new TextureRect{Texture=World.GetTexture(),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
-            MouseFilter=Control.MouseFilterEnum.Ignore},0,0,1600,900);
-        winding.Bind(ui);
+        ui.Stage.AddChild(new TextureRect{Texture=World.GetTexture(),Size=new(1600,900),
+            ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,MouseFilter=Control.MouseFilterEnum.Ignore});
     }
     public void Remove(int id) {
         if(!actors.Remove(id,out var a))return;
@@ -109,8 +114,8 @@ internal sealed class BattleStage3D(UiSkin ui)
             var p=v.Players[side];
             if(!mana.TryGetValue(side,out var rack))mana[side]=rack=new ManaRail(World,v.Side==side);
             rack.Sync(p,cancel);
-            bool enter=Get(side+1)==null && v.Version==0 && v.Phase=="mulligan";
-            var hero=Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?8:0);
+            bool enter=Get(side+1)==null && v.Version==0 && v.Phase==ViewPhase.Mulligan;
+            var hero=Place(side+1,p.Faction,Leader(v.Side==side),p.Frozen?(int)UnitFlag.Frozen:0);
             if(enter)hero.Play("Spawn");
             bool fresh=!seals.TryGetValue(side,out var seal) || seal.Faction!=p.Faction;
             if(fresh) {

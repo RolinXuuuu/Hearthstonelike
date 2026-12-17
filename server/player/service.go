@@ -4,13 +4,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"sync"
-	"time"
-
-	bolt "go.etcd.io/bbolt"
 )
 
 type problem string
@@ -28,29 +23,38 @@ const (
 	invalidDeck      problem = "DECK"
 	missingCards     problem = "NOT_OWNED"
 	conflict         problem = "REVISION"
+	rosterMismatch   problem = "ROSTER_MISMATCH"
 	deckLimit        problem = "LIMIT"
 	lastDeck         problem = "LAST_DECK"
 	insufficientGold problem = "GOLD"
 )
 
-// Old accounts and their card IDs stay together in the original buckets.
-const schema = "hearthstonelike:v2:"
+// Each operation owns its transaction. A failed edit publishes neither the
+// player nor a ledger entry. Readers get an isolated, authenticated snapshot.
+type repository interface {
+	lookup(key string) (account, bool, error)
+	issue(key string, a account, created *player, token string, expires int64) (player, error)
+	logout(token string) error
+	expireSessions() error
+	transactProfile(token string, change profileEdit) (player, error)
+	commitResult(result) error
+	matches(token, cursor string) (matchPage, error)
+	health() error
+	close() error
+}
 
-var (
-	players  = []byte(schema + "players")
-	accounts = []byte(schema + "accounts")
-	sessions = []byte(schema + "sessions")
-	orders   = []byte(schema + "orders")
-	results  = []byte(schema + "results")
-	history  = []byte(schema + "history")
-)
+type profileDraft struct {
+	player
+	order *order
+}
+
+type profileEdit func(*profileDraft) error
 
 type service struct {
-	db *bolt.DB
+	repository
 	*catalogue
 	exchange string
 	hashing  chan struct{}
-	importMu sync.Mutex
 }
 
 func openService(config, file, exchange string) (*service, error) {
@@ -63,23 +67,11 @@ func openService(config, file, exchange string) (*service, error) {
 			return nil, err
 		}
 	}
-	db, err := bolt.Open(file, 0600, &bolt.Options{Timeout: time.Second})
+	store, err := openBoltStore(file)
 	if err != nil {
 		return nil, err
 	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{players, accounts, sessions, orders, results, history} {
-			if _, err := tx.CreateBucketIfNotExists(name); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	return &service{db: db, catalogue: c, exchange: exchange, hashing: make(chan struct{}, 4)}, nil
+	return &service{repository: store, catalogue: c, exchange: exchange, hashing: make(chan struct{}, 4)}, nil
 }
 
 func randomID() string {
@@ -93,45 +85,16 @@ func digest(token string) []byte {
 	return h[:]
 }
 
-func put(b *bolt.Bucket, key []byte, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return b.Put(key, data)
-}
-
-func (s *service) health() error {
-	return s.db.View(func(*bolt.Tx) error { return nil })
-}
-
 type snapshot struct {
 	player
-	Prices map[int]int `json:"prices"`
+	RosterVersion string      `json:"rosterVersion"`
+	Prices        map[int]int `json:"prices"`
 }
 
-// Authenticate, apply the mutation and persist its snapshot in the same transaction.
-func (s *service) profile(token string, change func(*bolt.Tx, *player) error) (snapshot, error) {
-	var out snapshot
-	run := s.db.View
-	if change != nil {
-		run = s.db.Update
+func (s *service) profile(token string, change profileEdit) (snapshot, error) {
+	p, err := s.transactProfile(token, change)
+	if err != nil {
+		return snapshot{}, err
 	}
-	err := run(func(tx *bolt.Tx) error {
-		p, err := current(tx, token)
-		if err != nil {
-			return err
-		}
-		if change != nil {
-			if err := change(tx, &p); err != nil {
-				return err
-			}
-			if err := put(tx.Bucket(players), []byte(p.ID), p); err != nil {
-				return err
-			}
-		}
-		out = snapshot{p, s.prices}
-		return nil
-	})
-	return out, err
+	return snapshot{p, s.version, s.prices}, nil
 }

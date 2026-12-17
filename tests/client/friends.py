@@ -35,7 +35,7 @@ class Match:
         try:
             first = await game.recv()
             req = p.Request.FromString(first)
-            assert req.protocol == 2 and req.op in (p.CREATE, p.JOIN, p.RESUME)
+            assert req.protocol == p.PROTOCOL_VERSION_CURRENT and req.account and req.op in (p.CREATE, p.JOIN, p.RESUME)
             seat = int(req.op != p.CREATE)
             if req.op == p.RESUME:
                 assert self.credential and req.token == self.credential and not self.resumed
@@ -68,10 +68,10 @@ class Match:
                                 self.resumed = True
                                 (self.folder/'reconnected').touch()
                             self.credential = reply.token
-                        if v.phase == 'over':
+                        if v.phase == p.VIEW_PHASE_OVER:
                             self.final[seat] = (v.winner, v.version, tuple(player.hp for player in v.players))
                     await game.send(message)
-                    if seat and self.snapshot is None and reply.HasField('view') and reply.view.phase == 'main':
+                    if seat and self.snapshot is None and reply.HasField('view') and reply.view.phase == p.VIEW_PHASE_MAIN:
                         self.snapshot = (v.version, reply.ack, own, other)
                         await server.close()
                         await game.close()
@@ -93,8 +93,8 @@ class Match:
             await server.close()
 
 
-async def run(godot, lethal, headless=False):
-    report = Path(tempfile.mkdtemp(dir=ROOT/'out', prefix='friends-'))
+async def run(godot, lethal, binary, report, headless=False):
+    report.mkdir(parents=True,exist_ok=True)
     print('Desktop PvP:', report, flush=True)
     game_port, player_port = port(), port()
     url = f'ws://127.0.0.1:{game_port}'
@@ -103,7 +103,6 @@ async def run(godot, lethal, headless=False):
     addr = f'127.0.0.1:{player_port}'
     suffix = '.exe' if os.name == 'nt' else ''
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-    binary = ROOT/'out/win'
     with tempfile.TemporaryDirectory() as temp, (report/'services.log').open('wb') as log:
         folder = Path(temp)
         for name in ('config', 'scripts'):
@@ -173,5 +172,9 @@ if __name__ == '__main__':
     parser.add_argument('godot')
     parser.add_argument('--lethal', action='store_true')
     parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--bin', type=Path, default=ROOT/'out/win')
+    parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    asyncio.run(run(args.godot, args.lethal, args.headless))
+    with tempfile.TemporaryDirectory(prefix='friends-') as temp:
+        report = args.report or (Path(temp) if args.headless else Path(tempfile.mkdtemp(dir=ROOT/'out',prefix='friends-')))
+        asyncio.run(run(args.godot, args.lethal, args.bin.resolve(), report.resolve(), args.headless))

@@ -1,0 +1,4 @@
+#pragma once
+namespace ember {
+inline constexpr char abilityDeclarations[] = R"json(@ABILITIES@)json";
+}

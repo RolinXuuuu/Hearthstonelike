@@ -1,10 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,36 +24,14 @@ type catalogue struct {
 	starters []deck
 }
 
-func readJSON(path string, dst any) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, dst)
-}
-
 func loadCatalogue(dir string) (*catalogue, error) {
 	r, err := readRoster(filepath.Join(dir, "roster.json"))
 	if err != nil {
 		return nil, err
 	}
-	var rows []struct {
-		ID     int
-		Script string
-	}
-	if err := readJSON(filepath.Join(dir, "cards.json"), &rows); err != nil {
-		return nil, err
-	}
-	c := &catalogue{roster: r, prices: map[int]int{}}
-	for _, row := range rows {
-		_, known := r.rules[row.ID]
-		if _, duplicate := c.prices[row.ID]; !known || duplicate || row.Script == "" {
-			return nil, fmt.Errorf("invalid battle card %d", row.ID)
-		}
-		c.prices[row.ID] = 0
-	}
-	if len(c.prices) != len(r.rules) {
-		return nil, fmt.Errorf("incomplete battle catalogue")
+	c := &catalogue{roster: r, prices: make(map[int]int, len(r.rules))}
+	for id := range r.rules {
+		c.prices[id] = 0
 	}
 	for _, id := range slices.Sorted(maps.Keys(r.heroes)) {
 		h := r.heroes[id]

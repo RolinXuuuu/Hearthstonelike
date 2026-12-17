@@ -25,8 +25,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer s.db.Close()
-	s.drain()
+	defer s.close()
 	api := &http.Server{Addr: *addr, Handler: s.handler(), ReadTimeout: 8 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -36,7 +35,22 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
-	resultsTick := time.NewTicker(2 * time.Second)
+	importerDone := make(chan struct{})
+	go func() {
+		defer close(importerDone)
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		retries := make(map[string]retry)
+		for {
+			s.drain(ctx, retries)
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	defer func() { stop(); <-importerDone }()
 	cleanup := time.NewTicker(time.Minute)
 	for {
 		select {
@@ -47,8 +61,6 @@ func main() {
 				log.Print(err)
 			}
 			return
-		case <-resultsTick.C:
-			s.drain()
 		case <-cleanup.C:
 			s.expireTickets()
 			if err := s.expireSessions(); err != nil {

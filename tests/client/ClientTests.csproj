@@ -16,7 +16,10 @@
     <Compile Include="../../client/Model/**/*.cs" />
     <Compile Include="../../client/Precheck/**/*.cs" />
     <Compile Include="../../client/Storage/DeckStore.cs" />
+    <Compile Include="../../client/App/MatchController.cs" />
+    <Compile Include="../../client/Network/IMatchSession.cs" />
     <Compile Include="../../client/Network/InFlight.cs" />
+    <Compile Include="../../client/Network/MatchFeed.cs" />
     <Compile Include="../../client/Presentation/Animation/Timeline.cs" />
     <Compile Include="../../client/Presentation/Effects/Core/*.cs" />
     <Compile Include="../../client/Presentation/BattleCards.cs" />

@@ -1,25 +1,29 @@
-#include "battle/core/game.hpp"
+#include "battle/core/board.hpp"
+#include "battle/core/combat.hpp"
+#include "battle/core/resolution.hpp"
 #include <algorithm>
 
 namespace ember {
 void expireEffects(State& s,Events& ev,bool start) {
-    if(!start) s.players[s.active].lastStand=false;
     for(int seat:{0,1}) {
         auto& board=s.players[seat].board;
         for(auto it=board.begin();it!=board.end();) {
             auto& u=*it;
             if(start) {
-                if(u.doomedAt && u.doomedAt<=s.turn) u.hp=0;
-                if(u.concealUntil && u.concealUntil<=s.turn) {
-                    u.flags&=~Hidden; u.concealUntil=0;
-                    ev.push_back({"status_remove",0,u.id,Hidden});
+                const bool concealed=u.mods.has(UnitMod::Conceal);
+                for(const auto& m:u.mods.entries) if(m.rule==UnitMod::Destroy && m.until.tick<=s.turn) u.hp=0;
+                u.mods.start(s.turn);
+                if(concealed && !u.mods.has(UnitMod::Conceal)) {
+                    u.flags&=~Hidden;
+                    ev.push_back({EventKind::StatusRemove,0,u.id,Hidden});
                 }
                 ++it; continue;
             }
-            if(u.temporary) {
-                ev.push_back({"power_delta",0,u.id,-u.temporary}); u.temporary=0;
-            }
-            if(u.flags&Immune) {u.flags&=~Immune; ev.push_back({"status_remove",0,u.id,Immune});}
+            const int before=u.mods.sum(UnitMod::Attack);
+            u.mods.end(seat==s.active);
+            const int delta=u.mods.sum(UnitMod::Attack)-before;
+            if(delta) ev.push_back({EventKind::PowerDelta,0,u.id,delta});
+            if(u.flags&Immune) {u.flags&=~Immune; ev.push_back({EventKind::StatusRemove,0,u.id,Immune});}
             if(u.returnTo && u.returnTo!=leader(seat) && u.hp>0) {
                 const Id hero=u.returnTo;
                 auto& dest=s.players.at(hero-1).board;
@@ -27,7 +31,7 @@ void expireEffects(State& s,Events& ev,bool start) {
                 if(dest.size()>=fieldCap) u.hp=0;
                 else {
                     u.ready=false; u.fresh=true;
-                    ev.push_back({"control",hero,u.id,u.card});
+                    ev.push_back({EventKind::Control,hero,u.id,u.card});
                     dest.push_back(std::move(u)); it=board.erase(it); continue;
                 }
             }
@@ -36,8 +40,10 @@ void expireEffects(State& s,Events& ev,bool start) {
     }
 }
 
-void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
+namespace {
+void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev,Cause cause) {
     const int side=action.side;
+    const auto by=origin(side,cause);
     auto& p=s.players.at(side);
     auto& foe=s.players[1-side];
     const Id hero=leader(side);
@@ -51,7 +57,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
             auto slot=dest.fresh(it->card);
             slot.discount=action.amount;
             dest.hand.push_back(slot);
-            ev.push_back({"return",leader(owner),it->id,it->card});
+            ev.push_back({EventKind::Return,leader(owner),it->id,it->card});
             dest.board.erase(it);
             break;
         }
@@ -62,18 +68,18 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         auto slot=foe.hand[s.random(uint32_t(foe.hand.size()))];
         slot.instance=p.nextInstance++;
         p.hand.push_back(slot);
-        ev.push_back({"copy",hero}); // The copied identity is private.
+        ev.push_back({EventKind::Copy,hero}); // The copied identity is private.
         break;
     }
     case ZoneOp::Discard: {
         if(p.hand.empty()) return;
         auto it=p.hand.begin()+s.random(uint32_t(p.hand.size()));
-        ev.push_back({"discard",hero,0,it->card});
+        ev.push_back({EventKind::Discard,hero,0,it->card});
         p.hand.erase(it);
         break;
     }
     case ZoneOp::DiscardAll:
-        for(const auto& slot:p.hand) ev.push_back({"discard",hero,0,slot.card});
+        for(const auto& slot:p.hand) ev.push_back({EventKind::Discard,hero,0,slot.card});
         p.hand.clear();
         break;
     case ZoneOp::HandBuff:
@@ -82,7 +88,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
             slot.attack+=action.amount;
             slot.health+=action.amount;
         }
-        ev.push_back({"hand_buff",hero,0,action.amount});
+        ev.push_back({EventKind::HandBuff,hero,0,action.amount});
         break;
     case ZoneOp::Borrow:
     case ZoneOp::Steal: {
@@ -92,19 +98,19 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         it->returnTo=0;
         if(action.op==ZoneOp::Borrow) {it->returnTo=leader(1-side); it->ready=true; it->fresh=false;}
         p.board.push_back(*it);
-        ev.push_back({"control",hero,it->id,it->card});
+        ev.push_back({EventKind::Control,hero,it->id,it->card});
         foe.board.erase(it);
         break;
     }
     case ZoneOp::Destroy:
         for(auto& owner:s.players) for(auto& u:owner.board) if(!u.absent() && u.id==action.target) u.hp=0;
         break;
-    case ZoneOp::LastStand: p.lastStand=true; break;
+    case ZoneOp::LastStand: p.mods.add(PlayerMod::DamageFloor,by,turnEnd); break;
     case ZoneOp::Expose:
         for(auto& player:s.players) for(auto& u:player.board) if(u.flags&Hidden) {
-            u.flags&=~Hidden; u.concealUntil=0; ev.push_back({"status_remove",hero,u.id,Hidden});
+            u.flags&=~Hidden; u.mods.remove(UnitMod::Conceal); ev.push_back({EventKind::StatusRemove,hero,u.id,Hidden});
         }
-        for(Id id:foe.secrets) ev.push_back({"reveal",leader(1-side),0,id});
+        for(Id id:foe.secrets) ev.push_back({EventKind::Reveal,leader(1-side),0,id});
         foe.secrets.clear();
         break;
     case ZoneOp::Temporary:
@@ -113,13 +119,16 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::Legacy:
         for(auto& player:s.players) for(auto& u:player.board) if(!u.absent() && u.id==action.target) {
             if(action.op==ZoneOp::Temporary) {
-                u.temporary+=action.amount; ev.push_back({"power_delta",hero,u.id,action.amount});
+                u.mods.add(UnitMod::Attack,by,turnEnd,{action.amount});
+                ev.push_back({EventKind::PowerDelta,hero,u.id,action.amount});
             } else if(action.op==ZoneOp::Legacy) {
-                if(u.legacies.size()>=64) throw std::runtime_error("legacy limit");
-                u.legacies.push_back(action.amount);
-            } else if(action.op==ZoneOp::Doom) u.doomedAt=s.turn+2;
-            else if(!(u.flags&Hidden) || u.concealUntil) {
-                u.flags|=Hidden; u.concealUntil=s.turn+2; ev.push_back({"status_add",hero,u.id,Hidden});
+                if(u.mods.sum(UnitMod::SummonOnDeath)>=64) throw std::runtime_error("legacy limit");
+                u.mods.add(UnitMod::SummonOnDeath,by,{},{.card=action.amount});
+            } else if(action.op==ZoneOp::Doom) {
+                u.mods.add(UnitMod::Destroy,by,turnStart(s.turn+2));
+            } else if(!(u.flags&Hidden) || u.mods.has(UnitMod::Conceal)) {
+                u.mods.add(UnitMod::Conceal,by,turnStart(s.turn+2));
+                u.flags|=Hidden; ev.push_back({EventKind::StatusAdd,hero,u.id,Hidden});
             }
         }
         break;
@@ -128,22 +137,22 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
     case ZoneOp::SwapStats: {
         if(action.op==ZoneOp::SetHealth && (action.target==1 || action.target==2)) {
             auto& hp=s.players[action.target-1].hp;
-            ev.push_back({"life_delta",hero,action.target,action.amount-hp});
+            ev.push_back({EventKind::LifeDelta,hero,action.target,action.amount-hp});
             hp=action.amount;
             break;
         }
         for(auto& owner:s.players) for(auto& u:owner.board) if(u.id==action.target && !u.absent()) {
-            const int atk=s.power(u.id),life=u.hp;
+            const int atk=s.power(b,u.id),life=u.hp;
             if(action.op!=ZoneOp::SetHealth) {
-                u.temporary=0;
+                u.mods.remove(UnitMod::Attack);
                 u.attack=action.op==ZoneOp::SwapStats?life:action.amount;
-                ev.push_back({"power_delta",hero,u.id,s.power(u.id)-atk});
+                ev.push_back({EventKind::PowerDelta,hero,u.id,s.power(b,u.id)-atk});
             }
             if(action.op!=ZoneOp::SetAttack) {
                 // Set the intrinsic health, then reapply live auras. Removing an aura
                 // later must never subtract a bonus the replacement value did not get.
                 u.maxHp=u.hp=(action.op==ZoneOp::SwapStats?atk:action.amount)+u.auraLife;
-                ev.push_back({"life_delta",hero,u.id,u.hp-life});
+                ev.push_back({EventKind::LifeDelta,hero,u.id,u.hp-life});
             }
         }
         break;
@@ -163,7 +172,7 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         std::vector<Unit*> group;
         for(auto& owner:s.players) for(auto& u:owner.board) {
             if(u.absent() || u.id==action.target) continue;
-            if(action.op==ZoneOp::Cull && s.power(u.id)<action.amount) continue;
+            if(action.op==ZoneOp::Cull && s.power(b,u.id)<action.amount) continue;
             group.push_back(&u);
         }
         if(action.op==ZoneOp::Brawl && !group.empty()) group.erase(group.begin()+s.random(uint32_t(group.size())));
@@ -171,5 +180,12 @@ void changeZone(State& s,const Bundle& b,const ZoneChange& action,Events& ev) {
         break;
     }
     }
+}
+
+}
+
+void ActionResolver::operator()(const ZoneChange& op) {
+    changeZone(s,b,op,ev,cause);
+    deaths(s,b,ev,children);
 }
 }

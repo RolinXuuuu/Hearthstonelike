@@ -30,7 +30,6 @@ func expect(text):
 func click(x,y):
     # A headless window gets no OS pointer-enter event. Route the same local
     # viewport coordinates through _Input and GUI hit-testing in both modes.
-    if DisplayServer.get_name() == "headless": root.notify_mouse_entered()
     var at = Vector2(x,y)
     var mouse = InputEventMouseMotion.new()
     mouse.position=at
@@ -65,6 +64,7 @@ func wait_for_file(name):
     return false
 
 func run():
+    if DisplayServer.get_name()=="headless": root.notify_mouse_entered()
     root.add_child(load("res://Main.tscn").instantiate())
     await create_timer(.8).timeout
     await click(157,56)

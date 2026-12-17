@@ -1,3 +1,4 @@
+using static Ember.Presentation.Palette;
 using Ember.Presentation;
 using Godot;
 
@@ -8,7 +9,7 @@ internal sealed class CardPress
     const int Width=360,Height=508,Columns=4;
     readonly Dictionary<int,AtlasTexture> faces=[];
     public CardPress(Node host,bool back) {
-        int rows=(UiSkin.Factions.Count+Columns-1)/Columns;
+        int rows=(Factions.Count+Columns-1)/Columns;
         var view=new SubViewport{Size=new(Columns*Width,rows*Height),TransparentBg=true,OwnWorld3D=true,
             GuiDisableInput=true,RenderTargetUpdateMode=SubViewport.UpdateMode.Once,Msaa3D=Viewport.Msaa.Msaa2X};
         host.AddChild(view);
@@ -17,10 +18,10 @@ internal sealed class CardPress
         var key=Foundry.Light(view);key.ShadowEnabled=false;
         var master=Foundry.Mount(view,back?"Reverse":"Card",Foundry.Alloy());
         int index=0;
-        foreach(var hero in UiSkin.Factions.Keys) {
+        foreach(var hero in Factions.Keys) {
             int x=index%Columns,y=index/Columns;
             var setting=Foundry.Alloy();
-            var hue=hero==0?new Color("515464"):UiSkin.Ink.Lerp(UiSkin.Accent(hero),.52f);
+            var hue=hero==0?new Color("515464"):Ink.Lerp(Accent(hero),.52f);
             setting.SetShaderParameter("enamel",hue);
             var part=index==0?master:(Node3D)master.Duplicate();
             if(index!=0)view.AddChild(part);
@@ -33,7 +34,7 @@ internal sealed class CardPress
     public Texture2D this[int faction]=>faces.GetValueOrDefault(faction,faces[0]);
 }
 
-internal sealed partial class UiSkin
+internal sealed partial class CardRenderer
 {
     CardPress? front,reverse;
     readonly Dictionary<string,ShaderMaterial> stones=[];
@@ -41,7 +42,7 @@ internal sealed partial class UiSkin
     public TextureRect Sleeve(int faction,float x,float y,float w,float h,Control? parent=null)=>
         Stamp((reverse??=new(root,true))[faction],x,y,w,h,parent);
     TextureRect Stamp(Texture2D texture,float x,float y,float w,float h,Control? parent)=>
-        Put(new TextureRect {Texture=texture,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+        ui.Put(new TextureRect {Texture=texture,ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
             MouseFilter=Control.MouseFilterEnum.Ignore},x,y,w,h,parent);
 
     void Jewel(string kind,float x,float y,float size,Control parent) {
@@ -56,7 +57,7 @@ internal sealed partial class UiSkin
             material.SetShaderParameter("tint",new Color(color));
             material.SetShaderParameter("sides",(float)sides);
         }
-        RectAt(x-size*.5f,y-size*.5f,size,size,Colors.White,parent).Material=material;
+        ui.RectAt(x-size*.5f,y-size*.5f,size,size,Colors.White,parent).Material=material;
     }
 
     static string TypeLine(Ember.Model.Card card) {

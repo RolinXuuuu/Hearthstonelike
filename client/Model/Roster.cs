@@ -7,7 +7,7 @@ public sealed record CardRule(int Id, int[] ClassIds, int Limit, int[] Runes)
     public bool Allows(int hero) => ClassIds.Contains(0) || ClassIds.Contains(hero);
 }
 
-public sealed record HeroSkill(int Id, string Name, string Text, int Cost, string Effect, string Target);
+public sealed record HeroSkill(int Id, string Style="");
 public sealed record HeroClass(int Id, string Key, string Name, string Hero, string Color, string Preset, int[] Deck, HeroSkill Power);
 
 public sealed class Roster

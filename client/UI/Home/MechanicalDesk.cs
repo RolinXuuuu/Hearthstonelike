@@ -1,7 +1,7 @@
+using static Ember.Presentation.Palette;
 using Ember.Model;
 using Ember.Presentation;
 using Godot;
-using static Ember.UI.UiSkin;
 using V=Godot.Vector2;
 
 namespace Ember.UI;
@@ -9,7 +9,9 @@ namespace Ember.UI;
 internal sealed class MechanicalDesk
 {
     const float Tilt=.215f;
-    readonly UiSkin ui;
+    readonly UiCanvas ui;
+    readonly CardRenderer prints;
+    readonly CardInspector inspector;
     readonly Node3D machine,console,ratchet,gauge;
     readonly SubViewport view;
     readonly Dictionary<string,MeshInstance3D> parts;
@@ -18,11 +20,11 @@ internal sealed class MechanicalDesk
     Tween? turn;
     float rotation;
 
-    public MechanicalDesk(UiSkin skin) {
-        ui=skin;
-        view=new SubViewport{Name="ConsoleView",Size=new(1920,1080),OwnWorld3D=true,
-            RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible,GuiDisableInput=true,
-            Msaa3D=Viewport.Msaa.Msaa2X};
+    public MechanicalDesk(UiCanvas skin,CardRenderer prints,CardInspector inspector) {
+        ui=skin;this.prints=prints;this.inspector=inspector;
+        view=new SubViewport{Name="ConsoleView",OwnWorld3D=true,
+            RenderTargetUpdateMode=SubViewport.UpdateMode.WhenVisible,GuiDisableInput=true};
+        ui.Table.Attach(view,true);
         ui.Stage.AddChild(view);
         view.AddChild(new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=9,
             Position=new(0,0,19),Near=.1f,Far=30,Current=true});
@@ -54,7 +56,7 @@ internal sealed class MechanicalDesk
         b.Name=id;b.TooltipText=tip;
         var enamel=ui.Group(0,0,width,height,b);
         float symbol=font*1.15f,space=icon!=null && text!=""?symbol+6:0;
-        if(text!="")ui.Text(text,space,0,width-space,height,font,Ivory,enamel,face:ui.bold,outline:3);
+        if(text!="")ui.Text(text,space,0,width-space,height,font,Ivory,enamel,face:ui.Fonts.Bold,outline:3);
         if(icon!=null)ui.Icon(icon,(width-space-font*text.Length-(space==0?symbol:0))*.5f,
             (height-symbol)*.5f,symbol,enamel,id=="Practice"?Ivory:Gold);
         Tween? motion=null;
@@ -102,11 +104,11 @@ internal sealed class MechanicalDesk
         float x=1148+offset*139,y=281+Math.Abs(offset)*37,z=.48f-Math.Abs(offset)*.51f;
         var home=Point(x,y,z);var pose=new Vector3(.135f,-offset*.073f,-offset*.245f);
         var leaf=new DisplayLeaf{Name=$"Leaf{card.Id}",Position=home,Rotation=pose};machine.AddChild(leaf);
-        var print=ui.DisplayCard(leaf,card);
+        var print=prints.DisplayCard(leaf,card);
         leaf.Print=print;
         print.Scale=new(.86f,.86f,.73f);
         var hit=ui.Hit(x-99,y-135,198,270,edit);hit.Name=$"Inspect{card.Id}";
-        ui.BindInspection(hit,()=>card);
+        inspector.BindInspection(hit,()=>card);
         hit.Rotation=-pose.Z;
         Tween? motion=null;
         void Lift(bool raised) {

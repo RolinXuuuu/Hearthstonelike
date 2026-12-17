@@ -1,11 +1,12 @@
 {
+  "catalogueVersion": "6dd37c38281579684bacb23e430b22b4097d22618cda10761f6c0a8d8c395463",
   "presets": [
     [10001,10002,10004,10006,10015,10025,10026,10027,10028,10029,10030,10032,10036,10037,10040],
     [10002,10003,10007,10015,10018,10024,10043,10044,10045,10046,10047,10048,10051,10053,10060]
   ],
   "extras": [
-    {"id":9008,"name":"应急水晶","faction":0,"kind":"spell","attack":0,"health":0,"cost":0,"text":"本回合获得1点法力值。","trigger":"play","script":"mana","target":"none","value":1,"count":1,"art":"mana"},
-    {"id":9001,"name":"微光","faction":0,"kind":"unit","attack":1,"health":1,"cost":1,"text":"星火凝聚成的光灵","trigger":"enter","script":"none","target":"none","value":0,"count":1,"art":"mist2"},
+    {"id":9008,"role":"bonus_mana","name":"应急水晶","faction":0,"kind":"spell","attack":0,"health":0,"cost":0,"text":"本回合获得1点法力值。","trigger":"play","script":"mana","target":"none","value":1,"count":1,"art":"mana"},
+    {"id":9001,"role":"recruit","name":"微光","faction":0,"kind":"unit","attack":1,"health":1,"cost":1,"text":"星火凝聚成的光灵","trigger":"enter","script":"none","target":"none","value":0,"count":1,"art":"mist2"},
     {"id":9101,"name":"点燃","faction":1,"kind":"power","attack":0,"health":0,"cost":2,"text":"对一个敌人造成 1 点伤害","trigger":"play","script":"hit","target":"enemy","value":1,"count":1,"art":"sun0"},
     {"id":9102,"name":"潮息","faction":2,"kind":"power","attack":0,"health":0,"cost":2,"text":"己方领袖恢复 3 点生命","trigger":"play","script":"mend","target":"none","value":3,"count":1,"art":"tide0"}
   ]

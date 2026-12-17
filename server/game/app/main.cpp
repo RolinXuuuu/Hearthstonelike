@@ -22,12 +22,14 @@ int main(int argc,char** argv) try {
         else if(key=="--key") listen.key=v;
         else if(key=="--versions") lobby.versions=v;
         else if(key=="--replays") lobby.replays=v;
+        else if(key=="--outbox") lobby.outbox=v;
+        else if(key=="--retain") lobby.retain=std::stoi(v);
         else if(key=="--exchange") lobby.exchange=v;
         else if(key=="--accounts-only" && (v=="0" || v=="1")) lobby.accountsOnly=v=="1";
         else throw std::invalid_argument(key);
     }
     if(listen.port<1 || listen.port>65535 || listen.metrics<0 || listen.metrics>65535 || listen.cert.empty()!=listen.key.empty() ||
-       threads<1 || threads>128 || lobby.ai<1 || lobby.ai>128 || lobby.turn<1 || lobby.grace<1)
+       threads<1 || threads>128 || lobby.ai<1 || lobby.ai>128 || lobby.turn<1 || lobby.grace<1 || lobby.retain<1 || lobby.outbox.empty())
         throw std::invalid_argument("invalid server options");
     net::io_context io;
     net::signal_set shutdown(io,SIGINT,SIGTERM);

@@ -1,9 +1,10 @@
+using static Ember.Presentation.Palette;
 using Ember.Presentation;
 using Godot;
 
 namespace Ember.UI;
 
-internal sealed partial class UiSkin
+internal sealed partial class CardRenderer
 {
     readonly Dictionary<int,AtlasTexture> cameos=[];
 
@@ -32,9 +33,9 @@ internal sealed partial class UiSkin
 
     public void Cameo(int faction,float x,float y,float size,Control? parent=null) {
         if(cameos.Count==0)CastCameos();
-        var rim=Group(x,y,size,size,parent);
+        var rim=ui.Group(x,y,size,size,parent);
         rim.Name=$"Portrait{faction}";
-        Plate(0,0,size,size,Suit(faction),rim,0,Math.Max(2,size*.05f),true,Accent(faction));
+        ui.Plate(0,0,size,size,Suit(faction),rim,0,Math.Max(2,size*.05f),true,Accent(faction));
         Stamp(cameos[faction],0,0,size,size,rim);
     }
 }

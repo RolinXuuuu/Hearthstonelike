@@ -1,4 +1,7 @@
-#include "battle/core/game.hpp"
+#include "battle/core/board.hpp"
+#include "battle/core/combat.hpp"
+#include "battle/core/resolution.hpp"
+#include "battle/core/triggers.hpp"
 #include <algorithm>
 #include <numeric>
 
@@ -14,8 +17,8 @@ bool Player::remove(int index) {
     deck.erase(deck.begin()+index);
     return generated;
 }
-void Player::gainCorpses(int n) {
-    if(n>0) for(auto& u:board) if(u.card==1118765 && !(u.flags&Muted)) n*=2;
+void Player::gainCorpses(const Bundle& b,int n) {
+    if(n>0) for(auto& u:board) if(b.effect(u.card)=="corpse_tutor" && !(u.flags&Muted)) n*=2;
     corpses+=n;
 }
 void onDraw(State& s,const Bundle& b,int side,std::vector<Action>& out) {
@@ -23,15 +26,18 @@ void onDraw(State& s,const Bundle& b,int side,std::vector<Action>& out) {
     auto& foe=s.players[1-side];
     auto& slot=p.hand.back();
     const auto& c=b.cards.at(slot.card);
-    if(c.kind=="unit") {slot.inherited=p.inheritance; p.inheritance=0;}
-    for(auto& u:foe.board) if(u.card==1128337 && !(u.flags&Muted) && foe.hand.size()<handCap) {
+    if(c.kind=="unit") {
+        slot.inherited=p.mods.sum(PlayerMod::NextDrawPower);
+        p.mods.remove(PlayerMod::NextDrawPower);
+    }
+    for(auto& u:foe.board) if(b.effect(u.card)=="replicate_draw" && !(u.flags&Muted) && foe.hand.size()<handCap) {
         auto copy=foe.fresh(c.id); copy.discount=c.cost-1; foe.hand.push_back(copy);
     }
     notify(s,b,out,"drew",side,leader(side),c.id);
 }
 namespace {
 bool matches(const Card& c,const std::string& filter,int faction) {
-    const bool spell=c.kind=="spell" || c.kind=="secret";
+    const bool spell=c.isSpell();
     if(filter=="any") return true;
     if(filter=="unit" || filter=="highest") return c.kind=="unit";
     if(filter=="small") return c.kind=="unit" && c.cost<=4;
@@ -83,13 +89,13 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         for(int i=0;i<op.count && !pool.empty() && p.hand.size()<handCap;++i) {
             auto it=pool.begin()+s.random(uint32_t(pool.size()));
             p.hand.push_back(p.fresh(*it));
-            ev.push_back({copy?"copy":"generate",hero});
+            ev.push_back({copy?EventKind::Copy:EventKind::Generate,hero});
             if(copy) pool.erase(it);
         }
         return;
     }
     if(op.op==PileOp::Mill) {
-        if(!foe.deck.empty()) {foe.remove(int(foe.deck.size())-1); ev.push_back({"burn",leader(1-op.side)});}
+        if(!foe.deck.empty()) {foe.remove(int(foe.deck.size())-1); ev.push_back({EventKind::Burn,leader(1-op.side)});}
         return;
     }
     if(op.op==PileOp::PullHand || op.op==PileOp::DestroyMinions) {
@@ -102,11 +108,11 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
             foe.hand.erase(foe.hand.begin()+i);
             if(op.op==PileOp::PullHand)
                 children.emplace_back(Summon{1-op.side,slot.card,0,false,-1,false,false,slot.attack,slot.health});
-            else ev.push_back({"discard",leader(1-op.side),0,slot.card});
+            else ev.push_back({EventKind::Discard,leader(1-op.side),0,slot.card});
         }
         if(op.op==PileOp::DestroyMinions) {
             int j=choose(s,b,foe.deck,"unit");
-            if(j>=0) {foe.remove(j); ev.push_back({"burn",leader(1-op.side)});}
+            if(j>=0) {foe.remove(j); ev.push_back({EventKind::Burn,leader(1-op.side)});}
             children.emplace_back(ZoneChange{op.side,ZoneOp::DestroyRandom});
         }
         return;
@@ -121,14 +127,49 @@ void changePile(State& s,const Bundle& b,const PileChange& op,Events& ev,std::ve
         Id id=deck[k];
         if(!clone) p.remove(k);
         if(summon) {children.emplace_back(Summon{op.side,id,0,false}); break;}
-        if(p.hand.size()==handCap) {ev.push_back({"burn",hero}); continue;}
+        if(p.hand.size()==handCap) {ev.push_back({EventKind::Burn,hero}); continue;}
         auto slot=p.fresh(id);
         if(op.op==PileOp::Reforge && p.corpses>0) {
-            --p.corpses; ++p.prices.spent; slot.discount=1; ev.push_back({"corpses",0,hero,-1});
+            --p.corpses; ++p.corpsesSpent; slot.discount=1; ev.push_back({EventKind::Corpses,0,hero,-1});
         }
         p.hand.push_back(slot);
-        ev.push_back({"draw",hero});
+        ev.push_back({EventKind::Draw,hero});
         onDraw(s,b,op.side,children);
     }
+}
+
+void take(Player& p) {
+    if(p.hand.size()<handCap) p.hand.push_back(p.fresh(p.deck.back()));
+    p.remove(int(p.deck.size())-1);
+}
+
+void ActionResolver::operator()(const Draw& op) {
+    auto& p=s.players.at(op.side);
+    p.lastDraw=p.deck.empty()?0:p.deck.back();
+    if(p.deck.empty()) children.emplace_back(Damage{{{leader(op.side),++p.fatigue}}});
+    else if(b.cards.at(p.deck.back()).trigger=="draw") {
+        const auto id=p.deck.back(); p.remove(int(p.deck.size())-1);
+        // A cast-when-drawn card runs its own program before its replacement draw.
+        children.emplace_back(Skill{op.side,id});
+        children.emplace_back(op);
+    } else {
+        const bool burn=p.hand.size()==handCap;
+        ev.push_back({burn?EventKind::Burn:EventKind::Draw,leader(op.side)});
+        take(p);
+        if(!burn) {
+            p.hand.back().discount=op.discount;
+            onDraw(s,b,op.side,children);
+        }
+    }
+}
+
+void ActionResolver::operator()(const PileChange& op) {
+    changePile(s,b,op,ev,children);
+    deaths(s,b,ev,children);
+}
+
+void ActionResolver::operator()(const AddCard& op) {
+    auto& p=s.players.at(op.side);
+    if(p.hand.size()<handCap) p.hand.push_back(p.fresh(op.card));
 }
 }

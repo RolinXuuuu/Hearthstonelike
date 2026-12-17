@@ -1,12 +1,14 @@
+using Ember.Wire;
+using static Ember.Presentation.Palette;
+using static Ember.UI.UiCanvas;
 using Ember.Presentation;
 using Godot;
-using static Ember.UI.UiSkin;
 using static Godot.GodotObject;
 using V=Godot.Vector2;
 
 namespace Ember.UI;
 
-internal sealed class JournalRail
+internal sealed class JournalRail(UiCanvas ui,UiPages pages,UiDialogs dialogs,CardRenderer prints,CardInspector inspector)
 {
     const int Slots=6;
     Node3D? spine,sign;
@@ -39,15 +41,15 @@ internal sealed class JournalRail
             mounts[i].MaterialOverride=enamel[i]=Foundry.Alloy();
         }
     }
-    static (string label,string icon) Action(string kind)=>kind switch {
-        "attack"=>("攻击","swords"),"power"=>("英雄技能","sparkles"),"activate"=>("激活地标","sun"),
-        "counter"=>("被反制","ban"),"secret"=>("布置奥秘","lock"),"reveal"=>("揭示奥秘","eye-off"),
+    static (string label,string icon) Action(EventType kind)=>kind switch {
+        EventType.Attack=>("攻击","swords"),EventType.Cast=>("英雄技能","sparkles"),EventType.Activate=>("激活地标","sun"),
+        EventType.Counter=>("被反制","ban"),EventType.Secret=>("布置奥秘","lock"),EventType.Reveal=>("揭示奥秘","eye-off"),
         _=>("出牌","layers")
     };
     static Color Tint(bool mine)=>mine?new Color("4af4cc"):new Color("ff784f");
-    void Inspect(UiSkin ui,BattleCards cards,JournalEntry e,int side,float y) {
-        if(ui.Selecting || ui.ModalOpen || ui.Page!="board")return;
-        Dismiss();ui.HidePreview();
+    void Inspect(BattleCards cards,JournalEntry e,int side,float y) {
+        if(pages.Selecting || dialogs.ModalOpen || pages.Page!="board")return;
+        Dismiss();inspector.HidePreview();
         bool mine=e.Side==side;
         var (label,icon)=Action(e.Kind);
         string target=e.TargetHero>0?Leaders[e.TargetHero]:e.TargetCard>0?cards[e.TargetCard].Name:"";
@@ -59,16 +61,16 @@ internal sealed class JournalRail
         ui.Icon(icon,24,17,34,layer,Tint(mine));
         var source=e.Hero>0?Leaders[e.Hero]:mine?"我方":"对手";
         string title=$"第 {e.Turn} 回合   ·   {source}   {label}";
-        ui.Text(title,64,target==""?13:3,271,39,20,Ivory,layer,face:ui.bold,outline:2);
-        if(target!="")ui.Text($"目标   {target}",51,34,284,29,17,Gold,layer,face:ui.bold);
+        ui.Text(title,64,target==""?13:3,271,39,20,Ivory,layer,face:ui.Fonts.Bold,outline:2);
+        if(target!="")ui.Text($"目标   {target}",51,34,284,29,17,Gold,layer,face:ui.Fonts.Bold);
         if(e.Card>0) {
             var card=ui.Put(new CardInspection(),0,57,360,472,layer);
-            card.Build(ui,cards[e.Card],false);
-        } else if(e.Hero>0)ui.Cameo(e.Hero,141,66,78,layer);
-        else ui.Sleeve(0,155,69,50,68,layer);
+            card.Build(ui,prints,cards[e.Card],false);
+        } else if(e.Hero>0)prints.Cameo(e.Hero,141,66,78,layer);
+        else prints.Sleeve(0,155,69,50,68,layer);
         ui.Sound("in_game_hover",-20);
     }
-    public void Draw(UiSkin ui,BattleCards cards,SubViewport world,JournalEntry[] entries,int side,bool skip) {
+    public void Draw(BattleCards cards,SubViewport world,JournalEntry[] entries,int side,bool skip) {
         Dismiss();Mount(world);
         bool changed=entries.Length>0 && !ReferenceEquals(latest,entries[0]);
         latest=entries.FirstOrDefault();
@@ -80,7 +82,7 @@ internal sealed class JournalRail
         Control? page=null;
         void Step(int step) {
             int next=Math.Clamp(offset+step,0,limit);
-            if(ui.Selecting || ui.ModalOpen || next==offset)return;
+            if(pages.Selecting || dialogs.ModalOpen || next==offset)return;
             offset=next;ui.Sound("nextpage",-19);Paint(true);
         }
         void Scroll(InputEvent input) {
@@ -113,10 +115,10 @@ internal sealed class JournalRail
                 mount.Rotation=Vector3.Zero;
                 var box=ui.Hit(49,y-34,68,68,parent:page);
                 box.Name=$"Action{i}";box.MouseDefaultCursorShape=Control.CursorShape.Arrow;
-                if(e.Card>0)ui.BindInspection(box,()=>cards[e.Card],Dismiss);
+                if(e.Card>0)inspector.BindInspection(box,()=>cards[e.Card],Dismiss);
                 if(e.Card>0)ui.Plate(8,8,52,52,Ink,box,0,2,true,Brass,$"Art/{e.Card}");
-                else if(e.Hero>0)ui.Cameo(e.Hero,8,8,52,box);
-                else ui.Sleeve(0,19,12,30,42,box);
+                else if(e.Hero>0)prints.Cameo(e.Hero,8,8,52,box);
+                else prints.Sleeve(0,19,12,30,42,box);
                 ui.Plate(42,42,28,28,Ink,box,0,2,true,tint);
                 ui.Icon(Action(e.Kind).icon,48,48,16,box,tint);
                 if(animate) {
@@ -126,8 +128,8 @@ internal sealed class JournalRail
                     box.CreateTween().TweenProperty(box,"scale:y",1f,.16).From(.28f);
                 }
                 box.MouseEntered+=()=>{
-                    if(!ui.Selecting && !ui.ModalOpen)material.SetShaderParameter("hover",.73f);
-                    Inspect(ui,cards,e,side,y);
+                    if(!pages.Selecting && !dialogs.ModalOpen)material.SetShaderParameter("hover",.73f);
+                    Inspect(cards,e,side,y);
                 };
                 box.MouseExited+=()=>{material.SetShaderParameter("hover",0f);Dismiss();};
                 box.GuiInput+=Scroll;

@@ -1,10 +1,11 @@
 #include <benchmark/benchmark.h>
-#include "battle/core/game.hpp"
-#include "battle/content/paths.hpp"
+#include "../server/driver.hpp"
+#include "content/load.hpp"
+#include "content/paths.hpp"
 #include "ai/search.hpp"
 using namespace ember;
 namespace {
-const auto b=Bundle::load(contentRoot());
+const auto b=loadBundle(contentRoot());
 State field(int scenario) {
     auto s=create(*b,84,{1,2},b->presets(1,2));
     for(int side:{0,1}) apply(s,*b,side,{Move::Keep});
@@ -15,7 +16,8 @@ State field(int scenario) {
     for(Id id:{1076302,1076304,1000401,1000045}) owner.hand.push_back(owner.fresh(id));
     for(int i=0;i<(scenario==0?2:6);i++) for(auto& p:s.players) {
         int card=scenario==2?1069668:scenario==3?1069665:1000090;
-        p.board.push_back({s.nextId++,card,2,scenario==3?1:3,3,0,scenario==2?1:0,true});
+        p.board.push_back({s.nextId++,card,2,scenario==3?1:3,3,0,true});
+        if(scenario==2) p.board.back().mods.add(UnitMod::FriendlyAttackAura,{int(&p!=&owner),card,p.board.back().id});
     }
     return s;
 }

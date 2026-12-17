@@ -21,7 +21,7 @@ func testService(t *testing.T) (*service, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.db.Close() })
+	t.Cleanup(func() { s.close() })
 	return s, s.handler()
 }
 
@@ -69,7 +69,7 @@ func TestAccountsAndDecks(t *testing.T) {
 		if d.Faction != i+1 || d.ID == b.Profile.Decks[i].ID || len(d.Cards) != 30 {
 			t.Fatalf("invalid preset %d", i)
 		}
-		request(t, h, a.Token, "POST", "match-tickets", ticketRequest{DeckID: d.ID, Revision: d.Revision, Op: 3}, 200, nil)
+		request(t, h, a.Token, "POST", "match-tickets", ticketRequest{RosterVersion: s.version, DeckID: d.ID, Revision: d.Revision, Op: 3}, 200, nil)
 	}
 	request(t, h, "", "POST", "register", map[string]string{"username": "玩家甲", "password": "another-pass"}, 409, nil)
 	request(t, h, "", "POST", "login", map[string]string{"username": "玩家甲", "password": "another-pass"}, 401, nil)
@@ -82,7 +82,7 @@ func TestAccountsAndDecks(t *testing.T) {
 	request(t, h, a.Token, "POST", "me/decks", deck{Name: "空白", Faction: 1, Cards: []int{}}, 200, &p)
 	d := p.Decks[11]
 	path := "me/decks/" + d.ID
-	ticket := map[string]any{"deckId": d.ID, "revision": d.Revision, "op": 3}
+	ticket := map[string]any{"rosterVersion": s.version, "deckId": d.ID, "revision": d.Revision, "op": 3}
 	request(t, h, a.Token, "POST", "match-tickets", ticket, 422, nil)
 	request(t, h, b.Token, "POST", "match-tickets", ticket, 409, nil)
 	d.Cards = []int{1000401}
@@ -96,7 +96,7 @@ func TestAccountsAndDecks(t *testing.T) {
 	}
 	request(t, h, a.Token, "DELETE", "sessions/current", nil, 200, nil)
 	request(t, h, a.Token, "GET", "me", nil, 401, nil)
-	if err := s.db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(sessions), digest(b.Token), session{b.Profile.ID, 1}) }); err != nil {
+	if err := s.repository.(*boltStore).db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(sessions), digest(b.Token), session{b.Profile.ID, 1}) }); err != nil {
 		t.Fatal(err)
 	}
 	request(t, h, b.Token, "GET", "me", nil, 401, nil)
@@ -126,8 +126,8 @@ func TestLegacyBucketsRemainIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.db.Close()
-	if err := s.db.View(func(tx *bolt.Tx) error {
+	defer s.close()
+	if err := s.repository.(*boltStore).db.View(func(tx *bolt.Tx) error {
 		if tx.Bucket(accounts).Stats().KeyN != 0 || string(tx.Bucket([]byte("accounts")).Get([]byte("legacy"))) != "old account" {
 			return fmt.Errorf("account namespace collision")
 		}
@@ -147,12 +147,12 @@ func TestAtomicPurchase(t *testing.T) {
 	// Simulate a nonzero server price to exercise accounting even while the catalogue is free.
 	s.prices[1000401] = 7
 	a.Profile.Owned = map[int]int{}
-	if err := s.db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(players), []byte(a.Profile.ID), a.Profile.player) }); err != nil {
+	if err := s.repository.(*boltStore).db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(players), []byte(a.Profile.ID), a.Profile.player) }); err != nil {
 		t.Fatal(err)
 	}
 	request(t, h, a.Token, "POST", "shop/purchases", buy(1000401, 1), 409, nil)
 	a.Profile.Gold = 10
-	if err := s.db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(players), []byte(a.Profile.ID), a.Profile.player) }); err != nil {
+	if err := s.repository.(*boltStore).db.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(players), []byte(a.Profile.ID), a.Profile.player) }); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -165,7 +165,7 @@ func TestAtomicPurchase(t *testing.T) {
 	if p.Gold != 3 || p.Owned[1000401] != 1 || len(p.Owned) != 673 || p.Owned[1001147] != 1 {
 		t.Fatal(p.Gold, p.Owned)
 	}
-	if err := s.db.View(func(tx *bolt.Tx) error {
+	if err := s.repository.(*boltStore).db.View(func(tx *bolt.Tx) error {
 		if n := tx.Bucket(orders).Stats().KeyN; n != 2 {
 			return fmt.Errorf("expected two ledger entries, got %d", n)
 		}
@@ -178,7 +178,7 @@ func TestAtomicPurchase(t *testing.T) {
 func TestHistory(t *testing.T) {
 	s, h := testService(t)
 	a := signup(t, h, "History")
-	m := result{Players: []string{a.Profile.ID, ""}, Decks: []string{"测试", ""}, Factions: []int{11, 12}, Winner: 2, Finished: time.Now().Unix(), ID: randomID()}
+	m := result{Content: randomID(), RosterVersion: s.version, Reason: "normal", Players: []string{a.Profile.ID, ""}, Decks: []string{"测试", ""}, Factions: []int{11, 12}, Winner: 2, Finished: time.Now().Unix(), ID: randomID()}
 	if err := s.importResult(m); err == nil {
 		t.Fatal("invalid class accepted")
 	}

@@ -1,4 +1,5 @@
 #include "ai/search.hpp"
+#include "replay/snapshot.hpp"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -11,40 +12,8 @@ Weights Weights::load(const std::filesystem::path& file) {
     auto j=nlohmann::json::parse(std::ifstream(file));
     return {j.at("leader"),j.at("attack"),j.at("life"),j.at("guard"),j.at("shield"),j.at("hand"),j.at("relic"),j.at("mana")};
 }
-Observation observe(const State& s,const Bundle& b,int side,uint64_t seed) {
-    if(side!=s.actor() || s.phase==Phase::Finished) throw std::invalid_argument("not actor");
-    State sim=s;
-    sim.seed=seed;
-    sim.cursor=0;
-    auto& opp=sim.players[1-side];
-    Deck pool,secrets;
-    for(auto& [id,rule]:b.roster.cards) if(rule.allows(opp.faction)) {
-        pool.insert(pool.end(),rule.limit,id);
-        if(b.cards.at(id).kind=="secret") secrets.push_back(id);
-    }
-    auto shuffle=[&](Deck& d) {
-        for(int i=int(d.size());i>1;--i) std::swap(d[i-1],d[sim.random(i)]);
-    };
-    shuffle(pool);
-    int i=0;
-    opp.nextInstance=1;
-    for(auto& card:opp.hand) card=opp.fresh(pool.at(i++));
-    for(auto& card:opp.deck) card=pool.at(i++);
-    if(!opp.secrets.empty()) {
-        // Copies from another class can add more secrets than the class pool contains.
-        if(secrets.size()<opp.secrets.size()) for(const auto& [id,card]:b.cards)
-            if(card.kind=="secret" && std::ranges::find(secrets,id)==secrets.end()) secrets.push_back(id);
-        shuffle(secrets);
-        secrets.resize(opp.secrets.size());
-        opp.secrets=std::move(secrets);
-    }
-    // Sort before shuffling: a fixed seed must not depend on the real draw order.
-    auto& own=sim.players[side].deck;
-    std::ranges::sort(own);
-    shuffle(own);
-    return {std::move(sim),side};
-}
-int score(const State& s,int side,const Weights& w) {
+namespace {
+int score(const State& s,const Bundle& b,int side,const Weights& w) {
     if(s.winner>=0) return s.winner==2?0:s.winner==side?1000000:-1000000;
     auto value=[&](int x) {
         const auto& p=s.players[x];
@@ -52,17 +21,16 @@ int score(const State& s,int side,const Weights& w) {
         v+=p.weaponAttack*p.durability*w.life+p.corpses-p.overload*w.mana;
         if(!p.attacked && !p.frozen) v+=p.bonusAttack*w.life;
         for(auto& u:p.board) {
-            v+=s.power(u.id)*w.attack+u.hp*w.life;
+            v+=s.power(b,u.id)*w.attack+u.hp*w.life;
             if(u.flags&Guard) v+=w.guard;
             if(u.flags&Shield) v+=w.shield;
-            if(u.flags&Frozen) v-=s.power(u.id)*w.life;
+            if(u.flags&Frozen) v-=s.power(b,u.id)*w.life;
             if(u.flags&Hidden) v+=w.guard;
         }
         return v;
     };
     return value(side)-value(1-side)-s.players[side].mana*w.mana;
 }
-namespace {
 using Clock=std::chrono::steady_clock;
 struct Branches {
     struct Node;
@@ -87,7 +55,7 @@ struct Branches {
     Clock::time_point until;
     mutable int nodes=0;
     mutable Ptr fallback;
-    Ptr root() const { auto n=std::make_shared<Node>(); n->state=obs.sample; return n; }
+    Ptr root() const { auto n=std::make_shared<Node>(); n->state=obs.sample(); return n; }
     NodeHasher node_hasher() const { return {}; }
     bool comparable(const Ptr&) const {return true;}
     bool dominates(const Ptr& a,const Ptr& z) const {return a->value>=z->value;}
@@ -99,22 +67,23 @@ struct Branches {
     std::string display(const Ptr& p) const {return std::to_string(p->value);}
     bool bound(const Ptr&,const Ptr&) const {return nodes>=limits.nodes || Clock::now()>=until;}
     bool leaf(const Ptr& n) const {
-        return n->level>=limits.depth || n->state.phase==Phase::Finished || n->state.actor()!=obs.side;
+        return n->level>=limits.depth || n->state.phase==Phase::Finished || n->state.actor()!=obs.side();
     }
     bool infertile(const Ptr& n) const {
         if(!n->expanded) {
             n->expanded=true;
             // TreeSearchSolver consumes at most width successors per expansion.
             // Score the full legal set before trimming so late lethal moves survive.
-            for(auto c:legal(n->state,b,obs.side)) {
+            for(auto c:legal(n->state,b,obs.side())) {
                 if(nodes>0 && bound(n,n)) break;
+                auto result=step(n->state,b,obs.side(),c);
+                if(!result) continue;
                 auto child=std::make_shared<Node>();
-                child->state=n->state;
-                if(!apply(child->state,b,obs.side,c)) continue;
+                child->state=std::move(result->state);
                 child->seq=++nodes;
                 child->first=n->level?n->first:c;
                 child->level=n->level+1;
-                child->value=score(child->state,obs.side,weights);
+                child->value=score(child->state,b,obs.side(),weights);
                 child->key=hash(child->state);
                 if(!fallback || better(child,fallback)) fallback=child;
                 n->children.push_back(std::move(child));
@@ -128,11 +97,11 @@ struct Branches {
 }
 Decision search(const Observation& obs,const Bundle& b,const Weights& w,Limits lim) {
     auto until=Clock::now()+std::chrono::milliseconds(lim.millis);
-    const auto& s=obs.sample;
+    const auto& s=obs.sample();
     if(s.phase==Phase::Mulligan) {
         int mask=0;
-        const auto& hand=s.players[obs.side].hand;
-        for(int i=0;i<int(hand.size());++i) if(s.cost(b,obs.side,i)>=4) mask|=1<<i;
+        const auto& hand=s.players[obs.side()].hand;
+        for(int i=0;i<int(hand.size());++i) if(s.price(b,obs.side(),i).amount>=4) mask|=1<<i;
         return {{Move::Keep,mask}};
     }
     Branches tree{b,obs,w,lim,until};
@@ -150,7 +119,7 @@ Decision search(const Observation& obs,const Bundle& b,const Weights& w,Limits l
     }
     if(!tree.fallback) {
         if(lim.depth!=1) return search(obs,b,w,{1,1,64,3});
-        return {legal(s,b,obs.side).at(0)};
+        return {legal(s,b,obs.side()).at(0)};
     }
     return {tree.fallback->first,tree.nodes};
 }

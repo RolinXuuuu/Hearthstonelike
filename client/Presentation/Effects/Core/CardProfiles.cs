@@ -16,7 +16,7 @@ public static class CardProfiles
         foreach(var card in data.Cards) {
             var hue=card.Faction==0?"e5b773":data.Roster.Heroes[card.Faction].Color;
             var effect=card.Kind switch {
-                "power" => Power(data.Roster.Heroes[card.Faction].Power.Effect,hue),
+                "power" => Power(data.Roster.Heroes[card.Faction].Power.Style,hue),
                 "unit" when card.Keywords.Contains("STEALTH") => new Preset(Motif.Mist,hue,Delivery.Aura),
                 "unit" when card.Keywords.Contains("DIVINE_SHIELD") => new Preset(Motif.Ward,"ffdc68",Delivery.Aura),
                 "unit" => new Preset(Motif.Portal,hue,Delivery.Aura,card.Rarity=="LEGENDARY"?1.4f:1),

@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import hashlib
 import math
 import random
 import sys
@@ -14,17 +15,24 @@ sys.path.insert(0, str(ROOT / 'out'))
 import game_pb2 as p
 
 ROSTER = json.loads((ROOT / 'content/config/roster.json').read_text(encoding='utf8'))
+ROSTER_VERSION = hashlib.sha256((ROOT/'content/config/roster.json').read_text(encoding='utf-8').encode()).hexdigest()
+CATALOGUE_VERSION = json.loads((ROOT/'client/cards.json').read_text(encoding='utf-8'))['catalogueVersion']
 PRESETS = {c['id']: c['deck'] for c in ROSTER['classes']}
 
 async def open_socket(url):
     return await connect(url, proxy=None, compression=None, open_timeout=20, close_timeout=2)
 
 async def send(ws, **kw):
-    await ws.send(p.Request(protocol=1, **kw).SerializeToString())
+    kw.setdefault('protocol',p.PROTOCOL_VERSION_CURRENT)
+    kw.setdefault('roster_version',ROSTER_VERSION)
+    kw.setdefault('catalogue_version',CATALOGUE_VERSION)
+    await ws.send(p.Request(**kw).SerializeToString())
 
 async def read(ws, error=''):
     r = p.Reply.FromString(await asyncio.wait_for(ws.recv(), 45))
     assert r.error == error, (r.error, error)
+    if not r.error:
+        assert r.roster_version == ROSTER_VERSION and r.catalogue_version == CATALOGUE_VERSION
     if r.HasField('view'):
         own, foe = r.view.side, 1-r.view.side
         assert not r.view.players[foe].hand and not r.view.players[foe].secrets
@@ -60,6 +68,8 @@ async def smoke(url):
     a,b=await open_socket(url),await open_socket(url)
     host=await join(a,p.CREATE)
     assert len(host.room)==6 and host.room.isascii() and host.room.isdigit()
+    await expect_denied(url,'PROTOCOL',op=p.JOIN,room=host.room,protocol=1)
+    await expect_denied(url,'ROSTER_MISMATCH',op=p.JOIN,room=host.room,roster_version='old',faction=1,deck=PRESETS[1])
     await expect_denied(url,'DECK',op=p.JOIN,room=host.room,faction=1,deck=[10001]*30)
     await join(b,p.JOIN,2,host.room)
     first=await read(a)
@@ -88,7 +98,7 @@ async def smoke(url):
     assert states[0].view.turn==1
     for _ in range(600):
         v=states[0].view
-        if v.phase=='over':break
+        if v.phase==p.VIEW_PHASE_OVER:break
         side=v.actor
         r=states[side]
         # Keep automated play below the socket's 50 requests/s limit even on loopback.
@@ -96,7 +106,7 @@ async def smoke(url):
         await send((a,b)[side],op=p.ACT,seq=r.ack+1,version=v.version,command=r.view.legal[0])
         states=[await read(a),await read(b)]
         assert states[0].view.version==states[1].view.version==v.version+1
-    assert states[0].view.phase=='over'
+    assert states[0].view.phase==p.VIEW_PHASE_OVER
     print('pvp steps',states[0].view.version,'winner',states[0].view.winner)
     await a.close()
     await b.close()
@@ -104,12 +114,12 @@ async def smoke(url):
     a=await open_socket(url)
     r=await join(a,p.BOT)
     for _ in range(600):
-        if r.view.phase=='over':break
+        if r.view.phase==p.VIEW_PHASE_OVER:break
         if r.view.legal:
             await asyncio.sleep(.025)
             await send(a,op=p.ACT,seq=r.ack+1,version=r.view.version,command=r.view.legal[0])
         r=await read(a)
-    assert r.view.phase=='over'
+    assert r.view.phase==p.VIEW_PHASE_OVER
     print('bot steps',r.view.version,'winner',r.view.winner)
     await a.close()
 
@@ -139,7 +149,7 @@ async def run_load(args):
                 started+=1
                 await ready.wait()
                 await asyncio.sleep(rng.uniform(0,args.interval))
-            while time.monotonic()<end and states[0].view.phase!='over':
+            while time.monotonic()<end and states[0].view.phase!=p.VIEW_PHASE_OVER:
                 side=states[0].view.actor
                 if bot and side==1:
                     states[0]=await read(a)
@@ -166,7 +176,8 @@ async def run_load(args):
         total+=n
         if total*100>=count*99: break
     print(json.dumps(dict(rooms=args.rooms,bot_fraction=args.bot_fraction,seconds=args.seconds,
-        commands=count,rate=count/args.seconds,round_trip_p99_ms=p99)))
+        commands=count,rate=count/args.seconds,round_trip_p99_ms=p99)),flush=True)
+    return p99
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser()

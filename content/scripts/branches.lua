@@ -14,11 +14,15 @@ return {resolve = function(ctx,p)
         if ctx.answer == 1 then ctx:modify_attack(ctx.target,4)
         else ctx:modify_life(ctx.target,4); ctx:status(ctx.target,'guard') end
     elseif kind == 'otters' then
-        if ctx.answer == 1 then ctx:summon(p.value)
-        else for i=1,p.count do ctx:summon(p.value+1) end end
+        local options = ctx:outputs('summon')
+        if ctx.answer == 1 then ctx:summon(options[1])
+        else for i=1,p.count do ctx:summon(options[2]) end end
     elseif ctx.answer == 1 then
         for _,id in ipairs(ctx:friendly_units()) do
             if id ~= ctx.source then ctx:modify_attack(id,p.count); ctx:modify_life(id,p.count) end
         end
-    else for i=1,p.count do ctx:summon(p.value) end end
+    else
+        local token = ctx:outputs('summon')[1]
+        for i=1,p.count do ctx:summon(token) end
+    end
 end}

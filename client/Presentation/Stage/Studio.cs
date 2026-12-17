@@ -10,6 +10,11 @@ internal sealed class Studio
     readonly Shader paint=GD.Load<Shader>("res://Presentation/Shaders/glaze.gdshader");
     public readonly QuadMesh Contact=new() { Size=new(2.28f,.97f),Material=new ShaderMaterial {
         Shader=GD.Load<Shader>("res://Presentation/Shaders/contact.gdshader") } };
+    // Keep the physical render target independent of the 1600x900 hit-test grid.
+    public static void Quality(SubViewport view,int level,bool smooth=false) {
+        view.Size=level switch {0=>new(1280,720),1=>new(1920,1080),_=>new(2240,1260)};
+        view.Msaa3D=level==2 || (level==1 && smooth)?Godot.Viewport.Msaa.Msaa2X:Godot.Viewport.Msaa.Disabled;
+    }
     public static Vector3 Point(Vector2 p,float depth=0)=>new((p.X-800)*.01f,(450-p.Y)*.01f,depth);
     public static Vector2 Pixel(Vector3 p)=>new(800+100*p.X,450-100*p.Y);
     // Each GLB is independently editable. At runtime all members of a rig

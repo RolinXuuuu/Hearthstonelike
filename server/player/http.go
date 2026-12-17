@@ -16,7 +16,7 @@ func (p problem) status() int {
 		return http.StatusBadRequest
 	case unauthorized, badCredentials:
 		return http.StatusUnauthorized
-	case nameTaken, conflict, insufficientGold, lastDeck, deckLimit:
+	case nameTaken, conflict, rosterMismatch, insufficientGold, lastDeck, deckLimit:
 		return http.StatusConflict
 	case invalidDeck, missingCards:
 		return http.StatusUnprocessableEntity

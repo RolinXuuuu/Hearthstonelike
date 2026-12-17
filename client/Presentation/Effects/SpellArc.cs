@@ -1,11 +1,10 @@
-using Ember.UI;
 using Godot;
 using V=Godot.Vector2;
 
 namespace Ember.Presentation;
 
 // The same clock advances the missile, the hit and the public battle events.
-internal sealed class SpellArc(UiSkin ui)
+internal sealed class SpellArc(IBattleSurface ui)
 {
     readonly Shader flight=GD.Load<Shader>("res://Presentation/Shaders/comet.gdshader");
     readonly Shader contact=GD.Load<Shader>("res://Presentation/Shaders/detonate.gdshader");
