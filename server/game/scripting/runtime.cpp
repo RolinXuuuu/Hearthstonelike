@@ -157,25 +157,30 @@ struct Program final: SkillProgram {
         sol::protected_function fn=chunk;
         const auto& sk=call.skill;
         const auto& c=call.card();
+        if(!lua_checkstack(vm.raw.get(),32)) throw std::runtime_error("skill argument stack");
         vm.mem.limit=vm.mem.live+(512<<10);
         lua_sethook(vm.raw.get(),VM::stop,LUA_MASKCOUNT,30000);
-        auto res=fn([&call](std::string op,int id,int n){call.emit(op,id,n);},
-            [&call](uint32_t n){return call.random(n);},
-            [&call](std::string scope,int anchor){return sol::as_table(call.units(scope,anchor));},
-            [&call](int id){return call.prototype(id);},
+        // Bind functions explicitly. GCC can give two lambdas with the same parameters
+        // identical sol2 userdata names, mixing up query/outputs and prototype/ability.
+        auto res=fn(
+            sol::as_function([&call](std::string op,int id,int n){call.emit(op,id,n);}),
+            sol::as_function([&call](uint32_t n){return call.random(n);}),
+            sol::as_function([&call](std::string scope,int anchor){return sol::as_table(call.units(scope,anchor));}),
+            sol::as_function([&call](int id){return call.prototype(id);}),
             sk.source,sk.target,leader(1-sk.side),sk.step,sk.answer,sk.carry,c.value,c.count,
-            [&call](int step,std::string a,std::string b){
+            sol::as_function([&call](int step,std::string a,std::string b){
                 call.choose(step,std::move(a),std::move(b));
-            },c.effect,[&call](std::string key){return call.query(key);},
-            [&call](int id,std::string key){return call.inspect(id,key);},
-            [&c](std::string kind){
+            }),c.effect,
+            sol::as_function([&call](std::string key){return call.query(key);}),
+            sol::as_function([&call](int id,std::string key){return call.inspect(id,key);}),
+            sol::as_function([&c](std::string kind){
                 const Deck* values=kind=="summon"?&c.summons:kind=="enemy"?&c.enemySummons:
                     kind=="transform"?&c.transforms:
                     kind=="gain"?&c.offers:kind=="equip"?&c.equipment:kind=="legacy"?&c.legacy:nullptr;
                 if(!values || values->empty()) throw std::invalid_argument("missing fixed output: "+kind);
                 return sol::as_table(Deck(*values));
-            },
-            [&call](int id){return std::string(call.rules.effect(call.prototype(id)));});
+            }),
+            sol::as_function([&call](int id){return std::string(call.rules.effect(call.prototype(id)));}));
         if(!res.valid()) {
             sol::error e=res;
             throw std::runtime_error("card="+std::to_string(c.id)+" bundle="+call.rules.hash+" "+e.what());

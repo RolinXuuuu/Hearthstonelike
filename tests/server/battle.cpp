@@ -321,6 +321,28 @@ TEST(Core, ScriptLimitsAreTransactional) {
     }
 }
 
+TEST(Core, ScriptCallbacksWithMatchingArgumentsStayDistinct) {
+    auto s=start();
+    auto b=rules;
+    b.cards.at(10015).summons={9001};
+    b.cards.at(9001).effect="marker";
+    b.scripts["hit"]=compileScript("hit",R"lua(
+        return {resolve=function(ctx)
+            local id=ctx:friendly_units()[1]
+            local card=ctx:outputs("summon")[1]
+            if ctx:prototype(id)==card and ctx:ability(id)=="marker" then
+                ctx:damage(ctx.foe,ctx:resource("armor"))
+            end
+        end}
+    )lua");
+    s.players[0].armor=3;
+    s.players[0].board.push_back({s.nextId++,9001,1,1,1});
+    s.queue={{Skill{0,10015},0}};
+    Events events;
+    resolve(s,b,events);
+    EXPECT_EQ(s.players[1].hp,hpCap-3);
+}
+
 TEST(Core, ScriptProgramsHaveNoCrossMatchMemory) {
     auto s=start();
     const int side=s.active;
